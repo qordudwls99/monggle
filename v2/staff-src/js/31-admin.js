@@ -234,7 +234,7 @@
         const btn = el.querySelector('.sheet-a .primary');
         busy = true; btn.setAttribute('aria-busy', 'true');
         let cnt = 0, bad = 0;
-        if (!night && await A.api.rpc('admin_set_night', { p_admin_id: me().id, p_date: ds, p_workplace: wp, p_on: true, p_hours: A.night.DEFAULT_HOURS }) === false) bad = pick.length;
+        if (!await A.night.ensureOn(ds, wp)) bad = pick.length;
         else for (const c of pick) {
           if (await A.api.rpc('admin_add_night_member', { p_admin_id: me().id, p_date: ds, p_workplace: wp, p_staff_id: c.id, p_name: null }, { quiet: true }) === false) { bad++; if (!A.session) break; } else cnt++;
         }

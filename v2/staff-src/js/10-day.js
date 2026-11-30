@@ -382,7 +382,8 @@
           if (await rpc('admin_move_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id), p_workplace: to }) === false) return;
           await done(ds, s.empty ? `빈 자리를 ${A.storeName(to)}로 옮겼어요` : `${label}님을 ${A.storeName(to)}로 옮겼어요`); });
         const f = el.querySelector('[data-flip]');
-        if (f) f.onclick = () => { close();
+        if (f) f.onclick = async () => { close();
+          if (!await A.night.ensureOn(ds, wp)) return;
           twoStep(ds, ['admin_add_night_member', nightAddArgs(ds, wp, s)], ['admin_delete_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id) }], `${label}님을 야간으로 옮겼어요`, () => keepLabel(s, ds, wp)); };
         bindLabel(el, close, s);
         const cv = el.querySelector('[data-conv]');
@@ -398,7 +399,8 @@
       actions: [{ label: '야간에서 빼기', kind: 'danger', onClick: c => { c();
         if (A.night && A.night.remove) A.night.remove(m); else A.toast('야간 멤버 빼기는 준비 중이에요'); } }],
       onOpen: (el, close) => {
-        el.querySelectorAll('[data-mv]').forEach(x => x.onclick = () => { close(); const to = x.dataset.mv;
+        el.querySelectorAll('[data-mv]').forEach(x => x.onclick = async () => { close(); const to = x.dataset.mv;
+          if (!await A.night.ensureOn(ds, to)) return;
           twoStep(ds, ['admin_add_night_member', nightAddArgs(ds, to, m)], ['admin_remove_night_member', { p_admin_id: adminId(), p_id: Number(m.id) }], `${label}${m.short ? '' : '님'}을 ${A.storeName(to)} 야간으로 옮겼어요`, () => keepLabel(m, ds, to)); });
         el.querySelector('[data-flip]').onclick = () => { close();
           const add = { p_admin_id: adminId(), p_work_date: ds, p_workplace: wp, p_start: '', p_end: '', p_assignee: m.staffId ?? null, p_memo: null, p_guest: m.staffId != null || m.short ? null : m.name };
@@ -430,19 +432,20 @@
         const v = await A.prompt({ title: cur ? '야간 시간 바꾸기' : '야간 열기', text: `${where(ds, wp)} · 손님 페이지에 이 글 그대로 보여요.`, label: '영업시간 표시', value: cur || NIGHT_DEFAULT, maxlength: 60, ok: cur ? '저장' : '야간 열기' });
         if (v === null) return;
         const hrs = v || cur || NIGHT_DEFAULT;
-        if (cur && hrs === cur) return;
+        if (cur && hrs === cur && !info.night.auto) return;
         if (await rpc('admin_set_night', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_on: true, p_hours: hrs }) === false) return;
         await done(ds, cur ? '야간 시간을 바꿨어요' : '야간을 열었어요');
       };
       if (!cur) return ask();
       const n = info.night.members.length;
       A.sheet({ title: '야간', html: `<p class="sheet-p">${esc(where(ds, wp))}</p><div class="box hrs-box">${esc(cur)}</div>`, actions: [
-        { label: '야간 닫기', kind: 'danger', onClick: async c => { c();
+        // 문항만 있어 화면에만 보이는 야간은 닫을 것이 없어요 (문항을 지우면 사라져요)
+        ...(info.night.auto ? [] : [{ label: '야간 닫기', kind: 'danger', onClick: async c => { c();
           const ms = info.night.members, k = ms.filter(m => m.short).length;
           const who = [...ms.filter(m => !m.short).map(m => m.name).filter(Boolean), ...(k ? [`부족 자리 ${k}`] : [])].join(', ');
           if (!await A.confirm({ title: `${where(ds, wp)} 야간을 닫을까요?`, text: n ? `야간 멤버 ${n}명(${who})도 같이 빠져요.` : '', ok: '야간 닫기', danger: true })) return;
           if (await rpc('admin_set_night', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_on: false, p_hours: cur }) === false) return;
-          await done(ds, '야간을 닫았어요'); } },
+          await done(ds, '야간을 닫았어요'); } }]),
         { label: '시간 바꾸기', kind: 'primary', onClick: c => { c(); ask(); } }] });
     },
     async event(ds, wp) {

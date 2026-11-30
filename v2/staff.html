@@ -1271,6 +1271,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
   // ── 달 단위 스케줄 ──
   const months = new Map();   // ym -> {p, data}
+  const NIGHT_HOURS = '주간 16:00~23:00 · 야간 23:00~익일 05:00';   // 운영 기본값 (11-views.js DEFAULT_HOURS 와 같아요)
   async function loadMonth(ym) {
     const from = `${ym}-01`, to = monthEnd(ym);
     const range = v => A.supa.from(v).select('*').gte('work_date', from).lte('work_date', to);
@@ -1282,7 +1283,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const bad = res.find(r => r.error);
     if (bad) throw bad.error;
     const [sh, cl, ni, ev, nm, ap] = res.map(r => r.data || []);
-    const d = { shifts: new Map(), closed: new Set(), nights: new Map(), events: new Map(), members: new Map(), apps: new Map(), shorts: new Set() };
+    const d = { shifts: new Map(), closed: new Set(), nights: new Map(), nightAuto: new Set(), events: new Map(), members: new Map(), apps: new Map(), shorts: new Set() };
     // 부족 상태 (supabase-v2-day-short.sql): 로그인한 직원만 읽어요. 함수가 아직 없으면 A.dayShort 가 꺼진 채라 버튼도 숨겨요
     const s = A.session;
     if (s && String(s.pin || '').startsWith('tk_')) {
@@ -1294,6 +1295,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     sh.forEach(r => push(d.shifts, key(r), toShift(r)));
     cl.forEach(r => d.closed.add(key(r)));
     ni.forEach(r => d.nights.set(key(r), r.hours));
+    // 야간 문항이 있는 날은 아직 안 열었어도 기본 시간으로 야간이 있는 날로 봐요 (2026-11-30 사장님: 데이터대로 보여 주기).
+    // auto 표시가 있는 야간은 DB 에는 아직 없어서, 멤버를 넣을 때 A.night.ensureOn 이 실제로 열어요. 손님 페이지는 열린 뒤에 보여요
+    let nq; try { nq = await range('submission_night_view'); } catch (e) { nq = { error: e }; }
+    if (!nq.error) (nq.data || []).forEach(r => { if (r.work_date && r.workplace && !d.nights.has(key(r))) { d.nights.set(key(r), NIGHT_HOURS); d.nightAuto.add(key(r)); } });
     ev.forEach(r => { if (r.event) d.events.set(key(r), r.event); });
     nm.forEach(r => push(d.members, key(r), toNight(r)));
     ap.forEach(r => push(d.apps, r.shift_id, { appId: r.id, staffId: r.applicant_id, name: r.applicant_name || '' }));
@@ -1330,7 +1335,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const slots = all.filter(s => s.empty).map(s => ({ ...s, applicants: (d.apps.get(s.id) || []).slice() }));
     const hours = d.nights.get(key);
     const night = hours ? {
-      hours,
+      hours, auto: d.nightAuto.has(key),
       members: (d.members.get(key) || []).slice().sort((a, b) => ((a.short ? 1 : 0) - (b.short ? 1 : 0)) || byGuestFirst(a, b)),
     } : null;
     return { ds, wp, closed: false, event: d.events.get(key) || null, shifts, slots, night, draft, short: d.shorts.has(key) };
@@ -2698,7 +2703,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
           if (await rpc('admin_move_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id), p_workplace: to }) === false) return;
           await done(ds, s.empty ? `빈 자리를 ${A.storeName(to)}로 옮겼어요` : `${label}님을 ${A.storeName(to)}로 옮겼어요`); });
         const f = el.querySelector('[data-flip]');
-        if (f) f.onclick = () => { close();
+        if (f) f.onclick = async () => { close();
+          if (!await A.night.ensureOn(ds, wp)) return;
           twoStep(ds, ['admin_add_night_member', nightAddArgs(ds, wp, s)], ['admin_delete_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id) }], `${label}님을 야간으로 옮겼어요`, () => keepLabel(s, ds, wp)); };
         bindLabel(el, close, s);
         const cv = el.querySelector('[data-conv]');
@@ -2714,7 +2720,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       actions: [{ label: '야간에서 빼기', kind: 'danger', onClick: c => { c();
         if (A.night && A.night.remove) A.night.remove(m); else A.toast('야간 멤버 빼기는 준비 중이에요'); } }],
       onOpen: (el, close) => {
-        el.querySelectorAll('[data-mv]').forEach(x => x.onclick = () => { close(); const to = x.dataset.mv;
+        el.querySelectorAll('[data-mv]').forEach(x => x.onclick = async () => { close(); const to = x.dataset.mv;
+          if (!await A.night.ensureOn(ds, to)) return;
           twoStep(ds, ['admin_add_night_member', nightAddArgs(ds, to, m)], ['admin_remove_night_member', { p_admin_id: adminId(), p_id: Number(m.id) }], `${label}${m.short ? '' : '님'}을 ${A.storeName(to)} 야간으로 옮겼어요`, () => keepLabel(m, ds, to)); });
         el.querySelector('[data-flip]').onclick = () => { close();
           const add = { p_admin_id: adminId(), p_work_date: ds, p_workplace: wp, p_start: '', p_end: '', p_assignee: m.staffId ?? null, p_memo: null, p_guest: m.staffId != null || m.short ? null : m.name };
@@ -2746,19 +2753,20 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         const v = await A.prompt({ title: cur ? '야간 시간 바꾸기' : '야간 열기', text: `${where(ds, wp)} · 손님 페이지에 이 글 그대로 보여요.`, label: '영업시간 표시', value: cur || NIGHT_DEFAULT, maxlength: 60, ok: cur ? '저장' : '야간 열기' });
         if (v === null) return;
         const hrs = v || cur || NIGHT_DEFAULT;
-        if (cur && hrs === cur) return;
+        if (cur && hrs === cur && !info.night.auto) return;
         if (await rpc('admin_set_night', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_on: true, p_hours: hrs }) === false) return;
         await done(ds, cur ? '야간 시간을 바꿨어요' : '야간을 열었어요');
       };
       if (!cur) return ask();
       const n = info.night.members.length;
       A.sheet({ title: '야간', html: `<p class="sheet-p">${esc(where(ds, wp))}</p><div class="box hrs-box">${esc(cur)}</div>`, actions: [
-        { label: '야간 닫기', kind: 'danger', onClick: async c => { c();
+        // 문항만 있어 화면에만 보이는 야간은 닫을 것이 없어요 (문항을 지우면 사라져요)
+        ...(info.night.auto ? [] : [{ label: '야간 닫기', kind: 'danger', onClick: async c => { c();
           const ms = info.night.members, k = ms.filter(m => m.short).length;
           const who = [...ms.filter(m => !m.short).map(m => m.name).filter(Boolean), ...(k ? [`부족 자리 ${k}`] : [])].join(', ');
           if (!await A.confirm({ title: `${where(ds, wp)} 야간을 닫을까요?`, text: n ? `야간 멤버 ${n}명(${who})도 같이 빠져요.` : '', ok: '야간 닫기', danger: true })) return;
           if (await rpc('admin_set_night', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_on: false, p_hours: cur }) === false) return;
-          await done(ds, '야간을 닫았어요'); } },
+          await done(ds, '야간을 닫았어요'); } }]),
         { label: '시간 바꾸기', kind: 'primary', onClick: c => { c(); ask(); } }] });
     },
     async event(ds, wp) {
@@ -3211,10 +3219,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     try {
       await A.store.ensure(ds, ds);
       let opened = false;
-      if (!A.store.day(ds, wp).night) {
-        const on = await A.api.rpc('admin_set_night', { p_admin_id: sid(), p_date: ds, p_workplace: wp, p_on: true, p_hours: DEFAULT_HOURS });
-        if (on === false) return false;
-        opened = true;
+      const cur = A.store.day(ds, wp).night;
+      if (!cur || cur.auto) {
+        if (!await ensureOn(ds, wp)) return false;
+        opened = !cur;
       }
       const r = await A.api.rpc('admin_add_night_member', { p_admin_id: sid(), p_date: ds, p_workplace: wp, p_staff_id: staffId == null ? null : Number(staffId), p_name: name });
       const lr = r !== false && quiet ? await A.api.rpc('admin_set_guest_label', { p_admin_id: sid(), p_date: ds, p_workplace: wp, p_name: name, p_show: false }) : null;
@@ -3307,7 +3315,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     await after(member.date || null, short ? '부족 자리를 뺐어요' : `${name}님을 야간에서 뺐어요`);
     return true;
   }
-  A.night = { openAdd, remove, add: addMember, DEFAULT_HOURS };
+  // 야간이 DB 에 아직 안 열렸으면(없거나, 문항만 있어 화면에만 보이는 날) 기본 시간으로 열어요
+  async function ensureOn(ds, wp) {
+    const n = A.store.day(ds, wp).night;
+    if (n && !n.auto) return true;
+    return await A.api.rpc('admin_set_night', { p_admin_id: sid(), p_date: ds, p_workplace: wp, p_on: true, p_hours: DEFAULT_HOURS }) !== false;
+  }
+  A.night = { openAdd, remove, add: addMember, ensureOn, DEFAULT_HOURS };
 }
 
 // ── js/12-capture.js ──
@@ -4909,7 +4923,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         const btn = el.querySelector('.sheet-a .primary');
         busy = true; btn.setAttribute('aria-busy', 'true');
         let cnt = 0, bad = 0;
-        if (!night && await A.api.rpc('admin_set_night', { p_admin_id: me().id, p_date: ds, p_workplace: wp, p_on: true, p_hours: A.night.DEFAULT_HOURS }) === false) bad = pick.length;
+        if (!await A.night.ensureOn(ds, wp)) bad = pick.length;
         else for (const c of pick) {
           if (await A.api.rpc('admin_add_night_member', { p_admin_id: me().id, p_date: ds, p_workplace: wp, p_staff_id: c.id, p_name: null }, { quiet: true }) === false) { bad++; if (!A.session) break; } else cnt++;
         }

@@ -106,6 +106,7 @@
 
   // ── 달 단위 스케줄 ──
   const months = new Map();   // ym -> {p, data}
+  const NIGHT_HOURS = '주간 16:00~23:00 · 야간 23:00~익일 05:00';   // 운영 기본값 (11-views.js DEFAULT_HOURS 와 같아요)
   async function loadMonth(ym) {
     const from = `${ym}-01`, to = monthEnd(ym);
     const range = v => A.supa.from(v).select('*').gte('work_date', from).lte('work_date', to);
@@ -117,7 +118,7 @@
     const bad = res.find(r => r.error);
     if (bad) throw bad.error;
     const [sh, cl, ni, ev, nm, ap] = res.map(r => r.data || []);
-    const d = { shifts: new Map(), closed: new Set(), nights: new Map(), events: new Map(), members: new Map(), apps: new Map(), shorts: new Set() };
+    const d = { shifts: new Map(), closed: new Set(), nights: new Map(), nightAuto: new Set(), events: new Map(), members: new Map(), apps: new Map(), shorts: new Set() };
     // 부족 상태 (supabase-v2-day-short.sql): 로그인한 직원만 읽어요. 함수가 아직 없으면 A.dayShort 가 꺼진 채라 버튼도 숨겨요
     const s = A.session;
     if (s && String(s.pin || '').startsWith('tk_')) {
@@ -129,6 +130,10 @@
     sh.forEach(r => push(d.shifts, key(r), toShift(r)));
     cl.forEach(r => d.closed.add(key(r)));
     ni.forEach(r => d.nights.set(key(r), r.hours));
+    // 야간 문항이 있는 날은 아직 안 열었어도 기본 시간으로 야간이 있는 날로 봐요 (2026-11-30 사장님: 데이터대로 보여 주기).
+    // auto 표시가 있는 야간은 DB 에는 아직 없어서, 멤버를 넣을 때 A.night.ensureOn 이 실제로 열어요. 손님 페이지는 열린 뒤에 보여요
+    let nq; try { nq = await range('submission_night_view'); } catch (e) { nq = { error: e }; }
+    if (!nq.error) (nq.data || []).forEach(r => { if (r.work_date && r.workplace && !d.nights.has(key(r))) { d.nights.set(key(r), NIGHT_HOURS); d.nightAuto.add(key(r)); } });
     ev.forEach(r => { if (r.event) d.events.set(key(r), r.event); });
     nm.forEach(r => push(d.members, key(r), toNight(r)));
     ap.forEach(r => push(d.apps, r.shift_id, { appId: r.id, staffId: r.applicant_id, name: r.applicant_name || '' }));
@@ -165,7 +170,7 @@
     const slots = all.filter(s => s.empty).map(s => ({ ...s, applicants: (d.apps.get(s.id) || []).slice() }));
     const hours = d.nights.get(key);
     const night = hours ? {
-      hours,
+      hours, auto: d.nightAuto.has(key),
       members: (d.members.get(key) || []).slice().sort((a, b) => ((a.short ? 1 : 0) - (b.short ? 1 : 0)) || byGuestFirst(a, b)),
     } : null;
     return { ds, wp, closed: false, event: d.events.get(key) || null, shifts, slots, night, draft, short: d.shorts.has(key) };

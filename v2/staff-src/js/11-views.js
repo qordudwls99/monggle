@@ -368,10 +368,10 @@
     try {
       await A.store.ensure(ds, ds);
       let opened = false;
-      if (!A.store.day(ds, wp).night) {
-        const on = await A.api.rpc('admin_set_night', { p_admin_id: sid(), p_date: ds, p_workplace: wp, p_on: true, p_hours: DEFAULT_HOURS });
-        if (on === false) return false;
-        opened = true;
+      const cur = A.store.day(ds, wp).night;
+      if (!cur || cur.auto) {
+        if (!await ensureOn(ds, wp)) return false;
+        opened = !cur;
       }
       const r = await A.api.rpc('admin_add_night_member', { p_admin_id: sid(), p_date: ds, p_workplace: wp, p_staff_id: staffId == null ? null : Number(staffId), p_name: name });
       const lr = r !== false && quiet ? await A.api.rpc('admin_set_guest_label', { p_admin_id: sid(), p_date: ds, p_workplace: wp, p_name: name, p_show: false }) : null;
@@ -464,5 +464,11 @@
     await after(member.date || null, short ? '부족 자리를 뺐어요' : `${name}님을 야간에서 뺐어요`);
     return true;
   }
-  A.night = { openAdd, remove, add: addMember, DEFAULT_HOURS };
+  // 야간이 DB 에 아직 안 열렸으면(없거나, 문항만 있어 화면에만 보이는 날) 기본 시간으로 열어요
+  async function ensureOn(ds, wp) {
+    const n = A.store.day(ds, wp).night;
+    if (n && !n.auto) return true;
+    return await A.api.rpc('admin_set_night', { p_admin_id: sid(), p_date: ds, p_workplace: wp, p_on: true, p_hours: DEFAULT_HOURS }) !== false;
+  }
+  A.night = { openAdd, remove, add: addMember, ensureOn, DEFAULT_HOURS };
 }
