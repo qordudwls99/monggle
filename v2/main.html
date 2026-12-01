@@ -8,14 +8,24 @@
    /v2/main.html 로 열리면 이 기기를 새 디자인으로 켜고(ui_v2_main) 주소만 / 로 바꿔요. 그림은 /v2/assets/ 로 적어요 */
 (function(){try{if(location.pathname==='/v2/main.html'){localStorage.setItem('ui_v2_main','1');history.replaceState(history.state,'','/'+location.search+location.hash);}}catch(e){}})();
 </script>
-<meta name="robots" content="noindex, nofollow" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>모에 스케줄</title>
 <meta name="description" content="오늘 누가 출근하는지 확인하세요." />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="모에 스케줄" />
+<meta property="og:locale" content="ko_KR" />
+<meta property="og:url" content="https://www.moetable.com/" />
 <meta property="og:title" content="모에 스케줄" />
 <meta property="og:description" content="오늘 누가 출근하는지 확인하세요." />
-<meta property="og:type" content="website" />
-<meta property="og:image" content="https://moetable.com/apple-touch-icon.png" />
+<meta property="og:image" content="https://www.moetable.com/v2/assets/og.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="모에 스케줄" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="모에 스케줄" />
+<meta name="twitter:description" content="오늘 누가 출근하는지 확인하세요." />
+<meta name="twitter:image" content="https://www.moetable.com/v2/assets/og.jpg" />
+<link rel="canonical" href="https://www.moetable.com/" />
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <meta name="theme-color" content="#ffffff" />
