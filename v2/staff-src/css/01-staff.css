@@ -159,6 +159,15 @@ select.fld{appearance:none;-webkit-appearance:none}
 .installbar .ib-t{flex:1;min-width:0;line-height:1.4}
 .installbar .ib-my{width:22px;height:22px;border-radius:50%;flex:none;margin-right:2px}
 .installbar .ib-go{background:#fff;flex-shrink:0;min-height:36px}
+#myBar{padding-right:12px}
+/* 메이트유 연결 한 장 (PIN 로그인 뒤): 흰 바탕, 회색 상자·떠 있는 카드·그림자 없음 */
+.my-step{position:fixed;inset:0;z-index:95;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));color:var(--ink)}
+.my-step .ms-logo{width:72px;height:72px;border-radius:50%;margin-bottom:28px}
+.my-step h1{font-size:24px;line-height:1.3;font-weight:800;letter-spacing:-.01em;margin:0}
+.my-step p{font-size:16px;line-height:1.5;color:var(--ink2);margin:12px 0 0;max-width:300px}
+.my-step .ms-a{width:100%;max-width:360px;margin-top:44px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.my-step .ms-later{min-height:44px;padding:0 20px;border:none;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+.my-step .ms-later:active{color:var(--ink2)}
 .ib-x{width:44px;height:44px;border:none;background:none;cursor:pointer;color:var(--ink2);display:flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:10px}
 .ib-x svg{width:18px;height:18px}
 .ib-x:active{background:#ebe8ed}

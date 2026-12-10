@@ -132,3 +132,11 @@
 .mr-t{display:flex;flex-direction:column;gap:3px;min-width:0}
 .mr-t b{font-size:16px;font-weight:700;letter-spacing:-.2px}
 .mr-t small{font-size:13px;font-weight:600;color:var(--ink2);line-height:1.4}
+
+/* 메이트유 연결 */
+.ad-lk{display:flex;gap:28px;padding:4px 2px 16px}
+.ad-lk b{display:block;font-size:32px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
+.ad-lk span{display:block;margin-top:2px;font-size:13px;font-weight:700;color:var(--ink2)}
+.ad-lklist{margin-top:8px}
+.ad-lklist .ad-st .tag{flex-shrink:0}
+.ad-lklist .ad-st .ad-my{margin-right:2px}
