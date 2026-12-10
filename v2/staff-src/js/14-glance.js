@@ -60,26 +60,64 @@
     const rows = m.days.map(d => `<div class="gl-r" role="button" tabindex="0" data-goday="${d.ds}" aria-label="${A.fmt(d.ds)} 일별로 보기"><span class="gl-d"><b>${md(d.ds)}</b><span class="${dowCls(d.dow).trim()}">${A.DAYS[d.dow]}</span></span>${d.cells.map((c, i) => cellHtml(c, `${md(d.ds)} ${COLS[i][2]}`)).join('')}</div>`).join('');
     return `<div class="gl"><div class="gl-row gl-head"><span></span>${head}</div>${rows}</div>`;
   }
-  const summaryHtml = m => m.cellN
-    ? `<div class="gl-sum"><b class="gl-pill">부족 ${m.cellN}칸 · ${m.slotN}자리</b></div>`
-    : '<div class="gl-sum"><b class="gl-ok">부족한 칸이 없어요</b></div>';
-
-  async function render(listEl, { ds, admin }) {
-    const { from, to } = rangeOf(ds);
-    const m = await model(from, to, admin);
-    if (!m) { listEl.innerHTML = A.emptyBox('cal', '불러오지 못했어요', '잠시 뒤 다시 열어 주세요'); return; }
-    if (m.locked) { listEl.innerHTML = A.lockedMonth(); return; }
-    const bar = `<div class="gl-bar"><div class="seg gl-rng" role="group" aria-label="기간">${RANGES.map(([k, l]) => `<button data-rng="${k}" class="${rng === k ? 'on' : ''}" aria-pressed="${rng === k}">${l}</button>`).join('')}</div><button class="btn sm gl-save" data-save>이미지로 저장</button></div>`;
-    listEl.innerHTML = bar + (m.days.length ? summaryHtml(m) + tableHtml(m) : A.emptyBox('cal', '잡힌 일정이 없어요', `${md(from)} – ${md(to)}`));
-    listEl.querySelectorAll('[data-rng]').forEach(b => b.onclick = () => { if (rng === b.dataset.rng) return; rng = b.dataset.rng; A.state.dir = 0; A.render(); });
-    listEl.querySelectorAll('[data-goday]').forEach(b => { b.onclick = () => A.goDay(b.dataset.goday, '전체'); b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }; });
-    const save = listEl.querySelector('[data-save]');
+  const X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  const barHtml = big => `<div class="gl-bar">${big ? `<button class="gl-x" data-glx aria-label="닫기">${X_SVG}</button>` : ''}<div class="seg gl-rng" role="group" aria-label="기간">${RANGES.map(([k, l]) => `<button data-rng="${k}" class="${rng === k ? 'on' : ''}" aria-pressed="${rng === k}">${l}</button>`).join('')}</div>${big ? '' : '<button class="btn sm gl-big" data-glfull>크게 보기</button>'}<button class="btn sm gl-save" data-save>이미지로 저장</button></div>`;
+  // 막대 · 표의 버튼 연결 (일반 화면과 크게 보기가 같이 써요)
+  function bind(root, m, { onRange, onDay }) {
+    root.querySelectorAll('[data-rng]').forEach(b => b.onclick = () => { if (rng === b.dataset.rng) return; rng = b.dataset.rng; onRange(); });
+    root.querySelectorAll('[data-goday]').forEach(b => { b.onclick = () => onDay(b.dataset.goday); b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }; });
+    const save = root.querySelector('[data-save]');
     save.disabled = !m.days.length;
     save.onclick = async () => {
       save.disabled = true;
       try { await saveImage(m); } catch (e) { console.warn('glance image failed', e); A.toast('이미지를 만들지 못했어요', true); }
       save.disabled = false;
     };
+  }
+
+  // ── 크게 보기: 머리줄·탭·아래 메뉴를 가리고 화면 전체에 같은 표를 보여요. 확대(핀치)·가로 회전 가능 ──
+  const VP_BIG = 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover';
+  let fsEl = null, fsKeep = null, fsVp = null;
+  function closeFull(refresh) {
+    if (!fsEl) return;
+    fsEl.remove(); fsEl = null;
+    document.removeEventListener('keydown', fsKey, true);
+    if (fsVp) { fsVp.setAttribute('content', fsKeep); fsVp = null; }
+    if (refresh) A.render({ keep: true });
+  }
+  function fsKey(e) { if (e.key === 'Escape') { e.stopPropagation(); closeFull(true); } }
+  async function paintFull(ctx) {
+    const { from, to } = rangeOf(ctx.ds);
+    const m = await model(from, to, ctx.admin);
+    if (!fsEl) return;
+    if (!m || m.locked) { closeFull(true); return; }
+    const sc = fsEl.querySelector('.gl-fs-sc'), top = sc ? sc.scrollTop : 0;
+    fsEl.innerHTML = `${barHtml(true)}<div class="gl-fs-sc" data-nopull>${m.days.length ? tableHtml(m) : A.emptyBox('cal', '잡힌 일정이 없어요', `${md(from)} – ${md(to)}`)}</div>`;
+    fsEl.querySelector('.gl-fs-sc').scrollTop = top;
+    fsEl.querySelector('[data-glx]').onclick = () => closeFull(true);
+    bind(fsEl, m, { onRange: () => paintFull(ctx), onDay: d => { closeFull(false); A.goDay(d, '전체'); } });
+  }
+  function openFull(ctx) {
+    if (fsEl) return;
+    fsEl = document.createElement('div');
+    fsEl.className = 'gl-fs'; fsEl.setAttribute('role', 'dialog'); fsEl.setAttribute('aria-label', '스케줄 한눈에 크게 보기');
+    document.body.appendChild(fsEl);
+    fsVp = document.querySelector('meta[name=viewport]');
+    if (fsVp) { fsKeep = fsVp.getAttribute('content'); fsVp.setAttribute('content', VP_BIG); }
+    document.addEventListener('keydown', fsKey, true);
+    paintFull(ctx).then(() => { const x = fsEl && fsEl.querySelector('[data-glx]'); if (x) x.focus(); });
+  }
+
+  async function render(listEl, { ds, admin }) {
+    const { from, to } = rangeOf(ds);
+    const m = await model(from, to, admin);
+    if (!m) { listEl.innerHTML = A.emptyBox('cal', '불러오지 못했어요', '잠시 뒤 다시 열어 주세요'); return; }
+    if (m.locked) { listEl.innerHTML = A.lockedMonth(); return; }
+    listEl.innerHTML = barHtml(false) + (m.days.length ? tableHtml(m) : A.emptyBox('cal', '잡힌 일정이 없어요', `${md(from)} – ${md(to)}`));
+    bind(listEl, m, { onRange: () => { A.state.dir = 0; A.render(); }, onDay: d => A.goDay(d, '전체') });
+    const big = listEl.querySelector('[data-glfull]');
+    big.disabled = !m.days.length;
+    big.onclick = () => openFull({ ds, admin });
   }
 
   // ── 이미지 (1080 폭, 두 배 크게, 흰 배경) ──
@@ -119,7 +157,7 @@
     const foot = `부족 = 모에테이블에 사람 없이 올려 둔 빈 자리, 부족 표시, 데빌 야간 '부족' 자리. 필요 인원 기준은 모에테이블에 없어요. 숫자는 들어간 사람 수 · ${md(A.today())} 기준`;
     probe.font = font(500, 21);
     const footLines = wrapText(probe, foot, W - PAD * 2);
-    const TITLE_H = 28 + 44 + 14, SUM_H = 14 + 44 + 18, HEAD_H = 92, FOOT_H = 16 + footLines.length * 31 + 26;
+    const TITLE_H = 28 + 44 + 14, SUM_H = 6, HEAD_H = 92, FOOT_H = 16 + footLines.length * 31 + 26;
     const H = TITLE_H + SUM_H + HEAD_H + rows.reduce((a, r) => a + r.h, 0) + FOOT_H;
     const cv = document.createElement('canvas'); cv.width = W * SCALE; cv.height = H * SCALE;
     const ctx = cv.getContext('2d'); ctx.scale(SCALE, SCALE);
@@ -129,16 +167,7 @@
     // 제목 · 요약
     ctx.fillStyle = '#111'; ctx.font = font(800, 44);
     ctx.fillText(`${md(m.from)}~${md(m.to)} 스케줄 한눈에`, PAD, 28 + 40);
-    let y = TITLE_H + 14;
-    if (m.cellN) {
-      const t = `부족 ${m.cellN}칸 · ${m.slotN}자리`;
-      ctx.font = font(800, 30); const tw = ctx.measureText(t).width + 32;
-      ctx.fillStyle = '#d81b1b'; rr(ctx, PAD, y, tw, 46, 8); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.fillText(t, PAD + 16, y + 34);
-      ctx.fillStyle = '#fde4e4'; ctx.strokeStyle = '#d81b1b'; ctx.lineWidth = 2; rr(ctx, PAD + tw + 16, y + 10, 26, 26, 4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#444'; ctx.font = font(600, 24); ctx.fillText('빨간 칸 = 사람 구하는 자리', PAD + tw + 52, y + 33);
-    } else { ctx.fillStyle = '#111'; ctx.font = font(800, 30); ctx.fillText('부족한 칸이 없어요', PAD, y + 34); }
-    y = TITLE_H + SUM_H;
+    let y = TITLE_H + SUM_H;
     // 열 머리
     COLS.forEach(([wp, , lab, fl], i) => {
       const cx = colX(i) + COL_W / 2, img = logos[i];
