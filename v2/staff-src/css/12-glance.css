@@ -27,8 +27,8 @@
 .gl-nm{display:block;font-size:11.5px;font-weight:500;color:var(--ink2);line-height:1.4;margin-top:3px;letter-spacing:-.4px}
 .gl-p{white-space:nowrap}
 .gl-ev{display:block;font-size:11.5px;font-weight:700;color:var(--ink);margin-top:2px;letter-spacing:-.3px;overflow-wrap:anywhere}
-.gl-lead{font-style:normal;font-weight:700;color:var(--muted)}
-.gl-gs{margin-top:1px}
+.gl-gs{margin-top:2px;color:#6a35c8;font-weight:500}
+.gl-lead{display:inline-block;font-style:normal;font-weight:700;font-size:10.5px;line-height:1.25;color:#6a35c8;border:1px solid #6a35c8;border-radius:4px;padding:0 4px;margin-right:4px;letter-spacing:0;vertical-align:1px}
 @container (min-width:520px){
   .gl-row,.gl-r{grid-template-columns:52px repeat(4,minmax(0,1fr))}
   .gl-nm{font-size:12px}
@@ -67,6 +67,7 @@
 .gl-fs .gl-bd{font-size:13px;padding:3px 7px}
 .gl-fs .gl-ap{font-size:12.5px}
 .gl-fs .gl-ev{font-size:14px}
+.gl-fs .gl-lead{font-size:12px}
 .gl-fs .gl-nm{font-size:14px;line-height:1.5;margin-top:4px;letter-spacing:-.3px}
 .gl-fs .gl-h img{width:28px;height:28px}
 .gl-fs .gl-h b{font-size:14.5px} .gl-fs
