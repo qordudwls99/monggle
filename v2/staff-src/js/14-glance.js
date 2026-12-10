@@ -55,7 +55,7 @@
     const list = (arr, cls, lead) => arr.length ? `<span class="${cls}">${lead ? `<i class="gl-lead">${lead}</i>` : ''}${arr.map((x, i) => `<span class="gl-p">${esc(x)}${i < arr.length - 1 ? ' ·' : ''}</span>`).join(' ')}</span>` : '';
     const ev = c.ev ? `<span class="gl-ev">${esc(c.ev)}</span>` : '';
     const lab = `${esc(label)} ${c.n}명${c.ev ? ` ${esc(c.ev)}` : ''}${c.guests.length ? ` 게스트 ${c.guests.length}` : ''}${sh ? ` 부족${c.empty ? ' ' + c.empty : ''}` : ''}`;
-    return `<div class="gl-c${sh ? ' short' : ''}" aria-label="${lab}"><span class="gl-top"><span class="gl-n">${c.n}</span>${badge}</span>${ev}${apps}${list(c.names, 'gl-nm')}${list(c.guests, 'gl-nm gl-gs', '게스트')}</div>`;
+    return `<div class="gl-c${sh ? ' short' : ''}" aria-label="${lab}"><span class="gl-top"><span class="gl-n">${c.n}명</span>${badge}</span>${ev}${apps}${list(c.names, 'gl-nm')}${list(c.guests, 'gl-nm gl-gs', '게스트')}</div>`;
   }
   function tableHtml(m) {
     const head = COLS.map(([wp, , lab]) => `<div class="gl-h"><img src="${A.logo(wp)}" alt=""><b>${lab}</b></div>`).join('');
@@ -155,8 +155,9 @@
     const rows = m.days.map(d => {
       const lines = d.cells.map(c => (c && !c.hide && c.names.length) ? wrapNames(probe, c.names, nameMaxW) : []);
       const glines = d.cells.map(c => (c && !c.hide && c.guests.length) ? wrapNames(probe, c.guests, nameMaxW - GTAG_W) : []);
-      const h = Math.max(78, 8 + 46 + (d.cells.some(c => c && c.ev) ? 28 : 0) + (d.cells.some(c => c && c.apps) ? 24 : 0) + 6 + Math.max(...lines.map((l, i) => l.length + glines[i].length)) * NAME_LH + 10);
-      return { d, lines, glines, h };
+      const T = d.cells.some(c => isShort(c)) ? 44 : 28;   // 윗줄(인원 글자 + 부족 태그) 높이
+      const h = Math.max(56, 8 + T + (d.cells.some(c => c && c.ev) ? 28 : 0) + (d.cells.some(c => c && c.apps) ? 24 : 0) + 6 + Math.max(...lines.map((l, i) => l.length + glines[i].length)) * NAME_LH + 10);
+      return { d, lines, glines, h, T };
     });
     const foot = `부족 = 모에테이블에 사람 없이 올려 둔 빈 자리, 부족 표시, 데빌 야간 '부족' 자리. 필요 인원 기준은 모에테이블에 없어요. 숫자는 들어간 사람 수 · ${md(A.today())} 기준`;
     probe.font = font(500, 21);
@@ -182,7 +183,7 @@
     y += HEAD_H;
     ctx.fillStyle = '#111'; ctx.fillRect(PAD, y - 3, W - PAD * 2, 3);
     // 줄
-    rows.forEach(({ d, lines, glines, h }) => {
+    rows.forEach(({ d, lines, glines, h, T }) => {
       ctx.fillStyle = '#d9d9d9'; ctx.fillRect(PAD, y + h - 1.5, W - PAD * 2, 1.5);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#111'; ctx.font = font(800, 34); ctx.fillText(md(d.ds), PAD + DATE_W / 2, y + 42);
@@ -195,16 +196,14 @@
         const sh = isShort(c);
         if (sh) { ctx.fillStyle = '#fde4e4'; ctx.fillRect(x + 1.5, y, COL_W - 1.5, h - 1.5); }
         let ty = y + 8;
-        ctx.fillStyle = '#111'; ctx.font = font(800, 46); ctx.fillText(String(c.n), x + 8, ty + 40);
-        const nw = ctx.measureText(String(c.n)).width;
-        ctx.fillStyle = '#555'; ctx.font = font(600, 22); ctx.fillText('명', x + 8 + nw + 3, ty + 40);
+        ctx.fillStyle = '#777'; ctx.font = font(500, 21); ctx.fillText(`${c.n}명`, x + 8, ty + (T === 44 ? 30 : 21));   // 인원은 작은 글씨 (부족 태그와 같은 기준선)
         if (sh) {
           const t = '부족' + (c.empty ? ' ' + c.empty : ''); ctx.font = font(800, 25);
           const bw = ctx.measureText(t).width + 20;
-          ctx.fillStyle = '#d81b1b'; rr(ctx, x + COL_W - 8 - bw, ty + 8, bw, 36, 6); ctx.fill();
-          ctx.fillStyle = '#fff'; ctx.fillText(t, x + COL_W - 8 - bw + 10, ty + 34);
+          ctx.fillStyle = '#d81b1b'; rr(ctx, x + COL_W - 8 - bw, ty + 4, bw, 36, 6); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.fillText(t, x + COL_W - 8 - bw + 10, ty + 30);
         }
-        ty += 46;
+        ty += T;
         if (c.ev) { ctx.fillStyle = '#111'; ctx.font = font(700, 22); ctx.fillText(c.ev, x + 8, ty + 18); ty += 28; }
         if (c.apps) { ctx.fillStyle = '#d81b1b'; ctx.font = font(700, 20); ctx.fillText(`신청 ${c.apps}`, x + 8, ty + 18); ty += 24; }
         ctx.fillStyle = '#555'; ctx.font = font(500, NAME_PX);
