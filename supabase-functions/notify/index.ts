@@ -8,6 +8,7 @@
 //    { event:'swap_taken', request_id }         대타를 맡은 본인만 · 10분 안 · 그 요청의 swap_taken 행
 //    { event:'published', ym }                  관리자만 · 공개된 달 · 그 달 schedule_published 행
 //    { event:'remind_submission', ym }          관리자만 · 제출 기간 · 그 달 submission_reminder 행
+//    { event:'remind_mateyou_link' }            관리자만 · 10분 안 · mateyou_link_reminder 행 (supabase-v2-mateyou-remind.sql)
 //
 // 배포 방법은 PUSH_SETUP.md 참고. 필요한 Secrets:
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (예: mailto:you@example.com)
@@ -66,8 +67,8 @@ Deno.serve(async (req) => {
       const ev = String(payload.event);
       const { data: me } = await supa.from('staff').select('is_admin').eq('id', callerId).maybeSingle();
       const isAdmin = !!me?.is_admin;
-      const needAdmin = ev === 'application_decided' || ev === 'published' || ev === 'remind_submission';
-      if (!['application_decided', 'swap_taken', 'published', 'remind_submission'].includes(ev)) {
+      const needAdmin = ev === 'application_decided' || ev === 'published' || ev === 'remind_submission' || ev === 'remind_mateyou_link';
+      if (!['application_decided', 'swap_taken', 'published', 'remind_submission', 'remind_mateyou_link'].includes(ev)) {
         return json({ error: 'unknown event' }, 400);
       }
       if (needAdmin && !isAdmin) return json({ error: 'forbidden' }, 403);
@@ -93,6 +94,8 @@ Deno.serve(async (req) => {
         if (!r || r.status !== 'completed' || Number(r.taker_id) !== callerId) return json({ sent: 0 });
         if (!r.resolved_at || Date.now() - Date.parse(r.resolved_at) > CLAIM_WINDOW_MS) return json({ sent: 0 });
         claim = claim.eq('kind', 'swap_taken').eq('link->>request_id', String(Number(payload.request_id)));
+      } else if (ev === 'remind_mateyou_link') {
+        claim = claim.eq('kind', 'mateyou_link_reminder');
       } else {
         const ym = String(payload.ym || '');
         if (!/^\d{4}-\d{2}$/.test(ym)) return json({ error: 'bad ym' }, 400);

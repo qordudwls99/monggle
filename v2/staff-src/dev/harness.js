@@ -66,7 +66,7 @@
 
   // v2 DB 함수: 실서버에는 아직 없어요(2026-10-28). &db=old 로 그 상태를 흉내 내요
   const DB_OLD = q.get('db') === 'old';
-  const V2_FNS = new Set(['my_notifications', 'mark_my_notifications_read', 'admin_reset_pin', 'admin_remind_submission']);
+  const V2_FNS = new Set(['my_notifications', 'mark_my_notifications_read', 'admin_reset_pin', 'admin_remind_submission', 'admin_remind_mateyou_link']);
   const missing = fn => Promise.resolve({ data: null, error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` }, status: 404 });
   const ago = h => new Date(Date.now() - h * 3600e3).toISOString();
   const SAMPLE_NOTI = () => [

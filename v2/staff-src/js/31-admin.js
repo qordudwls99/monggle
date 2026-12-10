@@ -294,6 +294,47 @@
     };
   }
 
+  // ── 메이트유 연결: 연결 · 미연결 수, 미연결 먼저 보이는 목록, 미연결 전체에게 알림 (2026-12-10 사장님: 연결을 더 세게) ──
+  // 직원만 세요. 이름만 적힌 게스트는 직원이 아니라 여기 없어요 (admin_staff_directory 는 staff 표)
+  let linkOpen = false;
+  const LINK_SHOW = 6;
+  const linkSplit = staff => {
+    const known = staff.filter(s => typeof s.mateyou === 'boolean');
+    const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'ko');
+    return { no: known.filter(s => !s.mateyou).sort(byName), yes: known.filter(s => s.mateyou).sort(byName), total: known.length };
+  };
+  function linkSec(staff, hasV2) {
+    const { no, yes, total } = linkSplit(staff);
+    if (!total) return '';
+    const rows = [...no, ...yes], cut = rows.length > LINK_SHOW + 2, shown = cut && !linkOpen ? rows.slice(0, LINK_SHOW) : rows;
+    const row = s => `<div class="lrow ad-st"><div class="ad-main">${A.avatar(s)}<span class="lt">${esc(s.name)}</span></div>${s.mateyou ? '<img class="ad-my" src="/v2/assets/mateyou.png" alt="연결됨" width="22" height="22">' : '<span class="tag soft">미연결</span>'}</div>`;
+    return `<section class="sec ad-sec" id="adLinkSec"><div class="sec-h"><h2>메이트유 연결</h2></div>
+      <div class="ad-lk"><div><b>${yes.length}</b><span>연결</span></div><div><b>${no.length}</b><span>미연결</span></div></div>
+      ${no.length && hasV2 ? `<button class="btn lg primary" id="adLinkRemind">미연결 ${no.length}명에게 알림 보내기</button>` : ''}
+      <div class="ad-lklist">${shown.map(row).join('')}${cut ? `<button class="btn ad-more" id="adLinkMore" aria-expanded="${linkOpen}">${linkOpen ? '접기' : `나머지 ${rows.length - LINK_SHOW}명 보기`}</button>` : ''}</div></section>`;
+  }
+  function bindLink(el, staff) {
+    const more = el.querySelector('#adLinkMore');
+    if (more) more.onclick = () => {
+      linkOpen = !linkOpen;
+      const sec = el.querySelector('#adLinkSec'), tmp = document.createElement('div');
+      tmp.innerHTML = linkSec(staff, !!el.querySelector('#adLinkRemind'));
+      sec.replaceWith(tmp.firstElementChild); bindLink(el, staff);
+      if (!linkOpen) el.querySelector('#adLinkSec').scrollIntoView({ block: 'start' });
+    };
+    const rm = el.querySelector('#adLinkRemind');
+    if (rm) rm.onclick = async () => {
+      const n = linkSplit(staff).no.length;
+      if (!await A.confirm({ title: `미연결 ${n}명에게 알림을 보낼까요?`, text: '앱 안 알림과 푸시로 메이트유 연결을 알려요.', ok: '보내기' })) return;
+      await withBusy(rm, async () => {
+        const sent = await A.api.rpc('admin_remind_mateyou_link', { p_admin_id: me().id });
+        if (sent === false) return;
+        A.api.notify({ event: 'remind_mateyou_link' });
+        A.toast(`미연결 ${typeof sent === 'number' ? sent : n}명에게 알림을 보냈어요`);
+      });
+    };
+  }
+
   // ── 4. 직원: 확인할 사람 먼저, 처음엔 8명만, 초성으로도 찾기 ──
   const cho = A.cho;
   // 확인 필요 = 잠김, PIN 없음 (admin_staff_directory 의 locked / has_pin). 임시 PIN 은 대부분이라 빼요 (사용자 2026-10-28)
@@ -462,11 +503,12 @@
       const done = new Set(answers.map(a => a.staffId));
       el.innerHTML = `${A.pageHead('관리', '제출, 야간 일정, 직원을 한곳에서 관리해요')}
         <div class="datebar sb-mbar"><button class="nav" data-m="-1" aria-label="이전 달">${I.prev}</button><div class="dlabel">${ymLabel(ym)}</div><button class="nav" data-m="1" aria-label="다음 달">${I.next}</button></div>
-        ${scheduleSec(ym, st, staff, answers, hasV2)}${nightsSec(nights, answers)}${toolsSec(ym)}${staffSec(staff)}`;
+        ${scheduleSec(ym, st, staff, answers, hasV2)}${nightsSec(nights, answers)}${toolsSec(ym)}${linkSec(staff, hasV2)}${staffSec(staff)}`;
       el.querySelectorAll('.sb-mbar [data-m]').forEach(b => b.onclick = () => { admYM = A.ymShift(admYM, +b.dataset.m); A.render(); });
       bindSchedule(el, ym, staff.filter(s => !done.has(s.id)).length);
       bindNights(el, ym, nights, answers);
       bindTools(el, ym, staff);
+      bindLink(el, staff);
       bindStaff(el, staff);
     },
   });
