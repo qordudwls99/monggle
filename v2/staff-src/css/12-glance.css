@@ -18,7 +18,6 @@
 .gl-d span{font-size:11.5px;font-weight:700;color:var(--ink2)}
 .gl-d span.sun{color:var(--sun)} .gl-d span.sat{color:var(--sat)}
 .gl-c{min-width:0;padding:6px 3px 7px;border-left:1px solid var(--line);font-variant-numeric:tabular-nums}
-.gl-c.short{background:var(--red-soft)}
 .gl-c.off{background:var(--cell);display:flex;align-items:center;justify-content:center;color:#c9c5cc;font-size:14px}
 .gl-top{display:flex;align-items:center;justify-content:space-between;gap:2px}
 .gl-n{font-size:11.5px;font-weight:500;line-height:1.4;color:#7a7580}

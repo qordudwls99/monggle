@@ -1,4 +1,4 @@
-// 한눈에 보기: 날짜는 행, 데빌 주간 · 데빌 야간 · 메이드 · 마츠리는 열인 표 한 장. 부족한 칸을 빨갛게 보여 주고 이미지로 저장해요.
+// 한눈에 보기: 날짜는 행, 데빌 주간 · 데빌 야간 · 메이드 · 마츠리는 열인 표 한 장. 부족한 칸은 빨간 「부족 N」 표시로만 보여 주고(배경은 흰색 그대로) 이미지로 저장해요.
 // 부족 = 사람 없이 올려 둔 빈 자리(shifts) + 부족 표시(day_short) + 야간 '부족' 자리. 필요 인원 기준은 DB 에 없어서 따로 추정하지 않아요.
 // 읽기만 해요 (A.store.day). 저장 이미지는 날짜별로 몇 장을 캔버스로 그려서 A.capture.deliverMany 로 한 번에 보내요.
 {
@@ -124,7 +124,7 @@
   // ── 이미지: 날짜별로 몇 장 (1080 폭, 두 배 크게, 흰 배경) ──
   // 날짜마다 제목, 그 아래 매장마다 한 줄(매장 · 인원 · 데이 · 이름). 쉬는 매장은 「쉬어요」 한 줄로 모아요.
   // 카톡에서 확대 없이 읽히게 한 장을 폰 화면 비율(1:2.1) 안에 맞추고, 장 수가 같으면 높이를 고르게 나눠요.
-  const GUEST = '#5b27b8', RED = '#d81b1b', PINK = '#fde4e4', INK = '#111', NAME = '#222', GREY = '#777', RULE = '#e2e2e2', OFF = '#9a9a9a';
+  const GUEST = '#5b27b8', RED = '#d81b1b', INK = '#111', NAME = '#222', GREY = '#777', RULE = '#e2e2e2', OFF = '#9a9a9a';
   const W = 1080, PAD = 48, SCALE = 2, MAXH = Math.round(W * 2.1);
   const NPX = 38, NLH = 52, LAB_W = 216, MPX = 28, TITLE_H = 124, FOOT_H = 70;
   const FONT = '"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans KR",sans-serif';
@@ -192,7 +192,6 @@
       ctx.fillStyle = d.dow === 6 ? '#1f5fbf' : d.dow === 0 ? '#c4381d' : '#555'; ctx.font = font(800, 36); ctx.fillText(A.DAYS[d.dow], PAD + dw + 14, y + 56);
       let ly = y + 78;
       lines.forEach(({ i, c, sh, nm, gs, gw, h: lh }, k) => {
-        if (sh) { ctx.fillStyle = PINK; ctx.fillRect(PAD, ly, W - PAD * 2, lh); }
         if (k) { ctx.fillStyle = RULE; ctx.fillRect(PAD, ly, W - PAD * 2, 1.5); }
         ctx.fillStyle = INK; ctx.font = font(800, 32); ctx.fillText(COLS[i][2], PAD + 12, ly + 48);
         // 첫 줄: 인원(작은 회색) · 데이 이름 · 신청
