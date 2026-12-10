@@ -163,7 +163,7 @@
     const foot = `부족 = 모에테이블에 사람 없이 올려 둔 빈 자리, 부족 표시, 데빌 야간 '부족' 자리. 필요 인원 기준은 모에테이블에 없어요. 숫자는 들어간 사람 수 · ${md(A.today())} 기준`;
     probe.font = font(500, 21);
     const footLines = wrapText(probe, foot, W - PAD * 2);
-    const TITLE_H = 28 + 44 + 14, SUM_H = 6, HEAD_H = 72, FOOT_H = 16 + footLines.length * 31 + 26;
+    const TITLE_H = 28 + 44 + 14, SUM_H = 6, HEAD_H = 90, FOOT_H = 16 + footLines.length * 31 + 26;
     const H = TITLE_H + SUM_H + HEAD_H + rows.reduce((a, r) => a + r.h, 0) + FOOT_H;
     const cv = document.createElement('canvas'); cv.width = W * SCALE; cv.height = H * SCALE;
     const ctx = cv.getContext('2d'); ctx.scale(SCALE, SCALE);
