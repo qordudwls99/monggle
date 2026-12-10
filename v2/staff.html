@@ -697,17 +697,18 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .gl-d b{font-size:13px;font-weight:800;line-height:1.15}
 .gl-d span{font-size:11.5px;font-weight:700;color:var(--ink2)}
 .gl-d span.sun{color:var(--sun)} .gl-d span.sat{color:var(--sat)}
-.gl-c{min-width:0;padding:6px 4px 7px;border-left:1px solid var(--line);font-variant-numeric:tabular-nums}
+.gl-c{min-width:0;padding:6px 3px 7px;border-left:1px solid var(--line);font-variant-numeric:tabular-nums}
 .gl-c.short{background:var(--red-soft)}
 .gl-c.off{background:var(--cell);display:flex;align-items:center;justify-content:center;color:#c9c5cc;font-size:14px}
 .gl-top{display:flex;align-items:center;justify-content:space-between;gap:2px}
 .gl-n{font-size:20px;font-weight:800;line-height:1.1}
 .gl-bd{background:var(--red);color:#fff;border-radius:5px;padding:2px 5px;font-size:10.5px;font-weight:800;white-space:nowrap}
 .gl-ap{display:block;font-style:normal;font-size:10px;font-weight:700;color:var(--red);margin-top:1px}
-.gl-nm{display:none;font-size:11px;font-weight:500;color:var(--ink2);line-height:1.4;margin-top:3px;word-break:keep-all}
+.gl-nm{display:block;font-size:11.5px;font-weight:500;color:var(--ink2);line-height:1.4;margin-top:3px;letter-spacing:-.4px}
+.gl-p{white-space:nowrap}
 @container (min-width:520px){
   .gl-row,.gl-r{grid-template-columns:52px repeat(4,minmax(0,1fr))}
-  .gl-nm{display:block}
+  .gl-nm{font-size:12px}
   .gl-n{font-size:22px} .gl-bd{font-size:11.5px;padding:2px 7px}
   .gl-h b{font-size:13px}
   .gl-d b{font-size:15px}
@@ -3541,7 +3542,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const sh = isShort(c);
     const badge = sh ? `<b class="gl-bd">부족${c.empty ? ' ' + c.empty : ''}</b>` : '';
     const apps = c.apps ? `<i class="gl-ap">신청 ${c.apps}</i>` : '';
-    const names = c.names.length ? `<span class="gl-nm">${c.names.map(esc).join(' · ')}</span>` : '';
+    const names = c.names.length ? `<span class="gl-nm">${c.names.map((x, i) => `<span class="gl-p">${esc(x)}${i < c.names.length - 1 ? ' ·' : ''}</span>`).join(' ')}</span>` : '';
     return `<div class="gl-c${sh ? ' short' : ''}" aria-label="${esc(label)} ${c.n}명${sh ? ` 부족${c.empty ? ' ' + c.empty : ''}` : ''}"><span class="gl-top"><span class="gl-n">${c.n}</span>${badge}</span>${apps}${names}</div>`;
   }
   function tableHtml(m) {

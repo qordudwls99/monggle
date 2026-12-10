@@ -52,7 +52,7 @@
     const sh = isShort(c);
     const badge = sh ? `<b class="gl-bd">부족${c.empty ? ' ' + c.empty : ''}</b>` : '';
     const apps = c.apps ? `<i class="gl-ap">신청 ${c.apps}</i>` : '';
-    const names = c.names.length ? `<span class="gl-nm">${c.names.map(esc).join(' · ')}</span>` : '';
+    const names = c.names.length ? `<span class="gl-nm">${c.names.map((x, i) => `<span class="gl-p">${esc(x)}${i < c.names.length - 1 ? ' ·' : ''}</span>`).join(' ')}</span>` : '';
     return `<div class="gl-c${sh ? ' short' : ''}" aria-label="${esc(label)} ${c.n}명${sh ? ` 부족${c.empty ? ' ' + c.empty : ''}` : ''}"><span class="gl-top"><span class="gl-n">${c.n}</span>${badge}</span>${apps}${names}</div>`;
   }
   function tableHtml(m) {
