@@ -4,7 +4,7 @@
 {
   const A = window.App;
   const S = A.state, I = A.ICON, esc = A.esc;
-  const VIEWS = [['day', '일별'], ['week', '주간'], ['month', '월간'], ['night', '야간']];
+  const VIEWS = [['day', '일별'], ['week', '주간'], ['month', '월간'], ['night', '야간'], ['glance', '한눈에']];
   const NIGHT_DEFAULT = '주간 16:00~23:00 · 야간 23:00~익일 05:00';
   const me = () => A.session;
   const isMine = p => !!(me() && p.staffId != null && p.staffId === me().id);
