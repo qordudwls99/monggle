@@ -360,7 +360,7 @@
         setTimeout(() => A.toast('임시 PIN으로 로그인했어요. 내 정보에서 PIN을 바꿔 주세요'), 700);
       }
     } else {
-      setTimeout(askNext, 800);
+      setTimeout(afterPinLogin, 800);
     }
   }
   // 로그인이 필요한 동작 앞에서: 이미 로그인했으면 true, 아니면 시트를 열고 로그인하면 true / 닫으면 false
@@ -380,7 +380,7 @@
   function logout() {
     if (session) { const s = session; Promise.resolve(A.supa.rpc('staff_signout', { p_staff_id: s.id, p_pin: s.pin })).then(() => {}, () => {}); }
     session = null; save();
-    bar('myBar').hidden = true;
+    bar('myBar').hidden = true; closeLinkStep();
     A.store.invalidateAll();
     A.go('schedule');
     A.toast('로그아웃 했어요');
@@ -433,12 +433,10 @@
   }
 
   // ── 메이트유 연결 띠 (2026-11-09 사장님: 이름 · PIN 로그인은 차츰 없애고 메이트유로, 연결 90% 넘으면 전환) ──
-  // 연결 안 된 사람에게 앱을 열 때마다 보여요. 닫으면 3일 쉬어요. 이 띠가 뜨면 알림 띠는 이번엔 안 띄워요
-  const MY_ASK_KEY = 'my_link_dismiss', MY_ASK_REST = 3 * 864e5;
+  // 2026-12-10 사장님: 연결을 더 세게. 연결 안 된 사람에게는 닫을 수 없는 띠가 연결될 때까지 떠 있어요.
+  // 이 띠가 뜨면 알림 띠는 이번엔 안 띄워요
   async function maybeAskLink() {
     if (!session || session.pin_temp || !A.MATEYOU_ON) return false;
-    let t = 0; try { t = +localStorage.getItem(MY_ASK_KEY) || 0; } catch (e) { /* 저장소를 못 쓰면 매번 */ }
-    if (Date.now() - t < MY_ASK_REST) return false;
     const id = session.id, r = await A.api.direct('my_profile', { p_staff_id: id, p_pin: session.pin });
     if (!session || session.id !== id || !r || r.error || !r.data || r.data.mateyou) { bar('myBar').hidden = true; return false; }
     bar('pushBar').hidden = true;
@@ -447,15 +445,36 @@
     return true;
   }
   async function askNext() { if (!await maybeAskLink()) maybeAskPush(); }
+  // 이름 · PIN 으로 로그인할 때마다 한 번: 연결 안 됐으면 전체 화면 한 장. 나중에 → 다음 PIN 로그인 때 또
+  let linkStep = null;
+  function closeLinkStep() { if (!linkStep) return; const s = linkStep; linkStep = null; document.removeEventListener('keydown', s.key, true); s.el.remove(); if (s.back && document.contains(s.back)) s.back.focus(); }
+  function openLinkStep() {
+    if (linkStep) return;
+    const el = document.createElement('div');
+    el.className = 'my-step'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'myStepT');
+    el.innerHTML = `<img class="ms-logo" src="/v2/assets/mateyou.png" alt="" width="72" height="72">
+      <h1 id="myStepT">메이트유 계정 연결</h1>
+      <p>모에 스케줄을 메이트유 계정으로 써요. 한 번만 연결해 두면 다음부터 바로 들어와요.</p>
+      <div class="ms-a"><button type="button" class="btn lg primary" data-ms="go">메이트유로 연결</button>
+      <button type="button" class="ms-later" data-ms="later">나중에</button></div>`;
+    const back = document.activeElement;
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); closeLinkStep(); } };
+    linkStep = { el, key, back };
+    document.addEventListener('keydown', key, true);
+    el.querySelector('[data-ms="go"]').onclick = () => { closeLinkStep(); connectMateyou(); };
+    el.querySelector('[data-ms="later"]').onclick = closeLinkStep;
+    document.body.appendChild(el);
+    el.querySelector('[data-ms="go"]').focus();
+    prepMateyou();
+  }
+  async function afterPinLogin() { if (await maybeAskLink()) openLinkStep(); else maybeAskPush(); }
 
   // ── 앱 설치 띠 (운영 2638-2652) ──
   let deferredPrompt = null;
   function showInstallBar() { if (isStandalone() || localStorage.getItem('install_dismiss')) return; bar('installBar').hidden = false; }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; showInstallBar(); });
   function wireBars() {
-    bar('myBarX').innerHTML = A.ICON.x;
     bar('myBarBtn').onclick = () => connectMateyou();
-    bar('myBarX').onclick = () => { bar('myBar').hidden = true; try { localStorage.setItem(MY_ASK_KEY, String(Date.now())); } catch (e) { /* 이번만 닫혀요 */ } };
     bar('installX').innerHTML = A.ICON.x;
     bar('pushAskX').innerHTML = A.ICON.x;
     bar('installX').onclick = () => { bar('installBar').hidden = true; localStorage.setItem('install_dismiss', '1'); };
