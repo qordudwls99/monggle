@@ -123,7 +123,7 @@
   }
 
   // ── 이미지 (1080 폭, 두 배 크게, 흰 배경) ──
-  const GUEST = '#6a35c8';
+  const GUEST = '#5b27b8';
   const W = 1080, PAD = 22, DATE_W = 100, COL_W = 234, SCALE = 2;
   const FONT = '"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans KR",sans-serif';
   const font = (w, px) => `${w} ${px}px ${FONT}`;
@@ -150,7 +150,7 @@
   async function drawImage(m) {
     const logos = await Promise.all(COLS.map(([wp]) => loadImg(`/v2/assets/logo-${codeOf(wp)}-mark.png`)));
     const probe = document.createElement('canvas').getContext('2d');
-    const NAME_PX = 21, NAME_LH = 28, nameMaxW = COL_W - 16, GTAG_W = 66;
+    const NAME_PX = 21, NAME_LH = 28, nameMaxW = COL_W - 16, GTAG_W = 64;
     probe.font = font(500, NAME_PX);
     const rows = m.days.map(d => {
       const lines = d.cells.map(c => (c && !c.hide && c.names.length) ? wrapNames(probe, c.names, nameMaxW) : []);
@@ -210,9 +210,8 @@
         ctx.fillStyle = '#555'; ctx.font = font(500, NAME_PX);
         lines[i].forEach((ln, k) => ctx.fillText(ln, x + 8, ty + 6 + NAME_LH * (k + 1) - 8));
         if (glines[i].length) {
-          const gy = ty + 6 + NAME_LH * lines[i].length;
-          ctx.strokeStyle = GUEST; ctx.fillStyle = GUEST; ctx.lineWidth = 1.5; rr(ctx, x + 8, gy + 4, GTAG_W - 8, 22, 4); ctx.stroke();
-          ctx.font = font(700, 16); ctx.fillText('게스트', x + 8 + 5, gy + 21);
+          const gy = ty + 6 + NAME_LH * lines[i].length;   // 이름 줄과 같은 줄 높이 · 같은 기준선
+          ctx.fillStyle = GUEST; ctx.font = font(600, 18); ctx.fillText('게스트', x + 8, gy + NAME_LH - 8);
           ctx.font = font(500, NAME_PX);
           glines[i].forEach((ln, k) => ctx.fillText(ln, x + 8 + GTAG_W, gy + NAME_LH * (k + 1) - 8));
           ctx.fillStyle = '#555';
