@@ -15,7 +15,7 @@ begin
   if v.id is null or not v.is_admin then raise exception '관리자만 가능합니다'; end if;
   insert into staff_notifications(staff_id, kind, title, body, link)
     select s.id, 'mateyou_link_reminder', '메이트유 계정 연결',
-           '앞으로 출근·인센 확인을 메이트유와 같이 써요. 지금 연결해 주세요',
+           '모에 스케줄을 메이트유 계정으로 써요. 한 번만 연결해 두면 다음부터 바로 들어와요.',
            jsonb_build_object('tab', 'schedule')
       from staff s
      where s.pin is not null
