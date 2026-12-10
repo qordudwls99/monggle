@@ -724,10 +724,10 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
   .gl-d b{font-size:15px}
 }
 
-/* 넓은 화면(PC·태블릿): 한눈에는 폰 폭 대신 브라우저 폭을 써요. 위 막대는 읽기 좋은 폭으로 */
+/* 넓은 화면(PC·태블릿): 한눈에는 760px부터 창 폭을 따라가고, 1180px에서 멈춰 가운데에 놓여요. 막대와 표는 같은 폭 */
 @media (min-width:760px){
-  .app:has(.gl-bar){max-width:none}
-  .app:has(.gl-bar) .sched-h,.app:has(.gl-bar) .datebar,.app:has(.gl-bar) .subline,.app:has(.gl-bar) .gl-bar{max-width:520px;margin-left:auto;margin-right:auto}
+  body:has(.gl-bar){background:#fff}
+  .app:has(.gl-bar){max-width:1180px}
 }
 @container (min-width:760px){
   .gl-row,.gl-r{grid-template-columns:72px repeat(4,minmax(0,1fr))}
@@ -760,7 +760,17 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .gl-fs .gl-d b{font-size:16px} .gl-fs .gl-d span{font-size:13px}
 @media (min-width:900px){
   .gl-fs .gl-row,.gl-fs .gl-r{grid-template-columns:80px repeat(4,minmax(0,1fr))}
-  .gl-fs .gl-nm{font-size:16px} .gl-fs .gl-n{font-size:16px} .gl-fs .gl-d b{font-size:19px}
+  .gl-fs .gl-nm{font-size:15px} .gl-fs .gl-n{font-size:14px} .gl-fs .gl-d b{font-size:16px}
+}
+/* 1024px 이상: 문서처럼 읽히게 글자를 조금 키워요 (폰·저장 이미지는 그대로) */
+@media (min-width:1024px){
+  .gl-nm{font-size:15px} .gl-n{font-size:14px} .gl-ev{font-size:14px} .gl-ap{font-size:12.5px} .gl-bd{font-size:13px}
+  .gl-h b{font-size:15px} .gl-d b{font-size:16px} .gl-d span{font-size:13px}
+}
+/* 크게 보기도 같은 폭 안에서 */
+@media (min-width:1180px){
+  .gl-fs .gl-bar{width:100%;max-width:1180px;margin:0 auto}
+  .gl-fs .gl{max-width:1180px;margin:0 auto}
 }
 
 /* ── css/20-people.css ── */
