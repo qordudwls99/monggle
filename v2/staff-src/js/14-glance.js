@@ -20,11 +20,11 @@
     if (info.closed) return null;
     if (kind === 'night') {
       if (!info.night) return null;
-      const ms = info.night.members;
-      return { n: ms.filter(m => !m.short).length, names: ms.filter(m => !m.short).map(m => m.name), empty: ms.filter(m => m.short).length, flag: false, apps: 0 };
+      const ms = info.night.members, who = ms.filter(m => !m.short);
+      return { n: who.length, names: who.filter(m => !m.gname).map(m => m.name), guests: who.filter(m => m.gname).map(m => m.name), ev: info.event || null, empty: ms.filter(m => m.short).length, flag: false, apps: 0 };
     }
     if (!info.shifts.length && !info.slots.length && !info.short) return null;
-    return { n: info.shifts.length, names: info.shifts.map(s => s.name), empty: info.slots.length, flag: !!info.short, apps: info.slots.reduce((a, s) => a + (s.applicants || []).length, 0) };
+    return { n: info.shifts.length, names: info.shifts.filter(s => !s.gname).map(s => s.name), guests: info.shifts.filter(s => s.gname).map(s => s.name), ev: info.event || null, empty: info.slots.length, flag: !!info.short, apps: info.slots.reduce((a, s) => a + (s.applicants || []).length, 0) };
   }
   const isShort = c => !!(c && !c.hide && (c.empty || c.flag));
 
@@ -52,11 +52,13 @@
     const sh = isShort(c);
     const badge = sh ? `<b class="gl-bd">부족${c.empty ? ' ' + c.empty : ''}</b>` : '';
     const apps = c.apps ? `<i class="gl-ap">신청 ${c.apps}</i>` : '';
-    const names = c.names.length ? `<span class="gl-nm">${c.names.map((x, i) => `<span class="gl-p">${esc(x)}${i < c.names.length - 1 ? ' ·' : ''}</span>`).join(' ')}</span>` : '';
-    return `<div class="gl-c${sh ? ' short' : ''}" aria-label="${esc(label)} ${c.n}명${sh ? ` 부족${c.empty ? ' ' + c.empty : ''}` : ''}"><span class="gl-top"><span class="gl-n">${c.n}</span>${badge}</span>${apps}${names}</div>`;
+    const list = (arr, cls, lead) => arr.length ? `<span class="${cls}">${lead ? `<i class="gl-lead">${lead}</i> ` : ''}${arr.map((x, i) => `<span class="gl-p">${esc(x)}${i < arr.length - 1 ? ' ·' : ''}</span>`).join(' ')}</span>` : '';
+    const ev = c.ev ? `<span class="gl-ev">${esc(c.ev)}</span>` : '';
+    const lab = `${esc(label)} ${c.n}명${c.ev ? ` ${esc(c.ev)}` : ''}${c.guests.length ? ` 게스트 ${c.guests.length}` : ''}${sh ? ` 부족${c.empty ? ' ' + c.empty : ''}` : ''}`;
+    return `<div class="gl-c${sh ? ' short' : ''}" aria-label="${lab}"><span class="gl-top"><span class="gl-n">${c.n}</span>${badge}</span>${ev}${apps}${list(c.names, 'gl-nm')}${list(c.guests, 'gl-nm gl-gs', '게스트')}</div>`;
   }
   function tableHtml(m) {
-    const head = COLS.map(([wp, , lab, fl]) => `<div class="gl-h"><img src="${A.logo(wp)}" alt=""><b>${lab}</b><small>${fl}</small></div>`).join('');
+    const head = COLS.map(([wp, , lab]) => `<div class="gl-h"><img src="${A.logo(wp)}" alt=""><b>${lab}</b></div>`).join('');
     const rows = m.days.map(d => `<div class="gl-r" role="button" tabindex="0" data-goday="${d.ds}" aria-label="${A.fmt(d.ds)} 일별로 보기"><span class="gl-d"><b>${md(d.ds)}</b><span class="${dowCls(d.dow).trim()}">${A.DAYS[d.dow]}</span></span>${d.cells.map((c, i) => cellHtml(c, `${md(d.ds)} ${COLS[i][2]}`)).join('')}</div>`).join('');
     return `<div class="gl"><div class="gl-row gl-head"><span></span>${head}</div>${rows}</div>`;
   }
@@ -150,14 +152,18 @@
     const NAME_PX = 21, NAME_LH = 28, nameMaxW = COL_W - 16;
     probe.font = font(500, NAME_PX);
     const rows = m.days.map(d => {
-      const lines = d.cells.map(c => (c && !c.hide && c.names.length) ? wrapNames(probe, c.names, nameMaxW) : []);
-      const h = Math.max(78, 8 + 46 + (d.cells.some(c => c && c.apps) ? 24 : 0) + 6 + Math.max(...lines.map(l => l.length)) * NAME_LH + 10);
+      const lines = d.cells.map(c => {
+        if (!c || c.hide) return [];
+        const l = c.names.length ? wrapNames(probe, c.names, nameMaxW) : [];
+        return l.concat(c.guests.length ? wrapNames(probe, c.guests.map((g, i) => (i ? '' : '게스트 ') + g), nameMaxW) : []);
+      });
+      const h = Math.max(78, 8 + 46 + (d.cells.some(c => c && c.ev) ? 28 : 0) + (d.cells.some(c => c && c.apps) ? 24 : 0) + 6 + Math.max(...lines.map(l => l.length)) * NAME_LH + 10);
       return { d, lines, h };
     });
     const foot = `부족 = 모에테이블에 사람 없이 올려 둔 빈 자리, 부족 표시, 데빌 야간 '부족' 자리. 필요 인원 기준은 모에테이블에 없어요. 숫자는 들어간 사람 수 · ${md(A.today())} 기준`;
     probe.font = font(500, 21);
     const footLines = wrapText(probe, foot, W - PAD * 2);
-    const TITLE_H = 28 + 44 + 14, SUM_H = 6, HEAD_H = 92, FOOT_H = 16 + footLines.length * 31 + 26;
+    const TITLE_H = 28 + 44 + 14, SUM_H = 6, HEAD_H = 72, FOOT_H = 16 + footLines.length * 31 + 26;
     const H = TITLE_H + SUM_H + HEAD_H + rows.reduce((a, r) => a + r.h, 0) + FOOT_H;
     const cv = document.createElement('canvas'); cv.width = W * SCALE; cv.height = H * SCALE;
     const ctx = cv.getContext('2d'); ctx.scale(SCALE, SCALE);
@@ -169,11 +175,10 @@
     ctx.fillText(`${md(m.from)}~${md(m.to)} 스케줄 한눈에`, PAD, 28 + 40);
     let y = TITLE_H + SUM_H;
     // 열 머리
-    COLS.forEach(([wp, , lab, fl], i) => {
+    COLS.forEach(([wp, , lab], i) => {
       const cx = colX(i) + COL_W / 2, img = logos[i];
       if (img) { const h = 40, w = h * img.width / img.height; ctx.drawImage(img, cx - w / 2, y + 2, w, h); }
       ctx.textAlign = 'center'; ctx.fillStyle = '#111'; ctx.font = font(800, 26); ctx.fillText(lab, cx, y + 70);
-      ctx.fillStyle = '#666'; ctx.font = font(600, 20); ctx.fillText(fl, cx, y + 90);
     });
     ctx.textAlign = 'left';
     y += HEAD_H;
@@ -202,6 +207,7 @@
           ctx.fillStyle = '#fff'; ctx.fillText(t, x + COL_W - 8 - bw + 10, ty + 34);
         }
         ty += 46;
+        if (c.ev) { ctx.fillStyle = '#111'; ctx.font = font(700, 22); ctx.fillText(c.ev, x + 8, ty + 18); ty += 28; }
         if (c.apps) { ctx.fillStyle = '#d81b1b'; ctx.font = font(700, 20); ctx.fillText(`신청 ${c.apps}`, x + 8, ty + 18); ty += 24; }
         ctx.fillStyle = '#555'; ctx.font = font(500, NAME_PX);
         lines[i].forEach((ln, k) => ctx.fillText(ln, x + 8, ty + 6 + NAME_LH * (k + 1) - 8));
