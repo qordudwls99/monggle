@@ -1998,7 +1998,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       intent: `intent://connect/moetable?${q}#Intent;scheme=mateyou;package=${MY_PKG};S.browser_fallback_url=${encodeURIComponent(web)};end`,
     };
   }
-  const myTarget = (L, viaWeb) => viaWeb || !A.MATEYOU_APP ? L.web : isAndroid() ? L.intent : isIOS() ? L.app : L.web;
+  // 아이폰의 카톡 · 라인 · 인스타 안 브라우저와 크롬: 메이트유 앱은 사파리로만 돌려보내서 이 화면으로 못 돌아와요.
+  // 비밀값도 이 브라우저에만 있어서 사파리에선 이어받지 못해요. 그래서 이 화면 안에서 웹으로 열어요 (2026-12-21)
+  const inAppIOS = () => isIOS() && !isStandalone() &&
+    (!/Version\/[\d.]+.*Safari\//.test(navigator.userAgent) || /KAKAOTALK|Line\/|Instagram|FBA[NV]|NAVER|DaumApps|CriOS|FxiOS|EdgiOS/i.test(navigator.userAgent));
+  const myTarget = (L, viaWeb) => viaWeb || !A.MATEYOU_APP || inAppIOS() ? L.web : isAndroid() ? L.intent : isIOS() ? L.app : L.web;
   async function startMateyou(viaWeb) {
     // 준비(prepMateyou)가 덜 끝났을 때 눌러도 조용히 끝나지 않게 기다렸다가 열어요 (2026-11-19)
     if (!myNext) { try { await prepMateyou(); } catch (e) { /* 아래에서 알려요 */ } }
@@ -2199,7 +2203,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // 로그인한 채로 메이트유 연결 (내 정보 '연결 안 됨'). 다녀오면 연결 시트(이름 · PIN)가 떠요.
   // 아이폰에서 앱으로 열 때는 앱이 없을 수 있어서 '웹에서 연결'도 있는 시트를 먼저 보여요
   async function connectMateyou() {
-    if (A.MATEYOU_APP && isIOS()) {
+    if (A.MATEYOU_APP && isIOS() && !inAppIOS()) {
       if (loginSheet) return loginSheet;
       prepMateyou();
       loginSheet = A.sheet({
@@ -2238,7 +2242,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     // 메이트유가 먼저 (2026-11-09 메이트유로 옮기기 2단계). 이름 · PIN 은 연결률 90% 넘으면 닫아요
     const html = `<div class="login-f">
       ${A.MATEYOU_ON ? '<button type="button" class="btn lg primary my-login" data-l="mateyou"><img src="/v2/assets/mateyou.png" alt="" width="22" height="22">메이트유로 로그인</button>' : ''}
-      ${A.MATEYOU_ON && A.MATEYOU_APP && isIOS() ? '<button type="button" class="btn ghost my-web" data-l="mateyou-web">웹에서 로그인</button>' : ''}
+      ${A.MATEYOU_ON && A.MATEYOU_APP && isIOS() && !inAppIOS() ? '<button type="button" class="btn ghost my-web" data-l="mateyou-web">웹에서 로그인</button>' : ''}
       <div class="login-f" data-l="pinbox"${A.MATEYOU_ON ? ' hidden' : ''}>
       <label class="fld-l">이름<input class="fld" data-l="name" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="30"></label>
       <label class="fld-l">PIN<input class="fld" data-l="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="숫자 6자리"></label></div>
