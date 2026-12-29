@@ -15,7 +15,7 @@
   const monOf = ym => +ym.slice(5);
   const hrs = h => String(h || '').replace('-', '~');
   const daysOf = ym => { const [y, m] = ym.split('-').map(Number), out = []; for (let d = new Date(y, m - 1, 1); d.getMonth() === m - 1; d.setDate(d.getDate() + 1)) out.push(A.ymd(d)); return out; };
-  const mrow = (attr, t, d) => `<button class="menu-row mr2" ${attr}><span class="mr-t"><b>${t}</b><small>${d}</small></span>${I.chev}</button>`;
+  const mrow = (attr, t, d) => `<button class="menu-row mr2" ${attr}><span class="mr-t"><b>${t}</b>${d ? `<small>${d}</small>` : ''}</span>${I.chev}</button>`;
   const tool = (kind, ym) => { if (A.adminTools && A.adminTools.open) A.adminTools.open(kind, ym); else A.toast('준비 중이에요'); };
   // 쓰기 뒤: 캐시 비우기 → 다시 그리기 → 알림
   const after = async (msg, inv = 'all') => {
@@ -39,7 +39,7 @@
   function segbar(n, total) {
     const r = total ? n / total : 0, few = total <= 30, cells = few ? total : 10, on = few ? n : Math.floor(r * 10);
     const lvl = r >= .8 ? 'hi' : r >= .4 ? 'mid' : 'lo';
-    return `<div class="segbar ${lvl}" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${n}" aria-label="제출한 사람 ${n}/${total}명">${Array.from({ length: cells }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</div>`;
+    return `<div class="segbar ${lvl}" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${n}" aria-label="제출 ${n}/${total}명">${Array.from({ length: cells }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</div>`;
   }
 
   // ── 1. 달 스케줄: 제출 받는 중 → 마감 → 공개됨 ──
@@ -49,30 +49,30 @@
     const doneList = staff.filter(s => done.has(s.id)), missing = staff.filter(s => !done.has(s.id));
     const tags = [open ? '<span class="tag green">제출 받는 중</span>' : '', pub ? '<span class="tag">공개됨</span>' : !open ? '<span class="tag soft">마감</span>' : ''].join('');
     // 낸 사람은 접어 둬요 (사람이 많아요). 이름을 누르면 그 사람이 낸 내용
-    const doneBox = doneList.length ? `<details class="ad-det"><summary class="ad-lbl">낸 사람 ${doneList.length}명 보기</summary><p class="ad-hint">이름을 누르면 낸 내용을 봐요</p>
-      <div class="ad-tags">${doneList.map(s => `<button class="tag soft ad-pb" data-person="${s.id}">${esc(s.name)}</button>`).join('')}</div></details>` : '';
+    const doneBox = doneList.length ? `<details class="ad-det"><summary class="ad-lbl">제출 ${doneList.length}명</summary>
+      <div class="ad-tags">${doneList.map(s => `<button class="tag soft ad-pb" data-person="${s.id}" aria-label="${esc(s.name)}님 제출 내용">${esc(s.name)}</button>`).join('')}</div></details>` : '';
     // 공개 뒤 닫힌 달은 안 낸 사람 이름을 감춰요 (프로토타입과 같음)
-    const missBox = !open && pub ? '' : missing.length ? `<div class="ad-miss"><span class="ad-lbl">아직 안 낸 사람 ${missing.length}명</span>
+    const missBox = !open && pub ? '' : missing.length ? `<div class="ad-miss"><span class="ad-lbl">미제출 ${missing.length}명</span>
       <div class="ad-tags">${missing.map(s => `<span class="tag soft">${esc(s.name)}</span>`).join('')}</div>
       ${open && hasV2 ? '<button class="btn t44" id="adRemind">다시 알림 보내기</button>' : ''}</div>`
-      : staff.length ? '<p class="ad-done">모두 냈어요</p>' : '';
+      : staff.length ? '<p class="ad-done">전원 제출</p>' : '';
     // 주 버튼은 하나: 받는 중 → 마감하기, 마감·비공개 → 공개하기. 나머지는 보조 버튼
     const main = open ? '<button class="btn lg primary" id="adMain" data-do="close">제출 마감하기</button>'
       : !pub ? `<button class="btn lg primary" id="adMain" data-do="publish">${m}월 공개하기</button>`
-      : `<p class="ad-done">${m}월 스케줄이 공개됐어요</p>`;
+      : '';
     const sub = [
       !open ? `<button class="btn lg" data-do="open">${pub ? '직원 제출 열기' : '제출 다시 열기'}</button>` : '',
       pub ? '<button class="btn lg" data-do="unpublish">비공개로 돌리기</button>' : '',
     ].join('');
     return `<section class="sec ad-sec"><div class="sec-h"><h2>${m}월 스케줄</h2><span class="ad-tags">${tags}</span></div>
-      <div class="ad-cnt"><b>${done.size}/${staff.length}명 냈어요</b></div>
+      <div class="ad-cnt"><b>제출 ${done.size}/${staff.length}명</b></div>
       ${segbar(done.size, staff.length)}
       ${doneBox}${missBox}${main}${sub ? `<div class="ad-sub">${sub}</div>` : ''}</section>`;
   }
   async function setStage(btn, ym, what) {
     const s = me(), m = monOf(ym);
     if (what === 'close') {
-      if (!await A.confirm({ title: '제출을 마감할까요?', text: '마감하면 직원들이 더는 고칠 수 없어요.', ok: '마감하기' })) return;
+      if (!await A.confirm({ title: '제출을 마감할까요?', text: '마감 후에는 직원이 수정할 수 없어요.', ok: '마감하기' })) return;
       await withBusy(btn, async () => {
         if (await A.api.rpc('admin_set_submit_open', { p_admin_id: s.id, p_ym: ym, p_open: false }) === false) return;
         await after('제출을 마감했어요');
@@ -82,21 +82,21 @@
       const { data, error } = await A.supa.from('schedule_status_view').select('ym').eq('ym', ym);
       if (error) { A.toast('불러오지 못했어요. 다시 해 주세요', true); return; }
       const fresh = !(data && data.length);
-      if (!await A.confirm({ title: `${m}월 제출을 열까요?`, text: `직원들이 이 달 희망 근무를 낼 수 있어요.${fresh ? ' 스케줄은 공개 전 상태로 둬요.' : ''}`, ok: '열기' })) return;
+      if (!await A.confirm({ title: `${m}월 제출을 열까요?`, text: fresh ? '스케줄은 비공개로 유지돼요.' : '', ok: '열기' })) return;
       await withBusy(btn, async () => {
         if (fresh && await A.api.rpc('admin_set_published', { p_admin_id: s.id, p_ym: ym, p_pub: false }) === false) return;
         if (await A.api.rpc('admin_set_submit_open', { p_admin_id: s.id, p_ym: ym, p_open: true }) === false) { if (fresh) await after(); return; }
         await after('제출을 열었어요');
       });
     } else if (what === 'publish') {
-      if (!await A.confirm({ title: `${m}월 스케줄을 공개할까요?`, text: '공개하면 직원과 손님이 이 달 스케줄을 볼 수 있어요.', ok: '공개하기' })) return;
+      if (!await A.confirm({ title: `${m}월 스케줄을 공개할까요?`, text: '직원과 손님에게 공개돼요.', ok: '공개하기' })) return;
       await withBusy(btn, async () => {
         if (await A.api.rpc('admin_set_published', { p_admin_id: s.id, p_ym: ym, p_pub: true }) === false) return;
         if (A.features && A.features.v2db) A.api.notify({ event: 'published', ym });   // 직원들에게 (v2 DB 가 있을 때만)
         await after(`${m}월 스케줄을 공개했어요`);
       });
     } else if (what === 'unpublish') {
-      if (!await A.confirm({ title: `${m}월 스케줄을 비공개로 돌릴까요?`, text: '직원과 손님이 이 달 스케줄을 더는 볼 수 없어요.', ok: '비공개로 돌리기' })) return;
+      if (!await A.confirm({ title: `${m}월 스케줄을 비공개로 돌릴까요?`, text: '직원과 손님에게 보이지 않아요.', ok: '비공개로 돌리기' })) return;
       await withBusy(btn, async () => {
         if (await A.api.rpc('admin_set_published', { p_admin_id: s.id, p_ym: ym, p_pub: false }) === false) return;
         await after('비공개로 돌렸어요');
@@ -111,7 +111,7 @@
       const n = await A.api.rpc('admin_remind_submission', { p_admin_id: me().id, p_ym: ym });
       if (n === false) return;
       A.api.notify({ event: 'remind_submission', ym });   // 이 버튼은 v2 DB 가 있을 때만 보여요
-      A.toast(`아직 안 낸 ${typeof n === 'number' ? n : missing}명에게 알림을 보냈어요`);
+      A.toast(`미제출 ${typeof n === 'number' ? n : missing}명에게 알림을 보냈어요`);
     });
   }
 
@@ -139,7 +139,7 @@
         <span class="la">${n.date && yes.length ? `<button class="btn sm hit" data-fix="${n.id}" aria-label="${title} ${esc(n.wp || '')} 야간 확정">확정</button>` : ''}<button class="btn sm danger hit" data-del="${n.id}" aria-label="${title} ${esc(n.wp || '')} 야간 일정 지우기">지우기</button></span></div>`;
     }).join('');
     return `<section class="sec ad-sec"><div class="sec-h"><h2>야간 일정</h2><span class="aside">${nights.length}건</span></div>
-      ${rows || '<p class="sb-quiet">이 달 야간 일정이 없어요</p>'}
+      ${rows || '<p class="sb-quiet">야간 일정이 없어요</p>'}
       <div class="ad-sub"><button class="btn lg" id="adNightAdd">날짜 추가</button><button class="btn lg" id="adNightDow">요일로 추가</button></div></section>`;
   }
   // 지우기 전에 몇 명의 답이 지워지는지 짧게 (2026-11-09 사장님 "한 번 더 정확하게" → "줄바꿈 많음": 이름 목록·부연 빼고 두 줄 안)
@@ -180,7 +180,7 @@
         };
         const draw = () => {
           const t = targets(), all = days.filter(ds => dows.has(A.parse(ds).getDay())).length;
-          el.querySelector('[data-pv]').textContent = !dows.size ? '요일을 골라 주세요' : t.length ? `${t.map(md).join(', ')} · ${t.length}일` : all ? '모두 들어가 있어요' : '';
+          el.querySelector('[data-pv]').textContent = !dows.size ? '요일을 골라 주세요' : t.length ? `${t.map(md).join(', ')} · ${t.length}일` : all ? '이미 모두 추가했어요' : '';
           el.querySelector('.sheet-err').hidden = true;
         };
         el._targets = targets;
@@ -271,19 +271,19 @@
   }
 
   // ── 3. 편성 도구 (32-admin-tools.js) · 짜기는 스케줄 편집으로 (2026-10-28 합침) ──
-  // 짜기(바꾸는 것)와 살펴보기(읽기만)를 나누고, 줄마다 무슨 일을 하는지 한 줄로
+  // 짜기(바꾸는 것)와 살펴보기(읽기만)를 나눠요. 줄마다 붙던 설명은 뺐어요 (2026-12-29)
   function toolsSec(ym) {
     const m = +ym.slice(5), t = k => `data-tool="${k}"`;
     return `<section class="sec ad-sec"><div class="sec-h"><h2>${m}월 출근표 짜기</h2></div><div class="menu-list">
-      ${mrow('id="adEdit"', '스케줄에서 짜기', '날짜마다 희망한 사람이 보여요. 이름을 누르면 바로 들어가요')}
-      ${mrow(t('builder'), '표로 한 번에 짜기', '사람 × 날짜 표에서 칸마다 매장을 골라요. 큰 화면에서 쓰기 좋아요')}</div></section>
-    <section class="sec ad-sec"><div class="sec-h"><h2>${m}월 살펴보기</h2><span class="aside">보기만 해요</span></div><div class="menu-list">
-      ${mrow(t('matrix'), '제출 표', '직원들이 낸 희망을 사람 × 날짜 표로 봐요')}
-      ${mrow(t('hopecal'), '매장별 희망 달력', '매장마다 날짜별로 누가 오고 싶어 하는지 봐요')}
-      ${mrow(t('counts'), '근무일수', '사람마다 이 달에 몇 번 일하는지 봐요 (야간 포함)')}
-      ${mrow(t('nights'), '데빌 야간 목록', '야간이 있는 날과 멤버를 한눈에 봐요')}</div></section>
+      ${mrow('id="adEdit"', '스케줄에서 짜기')}
+      ${mrow(t('builder'), '표로 한 번에 짜기')}</div></section>
+    <section class="sec ad-sec"><div class="sec-h"><h2>${m}월 현황</h2></div><div class="menu-list">
+      ${mrow(t('matrix'), '제출 표')}
+      ${mrow(t('hopecal'), '매장별 희망 달력')}
+      ${mrow(t('counts'), '근무일수')}
+      ${mrow(t('nights'), '데빌 야간 목록')}</div></section>
     <section class="sec ad-sec"><div class="sec-h"><h2>인스타 올리기</h2></div><div class="menu-list">
-      ${mrow('id="adExport"', '출근표 이미지', '2주 · 1주 · 1일')}</div></section>`;
+      ${mrow('id="adExport"', '출근표 이미지')}</div></section>`;
   }
   function bindTools(el, ym, staff) {
     el.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => tool(b.dataset.tool, ym));
@@ -325,7 +325,7 @@
     const rm = el.querySelector('#adLinkRemind');
     if (rm) rm.onclick = async () => {
       const n = linkSplit(staff).no.length;
-      if (!await A.confirm({ title: `미연결 ${n}명에게 알림을 보낼까요?`, text: '앱 안 알림과 푸시로 메이트유 연결을 알려요.', ok: '보내기' })) return;
+      if (!await A.confirm({ title: `미연결 ${n}명에게 알림을 보낼까요?`, text: '앱 알림과 푸시로 보내요.', ok: '보내기' })) return;
       await withBusy(rm, async () => {
         const sent = await A.api.rpc('admin_remind_mateyou_link', { p_admin_id: me().id });
         if (sent === false) return;
@@ -349,7 +349,7 @@
     const known = staff.filter(s => typeof s.mateyou === 'boolean'), linked = known.filter(s => s.mateyou).length;
     const myRate = known.length ? `<span class="ad-myr">메이트유 연결 ${Math.floor(linked * 100 / known.length)}%</span>` : '';
     return `<section class="sec ad-sec" id="adStaffSec"><div class="sec-h"><h2>직원 ${staff.length}명${myRate}</h2><button class="btn sm ad-addb" id="adStaffAdd">${I.plus}직원 추가</button></div>
-      <input class="fld" id="adQ" type="search" placeholder="이름 찾기 (초성도 돼요)" aria-label="직원 이름 찾기" autocomplete="off" value="${esc(query)}">
+      <input class="fld" id="adQ" type="search" placeholder="이름, 초성 검색" aria-label="직원 이름 찾기" autocomplete="off" value="${esc(query)}">
       <div class="seg ad-filt" role="group" aria-label="직원 거르기" id="adFilt"></div>
       <p class="ad-found" id="adFound" aria-live="polite"></p>
       <div id="adStaff"></div>
@@ -368,10 +368,10 @@
     const list = staff.filter(s => f(s) && (!q || String(s.name).includes(q) || cho(s.name).includes(qc)))
       .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ko'));   // 이름순만 (사용자 2026-10-28)
     const cut = !q && filt === 'all' && list.length > SHOW + 2, shown = cut && !expanded ? list.slice(0, SHOW) : list;
-    el.querySelector('#adFound').textContent = q ? `${list.length}명 찾았어요` : '';
+    el.querySelector('#adFound').textContent = q ? `${list.length}명` : '';
     box.innerHTML = shown.map(s => `<div class="lrow ad-st"><button class="ad-main" data-st="${s.id}" aria-label="${esc(s.name)}님 관리">${A.avatar(s)}<span class="lt">${esc(s.name)}</span>${stTags(s)}${s.mateyou ? '<img class="ad-my" src="/v2/assets/mateyou.png" alt="메이트유 연결됨" width="22" height="22">' : ''}</button>${s.locked ? `<button class="btn sm hit" data-unlock="${s.id}" aria-label="${esc(s.name)}님 잠금 풀기">잠금 풀기</button>` : ''}${I.chev}</div>`).join('')
       + (cut ? `<button class="btn ad-more" id="adMore" aria-expanded="${expanded}">${expanded ? '접기' : `나머지 ${list.length - SHOW}명 보기`}</button>` : '')
-      || '<div class="none">찾는 이름이 없어요</div>';
+      || '<div class="none">검색 결과가 없어요</div>';
     const more = box.querySelector('#adMore');
     if (more) more.onclick = () => { expanded = !expanded; staffRows(el, staff); if (!expanded) el.querySelector('#adQ').scrollIntoView({ block: 'center' }); };
     box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => openStaff(staff.find(x => String(x.id) === b.dataset.st), staff));
@@ -388,7 +388,7 @@
     A.sheet({
       title: '직원 추가',
       html: `<label class="fld-l">이름<input class="fld" data-nm maxlength="30" autocomplete="off" placeholder="예: 하나"></label>
-        <label class="fld-l">PIN (숫자 6자리, 없으면 비워 둬요)<input class="fld" data-pin inputmode="numeric" maxlength="6" autocomplete="off" placeholder="숫자 6자리"></label>
+        <label class="fld-l">PIN (선택)<input class="fld" data-pin inputmode="numeric" maxlength="6" autocomplete="off" placeholder="숫자 6자리"></label>
         <div class="seg" role="group" aria-label="권한"><button type="button" class="on" data-r="0" aria-pressed="true">직원</button><button type="button" data-r="1" aria-pressed="false">관리자</button></div>
         <p class="sheet-err" hidden></p>`,
       onOpen: el => {
@@ -401,7 +401,7 @@
       actions: [{ label: '취소' }, { label: '추가', kind: 'primary', onClick: async (close, el) => {
         if (busy) return;
         const name = el.querySelector('[data-nm]').value.trim(), pin = el.querySelector('[data-pin]').value.trim(), err = el.querySelector('.sheet-err');
-        const bad = !name ? '이름을 적어 주세요' : staff.some(x => x.name === name) ? '이미 있는 이름이에요' : pin && pinCheck(pin) ? pinCheck(pin) : '';
+        const bad = !name ? '이름을 입력해 주세요' : staff.some(x => x.name === name) ? '이미 있는 이름이에요' : pin && pinCheck(pin) ? pinCheck(pin) : '';
         if (bad) { err.hidden = false; err.textContent = bad; return; }
         busy = true;
         const r = await A.api.rpc('admin_add_staff', { p_admin_id: me().id, p_name: name, p_new_pin: pin, p_is_admin: admin });
@@ -413,10 +413,10 @@
     });
   }
 
-  function pinCheck(v) { return /^\d{6}$/.test(v) ? '' : 'PIN은 숫자 6자리예요'; }
+  function pinCheck(v) { return /^\d{6}$/.test(v) ? '' : '숫자 6자리를 입력해 주세요'; }
   async function unlock(s) {
     if (!s) return;
-    if (!await A.confirm({ title: `${s.name}님의 잠금을 풀까요?`, text: 'PIN을 여러 번 틀려서 잠겼어요. 풀면 바로 다시 로그인할 수 있어요.', ok: '잠금 풀기' })) return;
+    if (!await A.confirm({ title: `${s.name}님의 잠금을 풀까요?`, text: 'PIN을 여러 번 틀려 잠겼어요.', ok: '잠금 풀기' })) return;
     if (await A.api.rpc('admin_unlock_staff', { p_admin_id: me().id, p_target_id: Number(s.id) }) === false) return;
     await after(`${s.name}님의 잠금을 풀었어요`, null);
   }
@@ -426,14 +426,14 @@
     const head = `<div class="me-card">${A.avatar(s, 'me-av lg')}<div><b>${esc(s.name)}</b><span class="ad-tags">${stTags(s) || '<span class="tag soft">직원</span>'}</span></div></div>`;
     const row = (k, t, d) => mrow(`data-act="${k}"`, t, d), noPin = s.has_pin === false;
     // PIN 은 한 줄만: v2 DB 가 있으면 임시 PIN(본인이 다음 로그인 때 바꿈), 없으면 관리자가 직접 정하기
-    const pinRow = v2 ? row('temp', noPin ? 'PIN 만들기' : 'PIN 초기화', noPin ? '임시 PIN을 만들어 알려 주면 로그인할 수 있어요' : 'PIN을 잊었을 때 임시 PIN을 만들어 알려 줘요. 다음 로그인 때 본인이 새로 정해요')
-      : row('pin', noPin ? 'PIN 만들기' : 'PIN 다시 정하기', 'PIN을 잊었을 때 새 PIN을 정해 알려 줘요');
-    const body = `<div class="menu-list">${row('person', `${admYM ? +admYM.slice(5) + '월 ' : ''}제출 내용`, '날짜마다 고른 매장을 봐요')}
-      ${s.locked ? row('unlock', '잠금 풀기', 'PIN을 여러 번 틀려 잠겼어요. 풀면 다시 로그인할 수 있어요') : ''}
+    const pinRow = v2 ? row('temp', noPin ? 'PIN 만들기' : 'PIN 초기화')
+      : row('pin', noPin ? 'PIN 만들기' : 'PIN 다시 정하기');
+    const body = `<div class="menu-list">${row('person', `${admYM ? +admYM.slice(5) + '월 ' : ''}제출 내용`)}
+      ${s.locked ? row('unlock', '잠금 풀기') : ''}
       ${self ? '' : pinRow}
-      ${row('rename', '이름 바꾸기', '출근표와 목록에 보이는 이름이에요')}${row('ig', '인스타그램', '출근표 이름 옆 링크로 보여요')}
-      ${self ? '' : row('role', admin ? '직원으로 바꾸기' : '관리자로 바꾸기', admin ? '관리 탭과 출근표 편집을 더는 못 써요' : '관리 탭과 출근표 편집을 쓸 수 있게 돼요')}</div>
-      ${self ? '<p class="sheet-p">내 권한과 PIN은 여기서 바꾸지 않아요. 위쪽 내 정보에서 PIN을 바꿀 수 있어요.</p>' : s.has_pin === false ? '<p class="sheet-p">아직 PIN이 없어서 로그인할 수 없어요. PIN을 정해 주세요.</p>' : ''}`;
+      ${row('rename', '이름 바꾸기')}${row('ig', '인스타그램', '손님 출근표에 공개')}
+      ${self ? '' : row('role', admin ? '직원으로 바꾸기' : '관리자로 바꾸기')}</div>
+      ${self ? '<p class="sheet-p">내 PIN은 내 정보에서 바꿀 수 있어요.</p>' : ''}`;
     const sh = A.sheet({
       title: `${s.name}님`, html: head + body,
       actions: self ? [] : [{ label: '직원 삭제', kind: 'danger', onClick: c => { c(); del(s); } }],
@@ -447,34 +447,34 @@
     if (k === 'unlock') { unlock(s); return; }
     if (k === 'rename') {
       const nm = await A.prompt({ title: '이름 바꾸기', label: '새 이름', value: s.name, maxlength: 30,
-        validate: v => !v ? '이름을 적어 주세요' : v !== s.name && staff.some(x => x.name === v) ? '이미 있는 이름이에요' : '' });
+        validate: v => !v ? '이름을 입력해 주세요' : v !== s.name && staff.some(x => x.name === v) ? '이미 있는 이름이에요' : '' });
       if (nm === null || nm === s.name) return;
       if (await A.api.rpc('admin_rename_staff', { p_admin_id: aid, p_target_id: sid, p_name: nm }) === false) return;
       if (s.id === aid) A.auth.update({ name: nm });
       await after('이름을 바꿨어요');
     } else if (k === 'ig') {
-      const ig = await A.prompt({ title: `${s.name}님 인스타그램`, label: '아이디 또는 링크 (지우려면 비워 둬요)', maxlength: 100, placeholder: '예: hana_moe' });
+      const ig = await A.prompt({ title: `${s.name}님 인스타그램`, label: '아이디 또는 링크 (비우면 삭제)', maxlength: 100, placeholder: '예: hana_moe' });
       if (ig === null) return;
       if (await A.api.rpc('admin_set_instagram', { p_admin_id: aid, p_target_id: sid, p_insta: ig }) === false) return;
       await after(ig ? '인스타그램을 저장했어요' : '인스타그램을 지웠어요');
     } else if (k === 'role') {
       const to = s.is_admin ? '직원으로' : '관리자로';
-      if (!await A.confirm({ title: `${s.name}님을 ${to} 바꿀까요?`, text: s.is_admin ? '관리 화면과 출근표 편집을 더는 쓸 수 없어요.' : '관리 화면과 출근표 편집을 쓸 수 있어요.', ok: '바꾸기' })) return;
+      if (!await A.confirm({ title: `${s.name}님을 ${to} 바꿀까요?`, text: s.is_admin ? '관리 탭과 출근표 편집 권한이 없어져요.' : '관리 탭과 출근표 편집 권한이 생겨요.', ok: '바꾸기' })) return;
       if (await A.api.rpc('admin_set_role', { p_admin_id: aid, p_target_id: sid, p_is_admin: !s.is_admin }) === false) return;
       await after(`${s.name}님을 ${to} 바꿨어요`, null);
     } else if (k === 'pin') {
-      const np = await A.prompt({ title: `${s.name}님 PIN 정하기`, text: '새 PIN을 정하면 그 사람의 기기에서 모두 로그아웃돼요.', label: '새 PIN (숫자 6자리)', inputmode: 'numeric', maxlength: 6, validate: pinCheck, ok: '정하기' });
+      const np = await A.prompt({ title: `${s.name}님 PIN 정하기`, text: '모든 기기에서 로그아웃돼요.', label: '새 PIN (숫자 6자리)', inputmode: 'numeric', maxlength: 6, validate: pinCheck, ok: '정하기' });
       if (np === null) return;
       if (await A.api.rpc('admin_set_pin', { p_admin_id: aid, p_target_id: sid, p_new_pin: np }) === false) return;
       await after('PIN을 정했어요', null);
     } else if (k === 'temp') {
-      if (!await A.confirm({ title: `${s.name}님의 임시 PIN을 만들까요?`, text: '지금 PIN은 못 쓰게 돼요. 다음 로그인 때 새 PIN으로 바꾸게 해요.', ok: '만들기' })) return;
+      if (!await A.confirm({ title: `${s.name}님의 임시 PIN을 만들까요?`, text: '지금 PIN은 바로 쓸 수 없게 돼요.', ok: '만들기' })) return;
       const pin = await A.api.rpc('admin_reset_pin', { p_admin_id: aid, p_target_id: sid });
       if (pin === false) return;
       await after(null, null);
       // 한 번만 보여 줘요. 어디에도 남기지 않아요
-      A.sheet({ title: '임시 PIN', html: `<p class="sheet-p">${esc(s.name)}님에게 알려 주세요. 이 창을 닫으면 다시 볼 수 없어요.</p><div class="ad-pin">${esc(String(pin))}</div>`,
-        actions: [{ label: '확인했어요', kind: 'primary' }] });
+      A.sheet({ title: `${s.name}님 임시 PIN`, html: `<p class="sheet-p">창을 닫으면 다시 볼 수 없어요.</p><div class="ad-pin">${esc(String(pin))}</div>`,
+        actions: [{ label: '확인', kind: 'primary' }] });
     }
   }
   async function del(s) {
@@ -483,7 +483,7 @@
     await after(`${s.name}님을 삭제했어요`);
   }
   async function bulkPin() {
-    const np = await A.prompt({ title: '임시 PIN 한 번에 정하기', text: 'PIN이 없는 직원에게 같은 임시 PIN을 정해요. 다음 로그인 때 자기 PIN으로 바꾸게 해요.', label: '임시 PIN (숫자 6자리)', inputmode: 'numeric', maxlength: 6, validate: pinCheck, ok: '정하기' });
+    const np = await A.prompt({ title: '임시 PIN 한 번에 정하기', text: 'PIN 없는 직원 모두에게 같은 PIN이 적용돼요.', label: '임시 PIN (숫자 6자리)', inputmode: 'numeric', maxlength: 6, validate: pinCheck, ok: '정하기' });
     if (np === null) return;
     const n = await A.api.rpc('admin_set_default_pin', { p_admin_id: me().id, p_new_pin: np });
     if (n === false) return;
@@ -501,7 +501,7 @@
       ]);
       const st = A.store.status(ym);
       const done = new Set(answers.map(a => a.staffId));
-      el.innerHTML = `${A.pageHead('관리', '제출, 야간 일정, 직원을 한곳에서 관리해요')}
+      el.innerHTML = `${A.pageHead('관리')}
         <div class="datebar sb-mbar"><button class="nav" data-m="-1" aria-label="이전 달">${I.prev}</button><div class="dlabel">${ymLabel(ym)}</div><button class="nav" data-m="1" aria-label="다음 달">${I.next}</button></div>
         ${scheduleSec(ym, st, staff, answers, hasV2)}${nightsSec(nights, answers)}${toolsSec(ym)}${linkSec(staff, hasV2)}${staffSec(staff)}`;
       el.querySelectorAll('.sb-mbar [data-m]').forEach(b => b.onclick = () => { admYM = A.ymShift(admYM, +b.dataset.m); A.render(); });
