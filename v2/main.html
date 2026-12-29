@@ -10,20 +10,20 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>모에 스케줄</title>
-<meta name="description" content="오늘 누가 출근하는지 확인하세요." />
+<meta name="description" content="데빌, 메이드, 마츠리 출근표와 이벤트" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="모에 스케줄" />
 <meta property="og:locale" content="ko_KR" />
 <meta property="og:url" content="https://www.moetable.com/" />
 <meta property="og:title" content="모에 스케줄" />
-<meta property="og:description" content="오늘 누가 출근하는지 확인하세요." />
+<meta property="og:description" content="데빌, 메이드, 마츠리 출근표와 이벤트" />
 <meta property="og:image" content="https://www.moetable.com/v2/assets/og.jpg" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="모에 스케줄" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="모에 스케줄" />
-<meta name="twitter:description" content="오늘 누가 출근하는지 확인하세요." />
+<meta name="twitter:description" content="데빌, 메이드, 마츠리 출근표와 이벤트" />
 <meta name="twitter:image" content="https://www.moetable.com/v2/assets/og.jpg" />
 <link rel="canonical" href="https://www.moetable.com/" />
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
@@ -155,7 +155,6 @@ button{font-family:inherit;color:inherit}
 .wtag.nt{background:var(--night);color:#fff}
 .wchev{flex-shrink:0;align-self:center;color:#c8c4cc}
 .wchev svg{width:18px;height:18px}
-.wk-hint{font-size:12.5px;color:var(--muted);padding:12px 2px 0}
 
 /* calendar sheet */
 /* 직원 페이지와 같은 바텀시트: 띄운 카드, 손잡이를 끌어서 닫기 */
@@ -447,7 +446,6 @@ a.p-ig:active{transform:scale(.92)}
 .pc .w svg{width:9px;height:9px}
 .pc .x{max-width:100%;font-size:9.5px;font-weight:700;line-height:1.2;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
 .pc.on.today{box-shadow:inset 0 0 0 2px rgba(255,255,255,.9)}
-.p-note{margin-top:12px;font-size:12.5px;font-weight:600;color:var(--muted);text-align:center}
 .f-q{position:sticky;top:0;z-index:1;background:#fff;padding-bottom:10px}
 .f-q input{width:100%;height:46px;border:1px solid var(--line);background:#f7f6f8;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;color:var(--ink)}
 .f-q input:focus{outline:none;border-color:var(--ink);background:#fff}
@@ -670,7 +668,7 @@ html[data-appearance="dark"] .eb-sw i,html[data-appearance="dark"] .p-pill i{box
   <div class="modal-c" role="dialog" aria-label="근무자 찾기">
     <div class="sheet-top"><div class="grab"></div>
     <div class="sheet-h"><b>전체 근무자</b><button class="sheet-x" id="fClose" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div></div>
-    <div class="f-q"><input id="fQ" type="search" placeholder="이름 찾기 (초성도 돼요)" aria-label="근무자 이름 찾기" autocomplete="off" enterkeyhint="search"></div>
+    <div class="f-q"><input id="fQ" type="search" placeholder="이름, 초성 검색" aria-label="근무자 이름 찾기" autocomplete="off" enterkeyhint="search"></div>
     <div id="fList"></div>
   </div>
 </div>
@@ -738,7 +736,7 @@ function cycleAppearance(){
   appMode = appMode==='device' ? 'light' : appMode==='light' ? 'dark' : 'device';
   try{ localStorage.setItem(APP_KEY, appMode); }catch(e){}
   applyAppearance();
-  toast(appMode==='device' ? '기기 설정을 따라요' : appMode==='light' ? '밝게 볼게요' : '어둡게 볼게요');
+  toast(appMode==='device' ? '시스템 설정' : appMode==='light' ? '라이트 모드' : '다크 모드');
 }
 if(darkMQ){ const onMQ=()=>{ if(appMode==='device') applyAppearance(); }; darkMQ.addEventListener ? darkMQ.addEventListener('change', onMQ) : darkMQ.addListener(onMQ); }
 let toastT=0;
@@ -974,7 +972,7 @@ function renderChips(){
 async function fetchRange(from,to){
   const { data, error } = await supa.from('shift_view').select('*')
     .gte('work_date', from).lte('work_date', to).order('work_date').order('workplace').order('start_time');
-  if(error){ $('list').innerHTML=emptyBox('alert','불러오지 못했어요',esc(error.message)); return null; }
+  if(error){ $('list').innerHTML=emptyBox('alert','불러오지 못했어요','당겨서 새로고침해 주세요'); return null; }
   return data||[];
 }
 async function fetchClosures(from,to){
@@ -1064,7 +1062,7 @@ async function renderDay(){
   drawEvents();
   dayState = null;
   if(draftMonths.has(ymOf(d))){
-    $('list').innerHTML = emptyBox('lock', '아직 공개되지 않은 달이에요', '스케줄이 확정되면 볼 수 있어요');
+    $('list').innerHTML = emptyBox('lock', '스케줄 공개 전이에요');
     animList(); return;
   }
   $('list').innerHTML = `<div style="text-align:center;padding:30px"><span class="spin"></span></div>`;
@@ -1096,7 +1094,7 @@ function buildDay(){
     if(all && (isClosed || (!named.length && !nightHrs))) return;   // 전체: 쉬는 층은 숨김
     shown++;
     let inner='';
-    if(isClosed) inner = all ? `<div class="none">휴무일이에요</div>` : emptyBox('closed', '휴무일이에요', `이 날은 ${wp} 매장이 쉬어요`);
+    if(isClosed) inner = all ? `<div class="none">휴무일이에요</div>` : emptyBox('closed', '휴무일이에요');
     else {
       if(memo) inner += eventHtml(memo);
       if(nightHrs) inner += dayNightHtml(named, mem, nightHrs, live && wp==='데빌' ? clock : null);
@@ -1112,7 +1110,7 @@ function buildDay(){
     html += `<section class="floor" data-theme="${t.key}"><div class="floor-h">${head}<span class="cnt">${isClosed?'':guestPill(guests)}${cnt}</span></div>${inner}</section>`;
   });
   return (total===0 || (all && !shown))
-    ? (all && total>0 ? emptyBox('closed', '휴무일이에요', '이 날은 모든 매장이 쉬어요') : emptyBox('cal', '이 날은 등록된 근무가 없어요', '다른 날짜를 확인해 보세요'))
+    ? (all && total>0 ? emptyBox('closed', '전 매장 휴무') : emptyBox('cal', '등록된 근무가 없어요'))
     : html;
 }
 // 1분마다: 근무 상태가 바뀐 때만 다시 그려요 (데이터는 다시 받지 않아요)
@@ -1261,7 +1259,7 @@ async function renderWeek(){
       const names = cellBody(p, 'n', 11.5, 46);
       return `<button class="wt-c${x.off||x.draft?' off':''}" data-goday="${x.ds}">${p.memo?`<span class="ev"${fitName(p.memo, 10, 42)}>${esc(p.memo)}</span>`:''}${names || (x.off||x.draft?'':'<span class="no">휴무</span>')}</button>`; }).join('');
     return `<div class="wt-band" data-theme="${t.key}"><div class="wt-label"><i></i>${floorOf(wp)} ${wp}</div><div class="wt-row">${cells}</div></div>`; }).join('');
-  $('list').innerHTML = `<div class="wt"><div class="wt-row wt-head">${head}</div>${bands}</div><div class="wk-hint">날짜를 누르면 그날 출근 멤버를 자세히 볼 수 있어요</div>`;
+  $('list').innerHTML = `<div class="wt"><div class="wt-row wt-head">${head}</div>${bands}</div>`;
   animList(); goDay($('list'));
 }
 
@@ -1284,7 +1282,7 @@ async function renderMonth(){
   const now=bizToday(); const thisMonth = y===now.getFullYear()&&m===now.getMonth();
   setTodayLine(thisMonth, '이번 달', '이번 달로');
   if(draftMonths.has(ymOf(first))){
-    $('list').innerHTML = emptyBox('lock', '아직 공개되지 않은 달이에요', '스케줄이 확정되면 볼 수 있어요');
+    $('list').innerHTML = emptyBox('lock', '스케줄 공개 전이에요');
     animList(); return;
   }
   $('list').innerHTML = `<div style="text-align:center;padding:30px"><span class="spin"></span></div>`;
@@ -1333,10 +1331,10 @@ function openMonthDetail(ds){
       ? `<div class="dl"><em>주간</em><div class="dnm">${line(x.filled)||'<span class="no">없음</span>'}</div></div><div class="dl"><em>${ICON.moon}야간</em><div class="dnm">${line(x.nightList)||'<span class="no">미정</span>'}</div></div>`
       : `<div class="dl"><div class="dnm">${line(x.filled)}</div></div>`;
     return `<div class="dfl" data-theme="${t.key}"><div class="dfh"><i></i>${floorOf(x.wp)} ${x.wp}${x.memo?`<span class="dev">${esc(x.memo)}</span>`:''}<span class="dcnt">${x.filled.length+(x.night?x.nightList.length:0)}명</span></div>${rows}</div>`; }).join('')
-    : `<div class="none">이 날은 모든 매장이 쉬어요</div>`;
+    : `<div class="none">전 매장 휴무</div>`;
   $('dTitle').textContent = `${d.getMonth()+1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})`;
   $('dBody').innerHTML = body;
-  $('dGo').innerHTML = `이 날 자세히 ${ICON.chev}`;
+  $('dGo').innerHTML = `출근표 보기 ${ICON.chev}`;
   $('dGo').onclick = ()=>{ dSheet.close(); toDay(ds); };
   dSheet.open();
 }
@@ -1371,7 +1369,7 @@ async function openFinder(){
     fetchAll(()=>supa.from('night_member_view').select('staff_id,member_name,avatar,instagram,work_date,workplace').not('staff_id','is',null).gte('work_date',minDate).lte('work_date',maxDate).order('id')),
   ]);
   if(seq !== fSeq) return;
-  if(sh===null || nm===null){ $('fList').innerHTML = emptyBox('alert', '불러오지 못했어요', '잠시 뒤 다시 해 주세요'); return; }
+  if(sh===null || nm===null){ $('fList').innerHTML = emptyBox('alert', '불러오지 못했어요', '잠시 후 다시 시도해 주세요'); return; }
   const by = {};
   const add = (r, name, avatar, insta) => {
     const ym = r.work_date.slice(0,7); if(draftMonths.has(ym)) return;
@@ -1387,7 +1385,7 @@ function drawFinder(){
   if(!fPeople.length) return;
   const q = $('fQ').value, list = fPeople.filter(p=>nameHit(p.name, q));
   $('fList').innerHTML = list.length ? `<div class="f-grid">${list.map(p=>`<button class="f-tile" data-fid="${esc(p.id)}"><span class="f-pic" style="${avStyle(p.avatar||`/v2/assets/logo-${THEMES[topFloor(p)].key}.jpg`)}"></span><b>${esc(p.name)}</b></button>`).join('')}</div>`
-    : `<div class="none">'${esc(q.trim())}' 이름이 없어요</div>`;
+    : `<div class="none">검색 결과가 없어요</div>`;
   // 고른 달에 출근이 없으면 마지막으로 출근한 달을 열어요
   $('fList').querySelectorAll('[data-fid]').forEach(b=>b.onclick=()=>{ const p=fPeople.find(x=>String(x.id)===b.dataset.fid); if(!p) return; const ym=ymOf(selectedDate); fSheet.close(); openPerson(p, p.months.has(ym) ? ym : [...p.months].sort().pop()); });
 }
@@ -1441,21 +1439,21 @@ async function drawPerson(){
   $('pNext').disabled = !nextOk; $('pNext').style.opacity = nextOk ? '' : '.3';
   $('pShare').disabled = draftMonths.has(ym);
   const body = $('pBody');
-  if(draftMonths.has(ym)){ body.classList.remove('loading'); body.innerHTML = emptyBox('lock', '아직 공개되지 않은 달이에요', '스케줄이 확정되면 볼 수 있어요'); return; }
+  if(draftMonths.has(ym)){ body.classList.remove('loading'); body.innerHTML = emptyBox('lock', '스케줄 공개 전이에요'); return; }
   if(body.querySelector('.pc-grid')) body.classList.add('loading');
   else body.innerHTML = '<div style="text-align:center;padding:24px"><span class="spin"></span></div>';
   const data = await personMonth(p.id, ym);
   if(seq !== pSeq) return;
   body.classList.remove('loading');
   [-1, 1].forEach(k => { const y2 = ymStep(ym, k); if(monthOk(y2) && !draftMonths.has(y2)) personMonth(p.id, y2); });
-  if(!data){ $('pBody').innerHTML = emptyBox('alert', '불러오지 못했어요', '잠시 뒤 다시 해 주세요'); return; }
+  if(!data){ $('pBody').innerHTML = emptyBox('alert', '불러오지 못했어요', '잠시 후 다시 시도해 주세요'); return; }
   p.cache = { ym, ...data };
   const { days, memo } = data;
   const count = {}; Object.values(days).forEach(l=>l.forEach(x=>{ count[x.wp]=(count[x.wp]||0)+1; }));
   const total = Object.keys(days).length;
   const pills = total
     ? FLOORS.filter(([w])=>count[w]).map(([w])=>`<span class="p-pill" style="--c:${THEMES[w].c}"><i></i>${w}</span>`).join('')
-    : '<span class="p-pill">이 달에는 출근이 없어요</span>';
+    : '<span class="p-pill">출근 없음</span>';
   const [y, m] = ym.split('-').map(Number), first = new Date(y, m-1, 1).getDay(), n = new Date(y, m, 0).getDate(), today = ymd(bizToday());
   let cells = '<span class="pc blank"></span>'.repeat(first);
   for(let d=1; d<=n; d++){
@@ -1469,7 +1467,7 @@ async function drawPerson(){
     const aria = `${m}월 ${d}일 ${l.map(x=>x.wp + (x.day && x.night ? ' 주간·야간' : x.night ? ' 야간' : '')).join(', ')}${ev ? ' · ' + ev : ''}`;
     cells += `<button class="${cls.join(' ')}" style="--c:${THEMES[main.wp].c}" data-pday="${ds}" aria-label="${esc(aria)}"><span class="d">${d}</span>${label}${sub ? `<span class="x">${esc(sub)}</span>` : ''}</button>`;
   }
-  $('pBody').innerHTML = `<div class="p-sum">${pills}</div><div class="cal-dow">${DAYS.map((x,i)=>`<span class="${i===0?'sun':i===6?'sat':''}">${x}</span>`).join('')}</div><div class="pc-grid">${cells}</div>${total ? '<p class="p-note">날짜를 누르면 그날 출근표로 가요</p>' : ''}`;
+  $('pBody').innerHTML = `<div class="p-sum">${pills}</div><div class="cal-dow">${DAYS.map((x,i)=>`<span class="${i===0?'sun':i===6?'sat':''}">${x}</span>`).join('')}</div><div class="pc-grid">${cells}</div>`;
   $('pBody').querySelectorAll('[data-pday]').forEach(b=>b.onclick=()=>{
     pSheet.close();
     selectedDate = new Date(b.dataset.pday+'T00:00:00'); viewMode='day'; navDir=0;
