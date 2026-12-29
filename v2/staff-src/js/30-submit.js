@@ -57,18 +57,17 @@
       <div class="sb-stat"><span class="tag green">제출 받는 중</span><b data-s="cnt"></b></div>
       <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${dates.length}" aria-label="고른 날"><i></i></div>
       <section class="sec sb-sec"><div class="sec-h"><h2>날짜별 근무지</h2></div>${rows}</section>
-      ${nights.length ? `<section class="sec sb-sec"><div class="sec-h"><h2>야간 근무</h2><span class="aside" data-s="night"></span></div>
-        <p class="sb-quiet">야간은 안 골라도 돼요</p>${nights.map(n => nightRow(n, map['n:' + n.id])).join('')}</section>` : ''}
+      ${nights.length ? `<section class="sec sb-sec"><div class="sec-h"><h2>야간 근무 (선택)</h2><span class="aside" data-s="night"></span></div>${nights.map(n => nightRow(n, map['n:' + n.id])).join('')}</section>` : ''}
       <div class="cta"><button class="btn lg primary" id="sbGo">제출하기</button><p class="note" data-s="left" hidden></p></div>`;
 
     const stats = () => {
       const done = dates.filter(d => map['d:' + d]).length, left = dates.length - done;
-      el.querySelector('[data-s="cnt"]').textContent = `${done}/${dates.length}일 골랐어요`;
+      el.querySelector('[data-s="cnt"]').textContent = `${done}/${dates.length}일`;
       const bar = el.querySelector('.prog');
       bar.setAttribute('aria-valuenow', String(done));
       bar.querySelector('i').style.width = `${Math.round(done / dates.length * 100)}%`;
       const note = el.querySelector('[data-s="left"]');
-      note.hidden = !left; note.textContent = left ? `고를 날이 ${left}일 남았어요` : '';
+      note.hidden = !left; note.textContent = left ? `미선택 ${left}일` : '';
       const na = el.querySelector('[data-s="night"]');
       if (na) na.textContent = `${nights.filter(n => map['n:' + n.id]).length}/${nights.length}건`;
     };
@@ -95,7 +94,7 @@
     const s = A.session;
     if (!s) { A.auth.openLogin(); return; }
     const un = dates.filter(d => !map['d:' + d]).length;
-    if (un && !await A.confirm({ title: `안 고른 ${un}일은 비워 두고 낼까요?`, text: '고르지 않은 날은 빈칸으로 남아요. 낸 뒤에도 마감 전까지는 고칠 수 있어요.', ok: '이대로 내기', cancel: '더 고르기' })) return;
+    if (un && !await A.confirm({ title: `미선택 ${un}일은 비워 두고 제출할까요?`, text: '마감 전까지 수정할 수 있어요.', ok: '제출하기', cancel: '더 고르기' })) return;
     // 고른 것만 보내요 (이 달 날짜와 지금 있는 야간 문항만)
     const keys = [...dates.map(d => 'd:' + d), ...nights.map(n => 'n:' + n.id)];
     const answers = keys.filter(q => map[q]).map(q => ({ qkey: q, choice: map[q] }));
@@ -105,7 +104,7 @@
     if (r === false) return;
     delete editing[key]; delete picks[key];
     await A.render({ keep: true });
-    A.toast(`${monOf(ym)}월 시프트를 냈어요`);
+    A.toast(`${monOf(ym)}월 시프트를 제출했어요`);
   }
 
   function renderDone(el, ym, dates, nights, saved, key) {
@@ -114,19 +113,19 @@
     const done = dates.filter(d => saved['d:' + d]).length, blank = dates.length - done;
     const row = (inner, n, unit = '일') => `<div class="lrow sb-sum"><span class="lm"><span class="lt">${inner}</span></span><span class="la"><b>${n}${unit}</b></span></div>`;
     const sums = STORES.map(wp => row(`<img class="sb-lg" src="${A.logo(wp)}" alt="">${esc(A.storeName(wp))}`, cnt(wp))).join('')
-      + row(ANY, cnt(ANY)) + row('출근 불가', cnt(NO)) + (blank ? row('비워 둔 날', blank) : '');
+      + row(ANY, cnt(ANY)) + row('출근 불가', cnt(NO)) + (blank ? row('미선택', blank) : '');
     const nOk = nights.filter(n => saved['n:' + n.id] === N_OK).length, nNo = nights.filter(n => saved['n:' + n.id] === N_NO).length, nNone = nights.length - nOk - nNo;
-    el.innerHTML = `${A.pageHead(`${m}월 시프트를 냈어요`, '마감 전까지는 언제든 고칠 수 있어요')}${monthBar(ym)}
-      <div class="sb-stat"><span class="tag green">제출 받는 중</span><b>${done}/${dates.length}일을 냈어요</b></div>
-      <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${dates.length}" aria-valuenow="${done}" aria-label="낸 날"><i style="width:${Math.round(done / dates.length * 100)}%"></i></div>
-      <section class="sec sb-sec"><div class="sec-h"><h2>낸 내용</h2></div>${sums}</section>
+    el.innerHTML = `${A.pageHead(`${m}월 시프트 제출 완료`, '마감 전까지 수정 가능')}${monthBar(ym)}
+      <div class="sb-stat"><span class="tag green">제출 받는 중</span><b>${done}/${dates.length}일</b></div>
+      <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${dates.length}" aria-valuenow="${done}" aria-label="제출한 날"><i style="width:${Math.round(done / dates.length * 100)}%"></i></div>
+      <section class="sec sb-sec"><div class="sec-h"><h2>제출 내용</h2></div>${sums}</section>
       ${nights.length ? `<section class="sec sb-sec"><div class="sec-h"><h2>야간 근무</h2></div>
-        ${row('가능', nOk, '건')}${row('불가', nNo, '건')}${nNone ? row('안 정함', nNone, '건') : ''}</section>` : ''}
-      <div class="cta"><button class="btn lg" id="sbEdit">고치기</button></div>`;
+        ${row('가능', nOk, '건')}${row('불가', nNo, '건')}${nNone ? row('미선택', nNone, '건') : ''}</section>` : ''}
+      <div class="cta"><button class="btn lg" id="sbEdit">수정하기</button></div>`;
     el.querySelector('#sbEdit').onclick = () => {
       editing[key] = true; picks[key] = { ...saved };
       A.render({ keep: true });
-      A.toast('다시 고를 수 있어요. 다 고치면 제출하기를 눌러 주세요');
+      A.toast('수정 후 다시 제출해 주세요');
     };
     bindMonthBar(el);
   }
@@ -136,7 +135,7 @@
       el.dataset.theme = 'all';
       const s = A.session;
       if (!s) {
-        el.innerHTML = `${A.pageHead('시프트 제출')}${A.emptyBox('submit', '로그인하면 시프트를 낼 수 있어요', A.MATEYOU_ON ? '메이트유로 로그인해 주세요' : '이름과 PIN으로 로그인해 주세요')}
+        el.innerHTML = `${A.pageHead('시프트 제출')}${A.emptyBox('submit', '로그인이 필요해요')}
           <button class="btn lg primary" id="sbLogin">로그인하기</button>`;
         el.querySelector('#sbLogin').onclick = () => A.auth.openLogin();
         return;
@@ -146,9 +145,8 @@
       if (!subYM) subYM = startYM(open);
       const ym = subYM;
       if (!open.includes(ym)) {
-        const hint = open.length ? `제출 받는 달: ${open.map(ymLabel).join(', ')}` : '아직 관리자가 제출을 열지 않았어요';
-        el.innerHTML = `${A.pageHead(`${monOf(ym)}월 시프트 제출`)}${monthBar(ym)}${A.emptyBox('lock', '이 달은 제출 기간이 아니에요', hint)}
-          ${open.length ? `<div class="sb-jump">${open.map(x => `<button class="btn" data-ym="${x}">${ymLabel(x)} 내러 가기</button>`).join('')}</div>` : ''}`;
+        el.innerHTML = `${A.pageHead(`${monOf(ym)}월 시프트 제출`)}${monthBar(ym)}${A.emptyBox('lock', '제출 기간이 아니에요')}
+          ${open.length ? `<div class="sb-jump">${open.map(x => `<button class="btn" data-ym="${x}">${ymLabel(x)} 제출하기</button>`).join('')}</div>` : ''}`;
         el.querySelectorAll('[data-ym]').forEach(b => b.onclick = () => { subYM = b.dataset.ym; A.render(); });
         bindMonthBar(el);
         return;

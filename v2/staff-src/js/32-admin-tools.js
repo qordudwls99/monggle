@@ -38,7 +38,7 @@
 
   // ── 표로 시프트 짜기: 한 사람 × 하루마다 매장 고르기, 고르면 바로 저장 (운영 1504-1530, 2772-2780) ──
   async function builder(ym) {
-    const t = toolSheet({ title: '표로 시프트 짜기', sub: `${ymLabel(ym)} · 칸에서 매장을 고르면 바로 저장돼요` });
+    const t = toolSheet({ title: '표로 시프트 짜기', sub: `${ymLabel(ym)} · 자동 저장` });
     const days = monthDays(ym);
     const [ok, ans] = await Promise.all([A.store.ensure(days[0], days[days.length - 1]), A.store.answers(ym)]);
     if (!t.alive()) return;
@@ -53,7 +53,7 @@
       const cur = (asn[s.id] || {})[ds] || '', p = (pref[s.id] || {})[ds] || '';
       return `<td class="bx-c${p ? ' pf-' + PK[p] : ''}"><select class="bx-sel${cur ? ' as-' + A.themeKey(cur) : ''}" data-sid="${s.id}" data-d="${ds}" data-cur="${cur}" aria-label="${A.esc(s.name)} ${A.fmtShort(ds)}">${opts(cur)}</select></td>`;
     }).join('')}</tr>`).join('');
-    t.top.innerHTML = legend(PREF_LEGEND.map(([k, l]) => [k, l, k === 'off' ? '-' : ''])) + '<p class="tl-note">칸 바탕은 희망, 진한 칸은 넣은 매장이에요</p>';
+    t.top.innerHTML = legend(PREF_LEGEND.map(([k, l]) => [k, l, k === 'off' ? '-' : ''])) + '<p class="tl-note">연한 칸 희망, 진한 칸 배정</p>';
     t.body.innerHTML = `<table class="tl-mx bx">${headRow(days)}<tbody>${rows}</tbody></table>`;
     t.body.addEventListener('change', async e => {
       const sel = e.target.closest && e.target.closest('select.bx-sel');
@@ -73,7 +73,7 @@
 
   // ── 제출 표 (읽기만, 운영 1531-1553): 출근불가능·안 고른 날은 빈칸 ──
   async function matrix(ym) {
-    const t = toolSheet({ title: '제출 표', sub: `${ymLabel(ym)} · 이름 × 날짜, 옆으로 넘겨 보세요` });
+    const t = toolSheet({ title: '제출 표', sub: ymLabel(ym) });
     const days = monthDays(ym);
     const [ans] = await Promise.all([A.store.answers(ym), A.store.directory()]);
     if (!t.alive()) return;
@@ -120,7 +120,7 @@
 
   // ── 근무일수 (야간 포함, 운영 1483-1503) ──
   async function counts(ym) {
-    const t = toolSheet({ title: '근무일수', sub: `${ymLabel(ym)} · 한 달 근무한 날 (야간 포함)` });
+    const t = toolSheet({ title: '근무일수', sub: `${ymLabel(ym)} · 야간 포함` });
     const days = monthDays(ym);
     const ok = await A.store.ensure(days[0], days[days.length - 1]);
     if (!t.alive()) return;
@@ -142,7 +142,7 @@
 
   // ── 야간 목록 (운영 1464-1482): 날짜 → 층 순서 ──
   async function nights(ym) {
-    const t = toolSheet({ title: '야간 목록', sub: `${ymLabel(ym)} · 야간 영업일과 멤버` });
+    const t = toolSheet({ title: '야간 목록', sub: ymLabel(ym) });
     const days = monthDays(ym);
     const ok = await A.store.ensure(days[0], days[days.length - 1]);
     if (!t.alive()) return;
@@ -204,7 +204,7 @@
       if (!q) { box.innerHTML = ''; return; }
       const hits = A.store.staff().filter(x => String(x.name || '').toLowerCase().includes(q) && !(placed[x.id] && placed[x.id].has(wp))).slice(0, 10);
       box.innerHTML = hits.length ? hits.map(x => `<div class="lrow">${A.avatar(x.name, 'av', avUrl(x))}<span class="lm"><span class="lt">${A.esc(x.name)}</span></span><span class="la"><button class="btn sm" data-add="${x.id}">넣기</button></span></div>`).join('')
-        : '<p class="tl-none">찾는 이름이 없어요</p>';
+        : '<p class="tl-none">검색 결과가 없어요</p>';
       box.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
         if (busy) return;
         const x = A.store.staff().find(v => String(v.id) === b.dataset.add);
@@ -257,9 +257,9 @@
       await reload();
       A.toast('빈 자리를 추가했어요');
     };
-    const html = `<p class="sheet-p">${A.esc(A.fmt(ds))} · ${A.esc(wp)}에 들어가고 싶다고 제출한 사람이에요.</p>
+    const html = `<p class="sheet-p">${A.esc(A.fmt(ds))} · ${A.esc(wp)}</p>
       <div class="hp-list">${LOADING}</div>
-      <label class="fld-l">다른 사람 넣기<input class="fld" data-hq type="search" autocomplete="off" placeholder="이름으로 찾기" aria-label="이름으로 찾기"></label>
+      <label class="fld-l">다른 사람 넣기<input class="fld" data-hq type="search" autocomplete="off" placeholder="이름 검색" aria-label="이름 검색"></label>
       <div class="hp-res"></div>`;
     const s = A.sheet({
       title: '희망자', html,

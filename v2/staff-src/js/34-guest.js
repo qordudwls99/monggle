@@ -33,8 +33,8 @@
     const what = [shifts.length ? `근무 ${shifts.length}개` : '', nights.length ? `야간 ${nights.length}개` : ''].filter(Boolean).join(', ');
     const ok = await A.confirm({
       title: '직원으로 바꾸기',
-      text: st ? `게스트 ${g}님의 ${what}가 같은 이름의 직원 ${g}님에게로 옮겨 가요.`
-               : `${g}님을 새 직원으로 만들고, 게스트 ${what}를 그 직원에게로 옮겨요.`,
+      text: st ? `게스트로 등록된 ${what}를 직원 ${g}님에게 옮겨요.`
+               : `${g}님을 직원으로 추가하고, 게스트로 등록된 ${what}를 옮겨요.`,
       ok: '바꾸기',
     });
     if (!ok) return false;
@@ -42,9 +42,9 @@
     const admin = A.session && A.session.id;
     if (!st) {
       const pin = await A.prompt({
-        title: 'PIN 정하기', text: `${g}님이 로그인할 때 쓸 숫자 6자리예요. 나중에 정하려면 비워 두세요.`,
-        label: 'PIN', inputmode: 'numeric', maxlength: 6, placeholder: '숫자 6자리 (비워 두면 나중에)', ok: '다음',
-        validate: v => (v && !/^\d{6}$/.test(v)) ? 'PIN은 숫자 6자리로 적어 주세요' : '',
+        title: `${g}님 PIN 정하기`,
+        label: 'PIN (선택)', inputmode: 'numeric', maxlength: 6, placeholder: '숫자 6자리', ok: '다음',
+        validate: v => (v && !/^\d{6}$/.test(v)) ? '숫자 6자리를 입력해 주세요' : '',
       });
       if (pin === null) return false;
       const r = await A.api.rpc('admin_add_staff', { p_admin_id: admin, p_name: g, p_new_pin: pin || '', p_is_admin: false });

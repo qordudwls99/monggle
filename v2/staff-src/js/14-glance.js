@@ -46,7 +46,7 @@
   // ── 화면 ──
   const dowCls = d => d === 0 ? ' sun' : d === 6 ? ' sat' : '';
   function cellHtml(c, label) {
-    if (!c) return '<div class="gl-c off" aria-label="쉬어요"><span>-</span></div>';
+    if (!c) return '<div class="gl-c off" aria-label="휴무"><span>-</span></div>';
     if (c.hide) return '<div class="gl-c off"><span>-</span></div>';
     const sh = isShort(c);
     const badge = sh ? `<b class="gl-bd">부족${c.empty ? ' ' + c.empty : ''}</b>` : '';
@@ -112,7 +112,7 @@
   async function render(listEl, { ds, admin }) {
     const { from, to } = rangeOf(ds);
     const m = await model(from, to, admin);
-    if (!m) { listEl.innerHTML = A.emptyBox('cal', '불러오지 못했어요', '잠시 뒤 다시 열어 주세요'); return; }
+    if (!m) { listEl.innerHTML = A.emptyBox('cal', '불러오지 못했어요', '당겨서 새로고침해 주세요'); return; }
     if (m.locked) { listEl.innerHTML = A.lockedMonth(); return; }
     listEl.innerHTML = barHtml(false) + (m.days.length ? tableHtml(m) : A.emptyBox('cal', '잡힌 일정이 없어요', `${md(from)} – ${md(to)}`));
     bind(listEl, m, { onRange: () => { A.state.dir = 0; A.render(); }, onDay: d => A.goDay(d, '전체') });
@@ -198,7 +198,7 @@
         }
         ly += lh;
       });
-      if (off.length) { ctx.fillStyle = OFF; ctx.font = font(500, 28); ctx.fillText(`쉬어요  ${off.join(' · ')}`, PAD + 12, ly + 38); }
+      if (off.length) { ctx.fillStyle = OFF; ctx.font = font(500, 28); ctx.fillText(`휴무  ${off.join(' · ')}`, PAD + 12, ly + 38); }
       y += h;
     });
     ctx.fillStyle = GREY; ctx.font = font(500, 26); ctx.fillText(`${md(A.today())} 기준`, PAD, y + 44);

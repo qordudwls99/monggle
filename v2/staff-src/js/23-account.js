@@ -18,7 +18,7 @@
         img.onerror = () => A.toast('이미지를 읽지 못했어요', true);
         img.src = rd.result;
       };
-      rd.onerror = () => A.toast('파일 읽기 실패', true);
+      rd.onerror = () => A.toast('파일을 읽지 못했어요', true);
       rd.readAsDataURL(file);
     };
     inp.click();
@@ -37,8 +37,7 @@
     A.sheet({
       title: '사진 자르기',
       html: `<div class="crop-wrap"><canvas class="crop-cv" width="${D}" height="${D}" aria-label="끌어서 자리 맞추기"></canvas><div class="crop-ring"></div></div>
-        <label class="fld-l">크기<input type="range" class="crop-zoom" min="1" max="3" step="0.01" value="1" aria-label="사진 크기"></label>
-        <p class="sheet-note">끌어서 자리를 맞추고, 막대로 크기를 정해요.</p>`,
+        <label class="fld-l">크기<input type="range" class="crop-zoom" min="1" max="3" step="0.01" value="1" aria-label="사진 크기"></label>`,
       actions: [{ label: '취소' }, { label: '이 사진으로', kind: 'primary', onClick: (close, el) => {
         if (busy) return; busy = true;
         const c = document.createElement('canvas'); c.width = OUT; c.height = OUT;
@@ -144,7 +143,7 @@
     const submit = async (close, el) => {
       if (busy) return;
       const inp = el.querySelector('[data-pin]'), err = el.querySelector('.sheet-err'), v = inp.value.trim();
-      if (!/^\d{6}$/.test(v)) { err.hidden = false; err.textContent = 'PIN은 숫자 6자리로 적어 주세요'; inp.focus(); return; }
+      if (!/^\d{6}$/.test(v)) { err.hidden = false; err.textContent = '숫자 6자리를 입력해 주세요'; inp.focus(); return; }
       const s = A.session; if (!s) { close(); A.auth.openLogin(); return; }
       busy = true; err.hidden = true;
       const r = await A.api.rpc('set_my_pin', { p_staff_id: s.id, p_new_pin: v });
@@ -159,7 +158,7 @@
       title: 'PIN 바꾸기',
       html: `${note ? `<p class="sheet-p">${esc(note)}</p>` : ''}
         <label class="fld-l">새 PIN<input class="fld ac-pin" data-pin inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="숫자 6자리"></label>
-        <p class="sheet-note">바꾸면 다른 기기에서는 새 PIN으로 다시 로그인해야 해요.</p><p class="sheet-err" hidden></p>`,
+        <p class="sheet-note">다른 기기에서는 로그아웃돼요.</p><p class="sheet-err" hidden></p>`,
       actions: [{ label: '취소' }, { label: 'PIN 바꾸기', kind: 'primary', onClick: submit }],
       onOpen: (el, close) => {
         const inp = el.querySelector('[data-pin]');
@@ -184,19 +183,19 @@
         <button class="menu-row" data-m="myphoto" hidden><span>메이트유 사진 쓰기</span><span data-myav></span></button>
         <button class="menu-row" data-m="ig"><span class="ac-l">인스타그램<small data-ig>불러오는 중…</small></span>${A.ICON.chev}</button>
         ${A.MATEYOU_ON ? '<div class="menu-row ro" data-m="my"><span class="ac-l">메이트유<small>불러오는 중…</small></span></div>' : ''}
-        <button class="menu-row" data-m="pin"><span class="ac-l">PIN 바꾸기${s.pin_temp ? '<small class="ac-warn">임시 PIN이에요</small>' : ''}</span>${A.ICON.chev}</button>
+        <button class="menu-row" data-m="pin"><span class="ac-l">PIN 바꾸기${s.pin_temp ? '<small class="ac-warn">임시 PIN</small>' : ''}</span>${A.ICON.chev}</button>
         <button class="menu-row" data-m="push"><span class="ac-l">푸시 알림<small data-push>확인 중…</small></span>${A.ICON.chev}</button>
         <button class="menu-row" data-m="guide"><span>사용법</span>${A.ICON.chev}</button>
       </div>`;
     const sh = A.sheet({
       title: '내 정보', html,
       actions: [{ label: '로그아웃', kind: 'danger', onClick: async c => {
-        if (!await A.confirm({ title: '로그아웃할까요?', text: '다시 들어올 때 이름과 PIN이 필요해요.', ok: '로그아웃', danger: true })) return;
+        if (!await A.confirm({ title: '로그아웃할까요?', ok: '로그아웃', danger: true })) return;
         c(); A.auth.logout();
       } }],
       onOpen: el => {
         const igEl = el.querySelector('[data-ig]'), pushEl = el.querySelector('[data-push]'), phEl = el.querySelector('[data-m="myphoto"]');
-        const showIg = () => { igEl.textContent = igLoaded ? (ig ? ig : '아직 없어요') : '불러오지 못했어요'; };
+        const showIg = () => { igEl.textContent = igLoaded ? (ig ? ig : '없음') : '불러오지 못했어요'; };
         const setAv = url => { const box = el.querySelector('[data-av]'); if (box) box.innerHTML = A.avatar({ name: s.name, avatar: url }, 'me-av lg'); };
         // 메이트유 줄 · '메이트유 사진 쓰기'(메이트유 사진이 있고 지금 사진과 다를 때만)
         const showMy = (d, failed) => {
@@ -224,7 +223,7 @@
           if (A.session && av !== (A.session.avatar || null)) { A.auth.update({ avatar: av }); setAv(av); }
           if (A.MATEYOU_ON) showMy(r.data, false);
         };
-        const loadPush = async () => { const on = await A.auth.pushOn(); if (document.contains(pushEl)) pushEl.textContent = on ? '이 기기에서 켜져 있어요' : '꺼져 있어요'; return on; };
+        const loadPush = async () => { const on = await A.auth.pushOn(); if (document.contains(pushEl)) pushEl.textContent = on ? '이 기기 켜짐' : '꺼짐'; return on; };
         loadIg(); loadPush();
         el.querySelector('[data-m="photo"]').onclick = () => pickPhoto(url => {
           const box = el.querySelector('[data-av]');
@@ -248,8 +247,8 @@
         };
         el.querySelector('[data-m="ig"]').onclick = async () => {
           if (!igLoaded) await loadIg();
-          if (!igLoaded) { A.toast('인스타 정보를 불러오지 못했어요. 잠시 뒤에 다시 해 주세요', true); return; }   // 빈 값으로 덮어쓰지 않게
-          const v = await A.prompt({ title: '인스타그램', label: '아이디 또는 링크', value: ig, placeholder: '인스타 아이디 또는 링크', ok: '저장' });
+          if (!igLoaded) { A.toast('불러오지 못했어요. 잠시 후 다시 시도해 주세요', true); return; }   // 빈 값으로 덮어쓰지 않게
+          const v = await A.prompt({ title: '인스타그램', label: '아이디 또는 링크', value: ig, placeholder: '예: hana_moe', ok: '저장' });
           if (v === null || v === ig) return;
           const cur = A.session; if (!cur) return;
           const r = await A.api.rpc('set_my_instagram', { p_staff_id: cur.id, p_insta: v });
@@ -262,7 +261,7 @@
         el.querySelector('[data-m="pin"]').onclick = () => openPin();
         el.querySelector('[data-m="guide"]').onclick = () => A.guide.open();
         el.querySelector('[data-m="push"]').onclick = async () => {
-          if (await A.auth.pushOn()) { A.toast('이 기기는 알림이 켜져 있어요'); return; }
+          if (await A.auth.pushOn()) { A.toast('이미 켜져 있어요'); return; }
           await A.auth.enablePush();
           loadPush();
         };
@@ -274,5 +273,5 @@
 
   A.account = { open, afterMateyou };
   // 임시 PIN 으로 로그인했을 때 (04-auth afterLogin)
-  A.onTempPin = () => open({ focus: 'pin', note: '임시 PIN으로 로그인했어요. 앞으로 쓸 PIN 6자리를 정해 주세요.' });
+  A.onTempPin = () => open({ focus: 'pin', note: '임시 PIN으로 로그인했어요. 새 PIN을 정해 주세요.' });
 }

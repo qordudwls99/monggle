@@ -152,7 +152,6 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .wt-c .no{font-size:10.5px;font-weight:600;color:var(--band-sub)}
 .wt-c .ev,.mev{align-self:stretch;margin:0 3px;font-size:10px;font-weight:800;line-height:1.25;color:var(--acc-ink);background:#fff;border-radius:5px;padding:3px 2px;text-align:center;white-space:nowrap;overflow:hidden;letter-spacing:-.3px}
 [data-theme="devil"] .wt-c .ev,[data-theme="devil"] .mev{color:var(--devil-red)}
-.wk-hint{font-size:12.5px;color:var(--muted);padding:12px 2px 0}
 /* 칸 안: 게스트 묶음 · 야간 묶음 */
 .gl{font-size:8.5px;font-weight:700;line-height:1.1;color:var(--band-sub)}
 .gsep{align-self:stretch;height:1px;background:var(--band-line);margin:2px 5px}

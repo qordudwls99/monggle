@@ -24,14 +24,13 @@
   function rowHtml(s) {
     const open = s.status === 'open', list = board.cm[s.id] || [];
     const top = `${A.storeTag(s.wp)}<span class="sw-date">${esc(A.fmt(s.date))}</span>${isMine(s) ? '<span class="tag soft">내 글</span>' : ''}`;
-    const who = open ? `${esc(s.requesterName)}님이 구해요` : `${esc(s.requesterName)}님이 구했어요`;
     const left = open ? remain(s.date) : '';
     const meta = [left ? `마감까지 ${esc(left)}` : '', `댓글 ${list.length}`].filter(Boolean).join(' · ');
     return `<button class="lrow sw" data-sw="${s.id}">
       <span class="lm">
         <span class="sw-top">${top}</span>
-        <span class="sw-who">${av(s.requesterName)}<span>${who}</span></span>
-        ${open ? '' : `<span class="sw-take"><span class="tag green">${esc(s.takerName || '?')}님이 들어가요</span></span>`}
+        <span class="sw-who">${av(s.requesterName)}<span>${esc(s.requesterName)}님</span></span>
+        ${open ? '' : `<span class="sw-take"><span class="tag green">대타 ${esc(s.takerName || '?')}님</span></span>`}
         ${s.reason ? `<span class="sw-why">${esc(s.reason)}</span>` : ''}
         <span class="sw-meta">${meta}</span>
       </span>${A.ICON.chev}</button>`;
@@ -49,10 +48,10 @@
       const cm = await A.store.comments([...open, ...done].map(s => s.id));
       if (mySeq !== boardSeq) return;                    // 더 새 그리기가 시작됐으면 옛 데이터로 덮지 않기
       board = { open, done, cm };
-      let html = A.pageHead('대타', '빠져야 하는 근무를 올리고 대신 들어갈 사람을 찾아요');
-      if (!open.length && !done.length) html += A.emptyBox('swap', '지금 구하는 대타가 없어요', '내 근무에서 대타를 올릴 수 있어요');
+      let html = A.pageHead('대타');
+      if (!open.length && !done.length) html += A.emptyBox('swap', '구하는 대타가 없어요');
       else {
-        html += section('구하는 중', open, '지금 구하는 대타가 없어요');
+        html += section('구하는 중', open, '구하는 대타가 없어요');
         if (done.length) html += section('정해짐', done, '');
       }
       el.innerHTML = html;
@@ -68,14 +67,14 @@
         const canDel = u && (c.authorId === u.id || u.is_admin);
         return `<div class="sw-cm">${A.avatar({ name: c.authorName, avatar: c.avatar }, 'av sw-av')}<div class="sw-cm-b"><b>${esc(c.authorName)}</b><span>${esc(c.body)}</span></div>${canDel ? `<button class="sw-cm-x" data-cdel="${c.id}" aria-label="댓글 지우기">${A.ICON.x}</button>` : ''}</div>`;
       }).join('')}</div>`
-      : `<div class="none sw-none">아직 댓글이 없어요</div>`);
+      : `<div class="none sw-none">댓글이 없어요</div>`);
   }
   function detailHtml(s) {
     const open = s.status === 'open', left = open ? remain(s.date) : '';
-    const note = open ? '' : `<p class="sw-state"><span class="tag green">${esc(s.takerName || '?')}님이 들어가요</span><span>대타가 정해졌어요.</span></p>`;
+    const note = open ? '' : `<p class="sw-state"><span class="tag green">대타 ${esc(s.takerName || '?')}님</span></p>`;
     return `<div class="sw-sd-top">${A.storeTag(s.wp)}${isMine(s) ? '<span class="tag soft">내 글</span>' : ''}</div>
       <div class="sw-sd-date">${esc(A.fmt(s.date))}</div>
-      <div class="sw-who">${av(s.requesterName)}<span>${esc(s.requesterName)}님이 ${open ? '구해요' : '구했어요'}</span></div>
+      <div class="sw-who">${av(s.requesterName)}<span>${esc(s.requesterName)}님</span></div>
       ${s.reason ? `<div class="box sw-reason">${esc(s.reason)}</div>` : ''}
       ${left ? `<div class="sw-meta">마감까지 ${esc(left)}</div>` : ''}
       ${note}
@@ -91,7 +90,7 @@
   function bindDel(id, el) {
     el.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
       if (!await A.auth.require()) return;
-      if (!await A.confirm({ title: '댓글을 지울까요?', text: '지우면 다시 볼 수 없어요.', ok: '지우기', danger: true })) return;
+      if (!await A.confirm({ title: '댓글을 지울까요?', text: '되돌릴 수 없어요.', ok: '지우기', danger: true })) return;
       const r = await A.api.rpc('delete_swap_comment', { p_staff_id: me().id, p_id: +b.dataset.cdel });
       if (r === false) return;
       await reloadComments(id, el);
@@ -106,7 +105,7 @@
     if (open && isMine(s0)) actions.push({ label: '글 내리기', kind: 'danger', onClick: c => withdraw(s0, c) });
     else if (open) {
       if (admin) actions.push({ label: '지우기', kind: 'danger', onClick: c => adminDelete(s0, c) });
-      actions.push({ label: '대신 들어갈게요', kind: 'primary', onClick: c => take(s0, c) });
+      actions.push({ label: '대타 들어가기', kind: 'primary', onClick: c => take(s0, c) });
     }
     A.sheet({ title: '대타 글', html: detailHtml(s0), actions, onOpen: el => {
       bindDel(id, el);
@@ -148,8 +147,8 @@
   async function take(s, close) {
     if (!await A.auth.require()) return;
     if (isMine(s)) { A.toast('내가 올린 대타 글이에요', true); return; }   // 로그인하고 보니 내 글
-    if (await alreadyThere(s)) { A.toast('이 날 이 매장에 이미 근무가 있어서 대신 들어갈 수 없어요', true); return; }
-    if (!await A.confirm({ title: `${where(s)}에 ${s.requesterName}님 대신 들어갈까요?`, text: `${s.requesterName}님은 이 근무에서 빠지고, 내 근무로 들어와요.`, ok: '들어갈게요' })) return;
+    if (await alreadyThere(s)) { A.toast('같은 날 이 매장에 이미 근무가 있어요', true); return; }
+    if (!await A.confirm({ title: `${where(s)}에 ${s.requesterName}님 대신 들어갈까요?`, text: `${s.requesterName}님은 이 근무에서 빠져요.`, ok: '들어가기' })) return;
     const r = await A.api.rpc('accept_sub', { p_staff_id: me().id, p_request_id: s.id });
     if (r === false) return;
     const v2 = !!(A.features && A.features.v2db);
@@ -157,7 +156,7 @@
     close();
     A.store.invalidate(s.date, s.date);
     await A.render({ keep: true });
-    A.toast(v2 ? `대타가 정해졌어요. ${s.requesterName}님에게 알려 드려요` : '대타를 맡았어요. 고마워요');
+    A.toast('대타가 확정됐어요');
   }
   async function cancelReq(s, close, msg) {
     const r = await A.api.rpc('cancel_sub', { p_staff_id: me().id, p_request_id: s.id });
@@ -169,13 +168,13 @@
   }
   async function withdraw(s, close) {
     if (!await A.auth.require()) return;
-    if (!await A.confirm({ title: '대타 글을 내릴까요?', text: `${where(s)} 근무는 그대로 내 근무로 남아요.`, ok: '글 내리기', cancel: '그대로 두기', danger: true })) return;
+    if (!await A.confirm({ title: '대타 글을 내릴까요?', text: `${where(s)} 근무는 내 근무로 남아요.`, ok: '글 내리기', cancel: '그대로 두기', danger: true })) return;
     await cancelReq(s, close, '대타 글을 내렸어요');
   }
   // 관리자는 남의 글도 내릴 수 있어요 (운영 2396-2399)
   async function adminDelete(s, close) {
     if (!await A.auth.require()) return;
-    if (!await A.confirm({ title: '이 대타 글을 지울까요?', text: `${s.requesterName}님 · ${where(s)}. 지우면 게시판에서 사라지고, 근무는 ${s.requesterName}님에게 그대로 남아요.`, ok: '지우기', danger: true })) return;
+    if (!await A.confirm({ title: '이 대타 글을 지울까요?', text: `${s.requesterName}님 · ${where(s)}\n근무는 ${s.requesterName}님에게 그대로 남아요.`, ok: '지우기', danger: true })) return;
     await cancelReq(s, close, '대타 글을 지웠어요');
   }
 
@@ -185,7 +184,7 @@
     const since = new Date(Date.now() - 15 * 864e5).toISOString();
     const cnt = (await A.store.swaps({ requesterId: u.id, since })).filter(r => r.status !== 'cancelled').length;
     if (cnt < 2) return true;
-    return A.confirm({ title: `최근 보름 동안 대타를 ${cnt}번 구했어요`, text: '자주 빠지면 같이 일하는 분들이 힘들 수 있어요. 그래도 올릴까요?', ok: '그래도 올리기', cancel: '다시 생각하기' });
+    return A.confirm({ title: `최근 보름 동안 대타를 ${cnt}번 구했어요`, text: '그래도 올릴까요?', ok: '올리기' });
   }
   async function request(shift) {
     if (!shift || shift.id == null || shift.night) return false;
@@ -195,8 +194,8 @@
       const fin = v => { if (!done) { done = true; res(v); } };
       A.sheet({
         title: '대타 구하기',
-        html: `<p class="sheet-p">${esc(where(shift))} 근무에서 빠져요. 게시판에 올리면 대신 들어갈 사람을 찾을 수 있어요.</p>
-          <label class="fld-l">빠져야 하는 이유 (안 적어도 돼요)<textarea class="fld" data-why placeholder="예: 갑자기 일이 생겼어요"></textarea></label>`,
+        html: `<p class="sheet-p">${esc(where(shift))}</p>
+          <label class="fld-l">사유 (선택)<textarea class="fld" data-why placeholder="예: 개인 사정"></textarea></label>`,
         onClose: () => fin(false),
         actions: [{ label: '취소' }, { label: '대타 올리기', kind: 'primary', onClick: async (c, el) => {
           if (busy) return;
@@ -214,7 +213,7 @@
             await A.render({ keep: true });
             A.toast('대타 요청을 올렸어요');
             if (A.state.tab !== 'swaps') {
-              A.confirm({ title: '대타를 올렸어요', text: '게시판에서 댓글을 받고 대신 들어갈 사람을 만날 수 있어요.', ok: '게시판 보기', cancel: '여기에 있기' })
+              A.confirm({ title: '대타를 올렸어요', ok: '게시판 보기', cancel: '닫기' })
                 .then(go => { if (go) A.go('swaps'); });
             }
           } finally { busy = false; if (document.contains(btn)) btn.removeAttribute('aria-busy'); }

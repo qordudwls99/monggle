@@ -38,7 +38,7 @@
       await A.auth.upgradeSession();
       s = A.session;
       if (!s) { A.auth.openLogin(); return false; }
-      if (!String(s.pin || '').startsWith('tk_')) { if (!quiet) A.toast('연결을 확인하고 다시 해 주세요', true); return false; }
+      if (!String(s.pin || '').startsWith('tk_')) { if (!quiet) A.toast('인터넷 연결을 확인해 주세요', true); return false; }
     }
     let res;
     try { res = await A.supa.rpc(fn, { ...args, p_pin: s.pin }); }
@@ -73,7 +73,7 @@
   async function uploadAvatar(blob) {
     const s = A.session;
     if (!s) { A.auth.openLogin(); return false; }
-    if (!blob || blob.size > 1024 * 1024) { A.toast('사진이 너무 커요. 1MB 이하로 올려 주세요', true); return false; }
+    if (!blob || blob.size > 1024 * 1024) { A.toast('1MB 이하 사진만 올릴 수 있어요', true); return false; }
     A.toast('사진 올리는 중…');
     try {
       const path = `${s.id}-${Date.now()}.jpg`;

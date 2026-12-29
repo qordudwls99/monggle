@@ -85,7 +85,7 @@
       return `<button type="button" class="lrow spk-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-id="${esc(s.id)}" data-n="${esc(s.name)}">${avatar(s.name, 'av', s.avatar_url || s.avatar || null)}<span class="lm"><span class="lt">${esc(s.name)}</span></span><span class="spk-ck">${ICON.check}</span></button>`; }).join('');
     return `<div class="spk" data-spk ${wrap}><input type="hidden" ${attr} value="${cur ? esc(cur.id) : ''}">
       <div class="spk-h"><span>${esc(label)}</span><b data-spk-cur>${cur ? esc(cur.name) : ''}</b></div>
-      <input class="fld" type="search" data-spk-q placeholder="이름 찾기 (초성도 돼요)" aria-label="${esc(label)} 이름 찾기" autocomplete="off" enterkeyhint="done">
+      <input class="fld" type="search" data-spk-q placeholder="이름, 초성 검색" aria-label="${esc(label)} 이름 찾기" autocomplete="off" enterkeyhint="done">
       <div class="spk-list" role="listbox" aria-label="${esc(label)}">${rows}<div class="none" data-spk-none hidden></div></div></div>`;
   };
   const bindStaffPick = el => el.querySelectorAll('[data-spk]').forEach(w => {
@@ -99,7 +99,7 @@
     q.oninput = () => {
       let n = 0;
       rows.forEach(r => { const hit = nameHit(r.dataset.n, q.value); r.hidden = !hit; if (hit) n++; });
-      none.hidden = !!n; none.textContent = `'${q.value.trim()}' 이름이 없어요`; box.scrollTop = 0;
+      none.hidden = !!n; none.textContent = '검색 결과가 없어요'; box.scrollTop = 0;
     };
     q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const r = rows.find(x => !x.hidden); if (r) pick(r); } };
     const on = rows.find(r => r.classList.contains('on'));
@@ -276,7 +276,7 @@
     const host = document.getElementById('screen');
     const root = document.createElement('div');
     root.className = 'screen-root gate';
-    root.innerHTML = `${emptyBox('lock', '직원만 볼 수 있어요', A.MATEYOU_ON ? '메이트유로 로그인해 주세요' : '이름과 PIN으로 로그인해 주세요')}
+    root.innerHTML = `${emptyBox('lock', '직원 전용')}
       <div class="gate-a"><button class="btn lg primary" id="gateLogin">로그인</button><a class="gate-guest" href="/v2/main.html">손님용 출근표 보기</a></div>`;
     root.querySelector('#gateLogin').onclick = () => A.auth.openLogin();
     host.replaceChildren(root);
