@@ -56,8 +56,8 @@
     const day = d.shifts.filter(x => x.staffId !== myId).map(x => x.name);
     const night = d.night ? d.night.members.filter(x => !x.short && x.staffId !== myId).map(x => x.name) : [];
     const line = (k, l) => l.length ? `<div class="mn-with"><span>${k}</span>${esc(l.join(', '))}</div>` : '';
-    return line(e.night ? '주간' : '같이 일해요', day) + (e.night ? line('야간', night) : '')
-      || `<div class="mn-with"><span>같이 일해요</span>아직 정해진 사람이 없어요</div>`;
+    return line(e.night ? '주간' : '함께 근무', day) + (e.night ? line('야간', night) : '')
+      || `<div class="mn-with"><span>함께 근무</span>없음</div>`;
   }
   function todayCard(e, d, i) {
     const act = e.shift
@@ -81,15 +81,15 @@
   A.screen('mine', {
     async render(el) {
       if (!me()) {
-        el.innerHTML = A.pageHead('내 근무', '로그인하면 다가오는 내 근무를 볼 수 있어요')
-          + A.emptyBox('mine', '로그인이 필요해요', '이름과 PIN으로 로그인해 주세요')
+        el.innerHTML = A.pageHead('내 근무')
+          + A.emptyBox('mine', '로그인이 필요해요')
           + '<button class="btn lg primary mn-login" data-login>로그인하기</button>';
         el.querySelector('[data-login]').onclick = () => A.auth.openLogin();
         return;
       }
       const list = entriesOf(await A.store.myShifts());
-      let html = A.pageHead('내 근무', `다가오는 근무 ${list.length}개`);
-      if (!list.length) { el.innerHTML = html + A.emptyBox('mine', '다가오는 근무가 없어요', '스케줄이 나오면 여기에 보여요'); return; }
+      let html = A.pageHead('내 근무', list.length ? `다가오는 근무 ${list.length}개` : '');
+      if (!list.length) { el.innerHTML = html + A.emptyBox('mine', '다가오는 근무가 없어요'); return; }
       const td = A.today();
       const today = list.filter(e => e.date === td), rest = list.filter(e => e.date !== td);
       if (today.length) {
@@ -120,9 +120,9 @@
   async function openShift(e) {
     const [d, sw] = await Promise.all([dayOf(e), seeking(e) ? openReq(e) : null]);
     let info;
-    if (!e.shift) info = '야간 근무는 대타 게시판에 올릴 수 없어요. 빠져야 하면 관리자에게 말해 주세요.';
-    else if (seeking(e)) { const left = sw && remain(e.date); info = left ? `대타를 구하는 중이에요. 마감까지 ${left} 남았어요.` : '대타를 구하는 중이에요.'; }
-    else info = '빠져야 하면 대타를 올려서 대신 들어갈 사람을 찾을 수 있어요.';
+    if (!e.shift) info = '야간 대타는 관리자에게 문의해 주세요.';
+    else if (seeking(e)) { const left = sw && remain(e.date); info = left ? `마감까지 ${left}` : ''; }
+    else info = '';
     const actions = [{ label: '출근표에서 보기', onClick: c => { c(); A.goDay(e.date, e.wp); } }];
     if (e.shift && !seeking(e) && remain(e.date)) actions.push({ label: '대타 구하기', kind: 'primary', onClick: c => { c(); seek(e); } });
     else if (seeking(e)) actions.push({ label: '대타 글 내리기', kind: 'danger', onClick: c => { c(); withdraw(e, sw); } });
@@ -131,7 +131,7 @@
       kinds.forEach((k, n) => actions.splice(1 + n, 0, { label: kinds.length > 1 ? (k === 'day' ? '주간 시간 바꾸기' : '야간 시간 바꾸기') : '시간 바꾸기', onClick: c => { c(); editTime(e, k, d); } }));
     }
     A.sheet({ title: A.fmt(e.date), actions, html: `<div class="mn-sh-top">${A.storeTag(e.wp)}${nightTag(e)}${swapTag(e)}</div>
-      <p class="mn-sh-what">${esc(whatText(e))}</p>${hoursHtml(e, d)}${withHtml(e, d)}<p class="sheet-p">${esc(info)}</p>` });
+      <p class="mn-sh-what">${esc(whatText(e))}</p>${hoursHtml(e, d)}${withHtml(e, d)}${info ? `<p class="sheet-p">${esc(info)}</p>` : ''}` });
   }
 
   // 영업일: 한국 시간 06시 전이면 전날 (DB set_my_shift_time 과 같은 기준)
@@ -175,7 +175,7 @@
   // 대타 요청 취소: 열린 요청을 찾아 cancel_sub (운영 2452-2457)
   async function withdraw(e, sw) {
     if (!await A.auth.require()) return;
-    if (!await A.confirm({ title: '대타 글을 내릴까요?', text: `${where(e.date, e.wp)} 근무는 그대로 내 근무로 남아요.`, ok: '글 내리기', cancel: '그대로 두기', danger: true })) return;
+    if (!await A.confirm({ title: '대타 글을 내릴까요?', text: `${where(e.date, e.wp)} 근무는 내 근무로 남아요.`, ok: '글 내리기', cancel: '그대로 두기', danger: true })) return;
     const req = sw || await openReq(e);
     if (!req) {
       A.store.invalidate(e.date, e.date);

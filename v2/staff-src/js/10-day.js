@@ -20,11 +20,11 @@
   }
 
   // ── 모든 보기가 같이 쓰는 도우미 (공개 전 달) ──
-  A.draftBar = ds => `<div class="draft-bar">${I.lock}<span><b>${+String(ds).slice(5, 7)}월은 작성 중</b> · 직원·손님에겐 안 보여요</span><button class="btn sm primary" data-publish="${A.ymOf(ds)}">공개하기</button></div>`;
-  A.lockedMonth = () => A.emptyBox('lock', '아직 공개되지 않은 달이에요', '스케줄이 확정되면 볼 수 있어요');
+  A.draftBar = ds => `<div class="draft-bar">${I.lock}<span><b>${+String(ds).slice(5, 7)}월 작성 중</b> · 관리자에게만 공개</span><button class="btn sm primary" data-publish="${A.ymOf(ds)}">공개하기</button></div>`;
+  A.lockedMonth = () => A.emptyBox('lock', '스케줄 공개 전이에요');
   A.bindDraft = root => root.querySelectorAll('[data-publish]').forEach(b => b.onclick = async () => {
     const ym = b.dataset.publish, m = +ym.slice(5);
-    if (!await A.confirm({ title: `${m}월 스케줄을 공개할까요?`, text: '공개하면 직원과 손님이 이 달 스케줄을 볼 수 있어요.', ok: '공개하기' })) return;
+    if (!await A.confirm({ title: `${m}월 스케줄을 공개할까요?`, text: '직원과 손님에게 공개돼요.', ok: '공개하기' })) return;
     const r = await rpc('admin_set_published', { p_admin_id: adminId(), p_ym: ym, p_pub: true });
     if (r === false) return;
     if (v2db()) A.api.notify({ event: 'published', ym });   // 직원들에게 (v2 DB 가 있을 때만)
@@ -124,17 +124,17 @@
     let side = '', sub = '';
     const apps = s.applicants || [];
     if (ctx.admin) {
-      if (apps.length === 1) { sub = `${esc(apps[0].name)}님이 신청했어요`;
+      if (apps.length === 1) { sub = `${esc(apps[0].name)}님 신청`;
         side = `<div class="slot-a"><button class="btn sm ghost" data-app-no="${apps[0].appId}" data-slot="${s.id}">거절</button><button class="btn sm" data-app-ok="${apps[0].appId}" data-slot="${s.id}">수락</button></div>`; }
-      else if (apps.length > 1) { sub = `${apps.length}명이 신청했어요`; side = `<button class="btn sm" data-slot-pick="${s.id}">고르기</button>`; }
-      else sub = '아직 신청한 사람이 없어요';
+      else if (apps.length > 1) { sub = `신청 ${apps.length}명`; side = `<button class="btn sm" data-slot-pick="${s.id}">고르기</button>`; }
+      else sub = '신청 없음';
       if (ctx.edit) side += moreBtn(s, false, '빈 자리');
     } else {
       const mine = !!me() && apps.some(a => a.staffId === me().id);
-      sub = mine ? (v2db() ? '신청했어요 · 관리자가 확인하면 알려 드려요' : '신청했어요 · 관리자 확인을 기다려요') : '이 자리에 들어갈 수 있어요';
+      sub = mine ? '수락 대기 중' : '';
       side = mine ? `<button class="btn sm ghost" data-slot-cancel="${s.id}">신청 취소</button>` : `<button class="btn sm" data-slot-apply="${s.id}">신청하기</button>`;
     }
-    return `<div class="row slot"${itemAttrs(s, false)}><span class="av empty">${I.plus}</span><span class="nm">빈 자리<span class="ap">${sub}</span></span>${side}</div>`;
+    return `<div class="row slot"${itemAttrs(s, false)}><span class="av empty">${I.plus}</span><span class="nm">빈 자리${sub ? `<span class="ap">${sub}</span>` : ''}</span>${side}</div>`;
   }
   function floorTools(info) {
     const b = (k, l) => `<button class="btn sm" data-tool="${k}" data-twp="${info.wp}">${l}</button>`;
@@ -182,9 +182,9 @@
   A.hopeData = hopeData;   // 주간·월간 '희망 N' 도 같은 기준으로 세요
   function hopeHtml(h, w) {
     const chip = (a, any) => `<button class="hchip${any ? ' any' : ''}" data-hope="${esc(a.staffId)}" data-hwp="${esc(w)}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${esc(w)}에 넣기${a.also ? ` (지금 ${esc(a.also)}에 있어요)` : ''}">${esc(a.staffName)}${a.also ? `<small>${esc(a.also)}</small>` : ''}${I.plus}</button>`;
-    const night = h.n.length ? `<div class="hope"><div class="hope-h"><b>야간 희망</b><span>눌러서 넣어요</span></div><div class="hchips">${h.n.map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-hwp="${esc(w)}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${esc(w)} 야간에 넣기">${esc(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : '';
+    const night = h.n.length ? `<div class="hope"><div class="hope-h"><b>야간 희망</b></div><div class="hchips">${h.n.map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-hwp="${esc(w)}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${esc(w)} 야간에 넣기">${esc(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : '';
     if (!h.p.length && !h.any.length) return night;           // 넣을 사람이 있을 때만 (관리자는 늘 이 화면이라서)
-    return `<div class="hope"><div class="hope-h"><b>희망</b><span>눌러서 넣어요${h.any.length ? ' · 흐린 이름은 상관없음' : ''}${h.p.some(a => a.also) ? ' · 빨간 글씨는 이미 들어간 매장' : ''}</span></div><div class="hchips">${h.p.map(a => chip(a, false)).join('')}${h.any.map(a => chip(a, true)).join('')}</div></div>` + night;
+    return `<div class="hope"><div class="hope-h"><b>희망</b>${h.any.length ? '<span>흐린 이름은 상관없음</span>' : ''}</div><div class="hchips">${h.p.map(a => chip(a, false)).join('')}${h.any.map(a => chip(a, true)).join('')}</div></div>` + night;
   }
   // 부족 상태와 빈 자리 (2026-11-25 사장님: "부족 상태" 는 빈 자리와 별개)
   //   부족: 날짜 · 매장마다 켜고 끄는 표시 (day_short, 직원만 봐요). DB 함수가 있을 때만 보여요 (A.dayShort)
@@ -242,7 +242,7 @@
       if (all && !edit && (info.closed || empty)) return;
       shown++;
       let inner = edit ? floorTools(info) : '';
-      if (info.closed) inner += all || edit ? '<div class="none">휴무일이에요</div>' : A.emptyBox('closed', '휴무일이에요', `이 날은 ${w} 매장이 쉬어요`);
+      if (info.closed) inner += all || edit ? '<div class="none">휴무일이에요</div>' : A.emptyBox('closed', '휴무일이에요');
       else {
         if (info.event) inner += `<div class="event"><span class="ev-tag">이벤트</span><span class="ev-name">${esc(info.event)}</span></div>`;
         if (info.night) inner += dnHtml(info, ctx);
@@ -256,7 +256,7 @@
       const cnt = info.closed ? '휴무' : info.night ? `주간 ${info.shifts.length} · 야간 ${nightPeople.length}` : `${info.shifts.length}명`;
       html += `<section class="floor" data-theme="${A.themeKey(w)}" data-drop-wp="${w}" data-date="${ds}"><div class="floor-h"><span class="store"><img src="${A.logo(w)}" alt=""><span class="fl">${A.floorOf(w)}</span><b>${w}</b></span><span class="cnt">${!info.closed && info.short ? '<span class="tag red">부족</span>' : ''}${!info.closed && guests ? `<span class="gcount">게스트 ${guests}</span>` : ''}${cnt}</span></div>${inner}</section>`;
     });
-    if (!shown) html += closedAll ? A.emptyBox('closed', '휴무일이에요', '이 날은 모든 매장이 쉬어요') : A.emptyBox('cal', '이 날은 등록된 근무가 없어요', '다른 날짜를 확인해 보세요');
+    if (!shown) html += closedAll ? A.emptyBox('closed', '전 매장 휴무') : A.emptyBox('cal', '등록된 근무가 없어요');
     list.innerHTML = html;
     bindDay(list, ds);
     if (!inPanel) A.drag?.bind?.(list);
@@ -301,7 +301,7 @@
   async function approve(s, a) {
     if (deciding) return;
     const others = s.applicants.length - 1;
-    if (!await A.confirm({ title: `${a.name}님 신청을 수락할까요?`, text: `${where(s.date, s.wp)} 근무에 들어가요.${others ? ` 다른 신청 ${others}개는 거절돼요.` : ''}`, ok: '수락' })) return;
+    if (!await A.confirm({ title: `${a.name}님 신청을 수락할까요?`, text: `${where(s.date, s.wp)}${others ? `\n다른 신청 ${others}개는 거절돼요.` : ''}`, ok: '수락' })) return;
     deciding = true;
     try {
       if (await rpc('admin_approve_application', { p_admin_id: adminId(), p_app_id: Number(a.appId) }) === false) return;
@@ -320,8 +320,8 @@
     } finally { deciding = false; }
   }
   function pickApplicant(s) {
-    const html = `<p class="sheet-p">${esc(where(s.date, s.wp))} 빈 자리에 신청한 사람이에요.</p><div class="pick-list">${s.applicants.map(a => `<div class="lrow">${A.avatar(a.name)}<span class="lm"><span class="lt">${esc(a.name)}</span></span><span class="la"><button class="btn sm ghost" data-pno="${a.appId}">거절</button><button class="btn sm" data-pok="${a.appId}">수락</button></span></div>`).join('')}</div>`;
-    A.sheet({ title: '빈 자리에 넣을 사람', html, onOpen: (el, close) => {
+    const html = `<p class="sheet-p">${esc(where(s.date, s.wp))}</p><div class="pick-list">${s.applicants.map(a => `<div class="lrow">${A.avatar(a.name)}<span class="lm"><span class="lt">${esc(a.name)}</span></span><span class="la"><button class="btn sm ghost" data-pno="${a.appId}">거절</button><button class="btn sm" data-pok="${a.appId}">수락</button></span></div>`).join('')}</div>`;
+    A.sheet({ title: '빈 자리 신청', html, onOpen: (el, close) => {
       const of = id => s.applicants.find(x => String(x.appId) === id);
       el.querySelectorAll('[data-pok]').forEach(b => b.onclick = () => { close(); approve(s, of(b.dataset.pok)); });
       el.querySelectorAll('[data-pno]').forEach(b => b.onclick = () => { close(); reject(s, of(b.dataset.pno)); });
@@ -336,8 +336,8 @@
     applying = true; b.disabled = true; b.setAttribute('aria-busy', 'true');
     try {
       if (await rpc('apply_slot', { p_staff_id: s.id, p_shift_id: Number(id) }) === false) { b.disabled = false; b.removeAttribute('aria-busy'); return; }
-      A.api.notify({ to: 'admins', title: '빈자리 신청', body: `${s.name}님이 빈자리에 신청했어요`, exclude_id: s.id });
-      await done(ds, v2db() ? '신청했어요. 관리자가 확인하면 알려 드려요' : '신청했어요. 관리자 확인을 기다려 주세요');
+      A.api.notify({ to: 'admins', title: '빈자리 신청', body: `${s.name}님이 신청했어요`, exclude_id: s.id });
+      await done(ds, '신청했어요');
     } finally { applying = false; }
   }
   async function cancelApply(ds, id) {
@@ -361,7 +361,7 @@
   const bindLabel = (el, close, p) => { const b = el.querySelector('[data-glabel]'); if (!b) return;
     b.onclick = async () => { close(); const on = p.showGuest === false;
       if (await setGuestLabel(p.date, p.wp, p.name, on) === false) return;
-      await done(p.date, on ? `${p.name}님을 다시 게스트로 표시해요` : `${p.name}님은 이제 게스트로 표시하지 않아요`); }; };
+      await done(p.date, on ? '게스트 표시를 켰어요' : '게스트 표시를 껐어요'); }; };
   // 주간↔야간 옮기면 새 줄이 생겨서 표시가 기본(켜짐)으로 돌아가요 → 꺼 둔 표시를 새 자리에도 다시 꺼요
   const keepLabel = (p, ds, wp) => A.guestLabel && p.gname && p.showGuest === false ? setGuestLabel(ds, wp, p.name, false) : null;
 
@@ -373,7 +373,7 @@
     const conv = s.gname && A.guest && A.guest.convert ? `<button class="menu-row" data-conv>직원으로 바꾸기${I.chev}</button>` : '';
     A.sheet({ title: `${label} · 주간`, html: `<p class="sheet-p">${esc(where(ds, wp))}</p><div class="menu-list"><button class="menu-row" data-edit>수정하기${I.chev}</button>${moves}${flip}${labelRow(s)}${conv}</div>`,
       actions: [{ label: '이 날 근무에서 빼기', kind: 'danger', onClick: async c => { c();
-        if (!await A.confirm({ title: s.empty ? '빈 자리를 지울까요?' : `${label}님을 뺄까요?`, text: `${where(ds, wp)} 주간 근무에서 빠져요.`, ok: '빼기', danger: true })) return;
+        if (!await A.confirm({ title: s.empty ? '빈 자리를 지울까요?' : `${label}님을 뺄까요?`, text: `${where(ds, wp)} 주간`, ok: '빼기', danger: true })) return;
         if (await rpc('admin_delete_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id) }) === false) return;
         await done(ds, s.empty ? '빈 자리를 지웠어요' : `${label}님을 뺐어요`); } }],
       onOpen: (el, close) => {
@@ -416,12 +416,12 @@
     async closed(ds, wp) {
       const info = A.store.day(ds, wp);
       if (info.closed) {
-        if (!await A.confirm({ title: `${A.storeName(wp)} 휴무를 풀까요?`, text: `${A.fmt(ds)}에 다시 문을 열어요.${v2db() ? ' 쉬는 동안 지워 둔 근무가 돌아와요.' : ''}`, ok: '휴무 풀기' })) return;
+        if (!await A.confirm({ title: `${A.storeName(wp)} 휴무를 풀까요?`, text: `${A.fmt(ds)}${v2db() ? '\n휴무 전 근무가 복구돼요.' : ''}`, ok: '휴무 풀기' })) return;
         if (await rpc('admin_set_day_off', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_off: false }) === false) return;
         return done(ds, '휴무를 풀었어요');
       }
       const n = info.shifts.length, slots = info.slots.length;
-      const text = v2db() ? `${A.fmt(ds)}. 휴무를 풀면 근무가 돌아와요.` : `${A.fmt(ds)}.${n ? ` 이 날 근무 ${n}명이 지워져요.` : ''}${slots ? ` 빈 자리 ${slots}개도 지워져요.` : ''}`;
+      const text = v2db() ? `${A.fmt(ds)}\n휴무를 풀면 근무가 복구돼요.` : `${A.fmt(ds)}.${n ? ` 이 날 근무 ${n}명이 지워져요.` : ''}${slots ? ` 빈 자리 ${slots}개도 지워져요.` : ''}`;
       if (!await A.confirm({ title: `${A.storeName(wp)}${A.josa(wp, '을', '를')} 휴무로 할까요?`, text, ok: '휴무로', danger: !v2db() && n + slots > 0 })) return;
       if (await rpc('admin_set_day_off', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_off: true }) === false) return;
       await done(ds, `${A.fmt(ds)} ${wp}${A.josa(wp, '을', '를')} 휴무로 했어요`);
@@ -429,7 +429,7 @@
     async night(ds, wp) {
       const info = A.store.day(ds, wp), cur = info.night && info.night.hours;
       const ask = async () => {
-        const v = await A.prompt({ title: cur ? '야간 시간 바꾸기' : '야간 열기', text: `${where(ds, wp)} · 손님 페이지에 이 글 그대로 보여요.`, label: '영업시간 표시', value: cur || NIGHT_DEFAULT, maxlength: 60, ok: cur ? '저장' : '야간 열기' });
+        const v = await A.prompt({ title: cur ? '야간 시간 바꾸기' : '야간 열기', text: `${where(ds, wp)} · 손님 페이지에 그대로 표시돼요`, label: '영업시간 표시', value: cur || NIGHT_DEFAULT, maxlength: 60, ok: cur ? '저장' : '야간 열기' });
         if (v === null) return;
         const hrs = v || cur || NIGHT_DEFAULT;
         if (cur && hrs === cur && !info.night.auto) return;
@@ -450,8 +450,8 @@
     },
     async event(ds, wp) {
       const cur = A.store.day(ds, wp).event || '';
-      const v = await A.prompt({ title: cur ? '이벤트 바꾸기' : '이벤트 넣기', text: `${where(ds, wp)}${cur ? ' · 비우고 저장하면 이벤트가 지워져요' : ''}`, label: '이벤트 이름', value: cur, placeholder: '예: 할로윈', maxlength: 30, ok: '저장',
-        validate: x => (!x && !cur ? '이벤트 이름을 적어 주세요' : '') });
+      const v = await A.prompt({ title: cur ? '이벤트 바꾸기' : '이벤트 넣기', text: `${where(ds, wp)}${cur ? ' · 비우면 삭제' : ''}`, label: '이벤트 이름', value: cur, placeholder: '예: 할로윈', maxlength: 30, ok: '저장',
+        validate: x => (!x && !cur ? '이벤트 이름을 입력해 주세요' : '') });
       if (v === null || v === cur) return;
       if (await rpc('admin_set_day_event', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_event: v }) === false) return;
       await done(ds, v ? '이벤트를 저장했어요' : '이벤트를 지웠어요');
@@ -477,8 +477,7 @@
       <div class="seg" role="radiogroup" aria-label="누가 들어가나요">${KINDS.map(([k, l]) => `<button data-k="${k}" role="radio" aria-checked="${kind === k}" class="${kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       ${A.staffPick({ staff, sel: s ? s.staffId : null, attr: 'data-f="staff"', wrap: 'data-p="staff"' })}
       <label class="fld-l" data-p="guest">게스트 이름<input class="fld" data-f="guest" maxlength="30" autocomplete="off" value="${esc(s && s.gname ? s.name : '')}" placeholder="예: 하루"></label>
-      ${A.guestLabel ? `<label class="chk-row" data-p="guest"><input type="checkbox" data-f="showGuest"${s && s.gname && s.showGuest === false ? '' : ' checked'}><span class="lm"><span class="lt">손님 페이지에 '게스트'로 표시</span><span class="ls">직원인데 명단에 아직 없으면 꺼 두세요</span></span></label>` : ''}
-      <p class="sheet-note" data-p="open">직원들이 이 빈 자리에 신청할 수 있어요.</p>
+      ${A.guestLabel ? `<label class="chk-row" data-p="guest"><input type="checkbox" data-f="showGuest"${s && s.gname && s.showGuest === false ? '' : ' checked'}><span class="lm"><span class="lt">손님 페이지에 '게스트'로 표시</span></span></label>` : ''}
       <div class="fld-row"><label class="fld-l">시작 (선택)<input class="fld" data-f="start" maxlength="10" autocomplete="off" value="${esc(s ? s.start : '')}" placeholder="예: 18:00"></label><label class="fld-l">끝 (선택)<input class="fld" data-f="end" maxlength="10" autocomplete="off" value="${esc(s ? s.end : '')}" placeholder="예: 23:00"></label></div>
       ${conv}<p class="sheet-err" hidden></p>`;
     let busy = false;
@@ -488,7 +487,7 @@
       const f = k => el.querySelector(`[data-f="${k}"]`);
       let assignee = null, guest = null;
       if (kind === 'staff') { assignee = f('staff').value ? Number(f('staff').value) : null; if (!assignee) { show('직원을 골라 주세요'); return; } }
-      else if (kind === 'guest') { guest = f('guest').value.trim(); if (!guest) { show('게스트 이름을 적어 주세요'); f('guest').focus(); return; } }
+      else if (kind === 'guest') { guest = f('guest').value.trim(); if (!guest) { show('게스트 이름을 입력해 주세요'); f('guest').focus(); return; } }
       const start = f('start').value.trim(), end = f('end').value.trim();
       busy = true; err.hidden = true;
       const btn = el.querySelector('.sheet-a .primary'); if (btn) btn.setAttribute('aria-busy', 'true');
@@ -502,10 +501,10 @@
       busy = false; if (btn) btn.removeAttribute('aria-busy');
       if (r === false) return;
       close();
-      await done(ds, (edit ? '근무를 고쳤어요' : kind === 'open' ? '빈 자리를 만들었어요. 직원들이 신청할 수 있어요' : '근무를 넣었어요') + (lb && !want && lr !== false ? ' · 게스트 표시 없이' : ''));
+      await done(ds, (edit ? '근무를 고쳤어요' : kind === 'open' ? '빈 자리를 만들었어요' : '근무를 넣었어요') + (lb && !want && lr !== false ? ' · 게스트 표시 없이' : ''));
     };
     const del = async c => { c();
-      if (!await A.confirm({ title: '이 근무를 지울까요?', text: `${where(ds, wp)}${s.empty ? ' 빈 자리' : ` ${s.name}님`} 근무가 지워져요.`, ok: '지우기', danger: true })) return;
+      if (!await A.confirm({ title: '이 근무를 지울까요?', text: `${where(ds, wp)}${s.empty ? ' 빈 자리' : ` ${s.name}님`}`, ok: '지우기', danger: true })) return;
       if (await rpc('admin_delete_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id) }) === false) return;
       await done(ds, '근무를 지웠어요'); };
     A.sheet({ title: edit ? '근무 고치기' : '근무 넣기', html,

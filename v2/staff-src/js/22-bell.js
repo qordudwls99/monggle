@@ -133,12 +133,12 @@
     if (admin) {
       const { apps, open, done } = data;
       if (apps.length) html += head('빈 자리 신청', apps.length) + `<div class="noti-list">${apps.map(a => `<div class="noti bl-ap${sn.has('ap:' + a.id) ? '' : ' unread'}">
-          <span class="noti-t">${esc(a.name)}님이 ${esc(when(a.date, a.wp))} 빈 자리에 신청했어요</span>
+          <span class="noti-t">${esc(a.name)}님 <small>${esc(when(a.date, a.wp))}</small></span>
           <span class="bl-acts"><button class="btn sm ghost" data-rej="${a.id}">거절</button><button class="btn sm" data-ok="${a.id}">수락</button></span></div>`).join('')}</div>`;
-      if (open.length) html += head('대타 구하는 중', open.length) + `<div class="noti-list">${open.map(x => `<button class="noti${sn.has('sw:' + x.id) ? '' : ' unread'}" data-sw="${x.id}"><span class="noti-t">${esc(x.requesterName)}님이 ${esc(when(x.date, x.wp))} 대타를 구해요</span>${x.reason ? `<span class="noti-b">${esc(x.reason)}</span>` : ''}<span class="noti-s">${esc(ago(x.createdAt))}</span></button>`).join('')}</div>`;
-      if (done.length) html += head('최근 정해진 대타') + `<div class="noti-list">${done.map(x => `<button class="noti" data-done="${x.id}"><span class="noti-t">${esc(x.takerName || '?')}님이 ${esc(x.requesterName)}님 대타를 맡았어요</span><span class="noti-s">${esc(when(x.date, x.wp))}</span></button>`).join('')}</div>`;
+      if (open.length) html += head('대타 구하는 중', open.length) + `<div class="noti-list">${open.map(x => `<button class="noti${sn.has('sw:' + x.id) ? '' : ' unread'}" data-sw="${x.id}"><span class="noti-t">${esc(x.requesterName)}님 <small>${esc(when(x.date, x.wp))}</small></span>${x.reason ? `<span class="noti-b">${esc(x.reason)}</span>` : ''}<span class="noti-s">${esc(ago(x.createdAt))}</span></button>`).join('')}</div>`;
+      if (done.length) html += head('최근 정해진 대타') + `<div class="noti-list">${done.map(x => `<button class="noti" data-done="${x.id}"><span class="noti-t">${esc(x.requesterName)}님 대신 ${esc(x.takerName || '?')}님</span><span class="noti-s">${esc(when(x.date, x.wp))}</span></button>`).join('')}</div>`;
     }
-    return html || A.emptyBox('bell', '새 알림이 없어요', admin ? '빈 자리 신청이나 대타 글이 오면 여기에 보여요' : '');
+    return html || A.emptyBox('bell', '새 알림이 없어요');
   }
 
   // 알림 링크로 가기: {tab, date?, workplace?, ym?}
@@ -191,7 +191,7 @@
       markSeen(['ap:' + id]);
       A.store.invalidate(a.date, a.date);
       await A.render({ keep: true });
-      A.toast(ok ? '신청을 수락해 배정했어요' : '신청을 거절했어요');
+      A.toast(ok ? '신청을 수락했어요' : '신청을 거절했어요');
       await load();
       draw(el, close); paint();
     } finally { deciding = false; btns.forEach(b => { if (document.contains(b)) b.disabled = false; }); }
@@ -201,10 +201,10 @@
     const sh = A.sheet({
       title: '알림',
       html: '<div class="bl-body" data-bl><div class="bl-load"><span class="spin"></span></div></div>',
-      actions: [{ label: '모두 읽음으로', onClick: async c => {
+      actions: [{ label: '모두 읽음', onClick: async c => {
         markSeen(adminKeys);
         if (features.v2db && personal.some(n => !n.read_at)) await markPersonal(null);
-        c(); paint(); A.toast('알림을 모두 읽었어요');
+        c(); paint(); A.toast('모두 읽음으로 표시했어요');
       } }],
     });
     await probe();

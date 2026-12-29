@@ -14,7 +14,7 @@
   const sundayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay());
   const isMe = p => !!(A.session && p && p.staffId != null && Number(p.staffId) === Number(A.session.id));
   const meMark = '<span class="sr">(나)</span>';
-  const locked = () => (A.lockedMonth && A.lockedMonth()) || A.emptyBox('lock', '아직 공개되지 않은 달이에요', '스케줄이 확정되면 볼 수 있어요');
+  const locked = () => (A.lockedMonth && A.lockedMonth()) || A.emptyBox('lock', '스케줄 공개 전이에요');
   const failBox = () => A.emptyBox('cal', '불러오지 못했어요', '당겨서 새로고침해 주세요');
   const draftBar = ds => (A.draftBar && A.draftBar(ds)) || '';
   const sid = () => (A.session ? A.session.id : null);
@@ -134,7 +134,7 @@
       return `<div class="wt-band" data-theme="${A.themeKey(g)}"><div class="wt-label"><i></i>${A.floorOf(g)} ${esc(g)}</div><div class="wt-row">${cells}</div></div>`;
     }).join('');
     const bar = admin ? draftBars(dss) : '';
-    listEl.innerHTML = `${bar}<div class="wt vw"><div class="wt-row wt-head">${head}</div>${bands}</div>${admin ? '' : '<p class="wk-hint">칸을 누르면 그날 출근표로 가요</p>'}`;
+    listEl.innerHTML = `${bar}<div class="wt vw"><div class="wt-row wt-head">${head}</div>${bands}</div>`;
     listEl.querySelectorAll('.wt-h[data-goday]').forEach(b => b.onclick = () => A.goDay(b.dataset.goday, wp));
     bindTap(listEl, '.wt-c[data-goday]', c => admin ? A.dayEdit(c.dataset.goday, c.dataset.dropWp) : A.goDay(c.dataset.goday, wp));
     if (admin) bindEdit(listEl);
@@ -204,7 +204,7 @@
       return `<section class="vm-floor" data-theme="${A.themeKey(g)}"><div class="vm-h">${A.storeTag(g)}</div>${dow}<div class="mgrid">${cells}</div></section>`;
     }).join('');
     const bar = admin && draft ? draftBar(first) : '';
-    listEl.innerHTML = `${bar}<button class="btn vm-capture" data-act="capture">출근표 이미지</button>${grids}${admin ? '' : '<p class="wk-hint">날짜를 누르면 그날 출근표로 가요</p>'}`;
+    listEl.innerHTML = `${bar}<button class="btn vm-capture" data-act="capture">출근표 이미지</button>${grids}`;
     bindTap(listEl, '.vm-c[data-goday]', c => admin ? A.dayEdit(c.dataset.goday, c.dataset.dropWp) : A.goDay(c.dataset.goday, wp));
     act(listEl, 'capture', () => A.exportImg.open({ wp, ds: ym === A.ymOf(today) ? today : first }));
     if (admin) {
@@ -221,14 +221,14 @@
   }
   async function editEvent(ds, wp) {
     const cur = A.store.day(ds, wp).event || '';
-    const v = await A.prompt({ title: cur ? '이벤트 바꾸기' : '이벤트 넣기', text: `${A.fmt(ds)} ${wp}`, label: '이벤트 이름', value: cur, placeholder: '비우면 이벤트가 지워져요', ok: '저장' });
+    const v = await A.prompt({ title: cur ? '이벤트 바꾸기' : '이벤트 넣기', text: `${A.fmt(ds)} ${wp}`, label: '이벤트 이름', value: cur, placeholder: cur ? '비우면 삭제' : '예: 할로윈', ok: '저장' });
     if (v === null || v === cur) return;
     const r = await A.api.rpc('admin_set_day_event', { p_admin_id: sid(), p_date: ds, p_workplace: wp, p_event: v });
     if (r === false) return;
     await after(ds, v ? '이벤트를 저장했어요' : '이벤트를 지웠어요');
   }
   async function deleteShort(id, ds, wp) {
-    if (!await A.confirm({ title: '이 부족 자리를 뺄까요?', text: `${A.fmt(ds)} ${wp} 빈 자리가 없어져요.`, ok: '빼기', danger: true })) return;
+    if (!await A.confirm({ title: '이 부족 자리를 뺄까요?', text: `${A.fmt(ds)} ${wp}`, ok: '빼기', danger: true })) return;
     const r = await A.api.rpc('admin_delete_shift', { p_admin_id: sid(), p_shift_id: Number(id) });
     if (r === false) return;
     await after(ds, '부족 자리를 뺐어요');
@@ -287,10 +287,10 @@
       const body = shown.length
         ? `<div class="nt-m">${shown.map(p => pill(p, admin)).join('')}</div>${shortBtn}`
         : `<div class="nt-none${info.night ? ' wait' : ''}">${info.closed ? '휴무일이에요' : info.night ? '멤버 미정' : '야간 없음'}</div>${shortBtn}`;
-      return `<li class="nt-i${isToday ? ' today' : ''}" data-ds="${x}"><div class="nt-h"><span class="nt-d">${A.fmtShort(x)}</span>${isToday ? '<span class="tag">오늘</span>' : ''}${acts}</div>${hours ? `<div class="nt-hrs">${I.moon}<span>${esc(hours)}</span></div>` : ''}${body}${(hope[x] || []).length ? `<div class="hope"><div class="hope-h"><b>희망</b><span>눌러서 넣어요</span></div><div class="hchips">${hope[x].map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-ds="${x}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${A.fmt(x)} 야간에 넣기">${esc(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : ''}</li>`;
+      return `<li class="nt-i${isToday ? ' today' : ''}" data-ds="${x}"><div class="nt-h"><span class="nt-d">${A.fmtShort(x)}</span>${isToday ? '<span class="tag">오늘</span>' : ''}${acts}</div>${hours ? `<div class="nt-hrs">${I.moon}<span>${esc(hours)}</span></div>` : ''}${body}${(hope[x] || []).length ? `<div class="hope"><div class="hope-h"><b>희망</b></div><div class="hchips">${hope[x].map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-ds="${x}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${A.fmt(x)} 야간에 넣기">${esc(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : ''}</li>`;
     }).join('');
     const bar = admin && draft ? draftBar(first) : '';
-    listEl.innerHTML = `${bar}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div>${admin ? '<p class="nt-tip">멤버 이름을 누르면 뺄 수 있어요</p>' : ''}<ol class="nt-list">${rows}</ol>`;
+    listEl.innerHTML = `${bar}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div><ol class="nt-list">${rows}</ol>`;
     if (admin) {
       act(listEl, 'add', b => openAdd(b.dataset.ds, NIGHT_WP));
       act(listEl, 'short', b => addMember(b.dataset.ds, NIGHT_WP, { staffId: null, name: '부족' }, null));
@@ -332,7 +332,7 @@
   // 야간 시간은 글 그대로 (ARCH "Night hours are free text"). 비우면 운영 기본값
   async function editHours(ds, wp) {
     const info = A.store.day(ds, wp), cur = info.night ? info.night.hours : '';
-    const v = await A.prompt({ title: '야간 시간', text: `${A.fmt(ds)} ${wp} · 손님 페이지에도 이대로 보여요`, label: '영업시간 (시작한 날 기준)', value: cur || DEFAULT_HOURS, ok: '저장' });
+    const v = await A.prompt({ title: '야간 시간', text: `${A.fmt(ds)} ${wp} · 손님 페이지에 그대로 표시돼요`, label: '영업시간 (시작한 날 기준)', value: cur || DEFAULT_HOURS, ok: '저장' });
     if (v === null) return;
     const hrs = v || DEFAULT_HOURS;
     if (hrs === cur) return;
@@ -398,16 +398,16 @@
         `<button class="lrow" data-staff="${s.id}" data-name="${esc(s.name)}">${A.avatar({ name: s.name, avatar: staffAvatar(s) })}<span class="lm"><span class="lt">${esc(s.name)}</span></span>${I.plus}</button>`).join('');
       const exact = (A.store.staff() || []).some(s => s.name === qv);
       const fresh = qv && !exact && !takenGuests.has(qv)
-        ? `<button class="lrow" data-guest="${esc(qv)}">${A.avatar(qv)}<span class="lm"><span class="lt">'${esc(qv)}' 게스트로 넣기</span><span class="ls">명단에 없는 이름이에요</span></span>${I.plus}</button>`
-          + (A.guestLabel ? `<button class="lrow" data-guest="${esc(qv)}" data-quiet>${A.avatar(qv)}<span class="lm"><span class="lt">'${esc(qv)}' 게스트 표시 없이 넣기</span><span class="ls">직원인데 명단에 아직 없을 때</span></span>${I.plus}</button>` : '') : '';
+        ? `<button class="lrow" data-guest="${esc(qv)}">${A.avatar(qv)}<span class="lm"><span class="lt">'${esc(qv)}' 게스트로 넣기</span></span>${I.plus}</button>`
+          + (A.guestLabel ? `<button class="lrow" data-guest="${esc(qv)}" data-quiet>${A.avatar(qv)}<span class="lm"><span class="lt">'${esc(qv)}' 게스트 표시 없이 넣기</span></span>${I.plus}</button>` : '') : '';
       return (rows + fresh) || '<div class="none">넣을 수 있는 사람이 없어요</div>';
     };
-    const note = info.night ? '' : `<br>아직 야간이 없는 날이에요. 멤버를 넣으면 야간이 열려요 (${esc(DEFAULT_HOURS)}).`;
+    const note = info.night ? '' : `<br>야간이 함께 열려요 (${esc(DEFAULT_HOURS)})`;
     A.sheet({
       title: '야간에 멤버 넣기',
       html: `<p class="sheet-p">${esc(A.fmt(ds))} ${esc(wp)}${note}</p>
         <div class="nm-cands" data-cands><span class="spin"></span></div>
-        <input class="fld" data-q maxlength="20" placeholder="이름 찾기 · 새 게스트 이름" autocomplete="off" aria-label="이름 찾기">
+        <input class="fld" data-q maxlength="20" placeholder="이름 검색 또는 게스트 이름" autocomplete="off" aria-label="이름 찾기">
         <div class="pick-list" data-pl>${listHtml('')}</div>`,
       actions: [{ label: '부족 자리 넣기', onClick: close => addMember(ds, wp, { staffId: null, name: '부족' }, null, close) }],
       onOpen: (el, close) => {
@@ -436,7 +436,7 @@
     const sel = qs.length > 1
       ? `<select class="fld" data-qsel aria-label="야간 문항">${qs.map(n => `<option value="${n.id}"${String(n.id) === defId ? ' selected' : ''}>${esc(n.label)}</option>`).join('')}</select>`
       : `<p class="nm-note">${esc(qs[0].label)}</p>`;
-    box.innerHTML = `<div class="nm-t">가능하다고 낸 사람 · 누르면 넣어요</div>${sel}<div data-chips></div>`;
+    box.innerHTML = `<div class="nm-t">야간 가능</div>${sel}<div data-chips></div>`;
     const chipsEl = box.querySelector('[data-chips]'), qsel = box.querySelector('[data-qsel]');
     const draw = () => {
       const qid = qsel ? qsel.value : defId, seen = new Set(), list = [];
@@ -447,7 +447,7 @@
       list.sort((x, y) => String(x.name).localeCompare(String(y.name), 'ko'));
       chipsEl.innerHTML = list.length
         ? `<div class="nm-chips">${list.map(c => `<button class="nm-chip" data-pick="${c.id}" data-name="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>`
-        : '<p class="nm-note">이 날짜에 가능하다고 낸 사람이 없어요</p>';
+        : '<p class="nm-note">가능한 사람이 없어요</p>';
       chipsEl.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => addMember(ds, wp, { staffId: Number(b.dataset.pick), name: null }, b.dataset.name, close));
     };
     if (qsel) qsel.onchange = draw;
@@ -457,7 +457,7 @@
   async function remove(member) {
     if (!member || member.id == null) return false;
     const short = !!member.short, name = member.name || '';
-    const where = member.date ? `${A.fmt(member.date)} ${member.wp || NIGHT_WP} 야간에서 빠져요.` : '';
+    const where = member.date ? `${A.fmt(member.date)} ${member.wp || NIGHT_WP}` : '';
     if (!await A.confirm({ title: short ? '이 부족 자리를 뺄까요?' : `${name}님을 야간에서 뺄까요?`, text: where, ok: '빼기', danger: true })) return false;
     const r = await A.api.rpc('admin_remove_night_member', { p_admin_id: sid(), p_id: Number(member.id) });
     if (r === false) return false;

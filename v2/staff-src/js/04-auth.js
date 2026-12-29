@@ -63,7 +63,7 @@
     // 준비(prepMateyou)가 덜 끝났을 때 눌러도 조용히 끝나지 않게 기다렸다가 열어요 (2026-11-19)
     if (!myNext) { try { await prepMateyou(); } catch (e) { /* 아래에서 알려요 */ } }
     const n = myNext;
-    if (!n) { A.toast('메이트유를 열지 못했어요. 다시 눌러 주세요', true); return; }
+    if (!n) { A.toast('메이트유를 열지 못했어요. 다시 시도해 주세요', true); return; }
     myNext = null; prepMateyou();
     const s = n.s;
     try { localStorage.setItem(MY_STATE, JSON.stringify({ s, v: n.v, t: Date.now() })); }
@@ -102,20 +102,20 @@
   function mateyouDone(me, drawn) {
     if (me.token) {
       signedIn(me);
-      if (drawn) { if (loginSheet) loginSheet.close(); afterLogin(me); photoNext(me); } else { A.toast(`${me.name}님 환영해요!`); pendingPhoto = true; }
+      if (drawn) { if (loginSheet) loginSheet.close(); afterLogin(me); photoNext(me); } else { A.toast(`${me.name}님으로 로그인했어요`); pendingPhoto = true; }
     } else if (me.link) {
       if (drawn) { if (loginSheet) loginSheet.close(); openLink(me.link, me.pp); } else pendingLink = { link: me.link, pp: me.pp };
     }
   }
-  // 따로 뜬 브라우저: 앱에 넣을 숫자
+  // 따로 뜬 브라우저: 앱에 입력할 숫자
   // code 가 없으면(안드로이드 · PC) 숫자 없이 '여기서 로그인'만 보여요
   function showCode(code) {
     if (loginSheet) loginSheet.close();
     prepMateyou();
     loginSheet = A.sheet({
       title: '메이트유 로그인',
-      html: `<div class="login-f">${code ? `<div class="my-code"><span class="fld-l">앱에 넣을 숫자</span><b>${A.esc(code)}</b></div>` : ''}
-        <button type="button" class="btn lg primary my-login" data-l="here"><img src="/v2/assets/mateyou.png" alt="" width="22" height="22">여기서 로그인</button></div>`,
+      html: `<div class="login-f">${code ? `<div class="my-code"><span class="fld-l">앱에 입력할 숫자</span><b>${A.esc(code)}</b></div>` : ''}
+        <button type="button" class="btn lg primary my-login" data-l="here"><img src="/v2/assets/mateyou.png" alt="" width="22" height="22">이 브라우저에서 로그인</button></div>`,
       actions: [{ label: '닫기' }],
       onClose: () => { loginSheet = null; if (!session) settle(false); },
       onOpen: el => { el.querySelector('[data-l="here"]').addEventListener('click', () => startMateyou(false)); },
@@ -135,13 +135,13 @@
       const show = msg => { err.hidden = false; err.textContent = msg; inp.focus(); };
       const want = myState(), code = inp.value.trim();
       if (!want || !want.v) { close(); A.toast('메이트유 로그인을 다시 해 주세요', true); return; }
-      if (!/^\d{4}$/.test(code)) return show('숫자 4자리를 넣어 주세요');
+      if (!/^\d{4}$/.test(code)) return show('숫자 4자리를 입력해 주세요');
       busy = true; btn.setAttribute('aria-busy', 'true'); err.hidden = true;
       let res; try { res = await A.supa.rpc('mateyou_claim', { p_verifier: want.v, p_code: code }); } catch (e) { res = { error: e }; }
       busy = false; btn.removeAttribute('aria-busy');
       if (res.error) return show(A.api.errText(res.error, '로그인 실패'));
       const me = res.data && res.data[0];
-      if (!me) return show('메이트유 로그인을 먼저 마쳐 주세요');
+      if (!me) return show('메이트유 로그인을 먼저 해 주세요');
       if (me.err) {
         inp.value = '';
         if (me.err.startsWith('숫자가 맞지')) return show(me.err);
@@ -200,7 +200,7 @@
         <label class="fld-l">PIN<input class="fld" data-l="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="숫자 6자리"></label>
       </div>
       <div class="login-f" data-p="new" hidden>
-        <label class="fld-l">닉네임<input class="fld" data-l="nick" maxlength="8" autocomplete="off" spellcheck="false" placeholder="한글만"></label>
+        <label class="fld-l">닉네임<input class="fld" data-l="nick" maxlength="8" autocomplete="off" spellcheck="false" placeholder="한글 8자 이내"></label>
       </div>
       <p class="sheet-err" hidden></p></div>`;
     const submit = async (close, el) => {
@@ -211,12 +211,12 @@
       if (mode === 'pin') {
         const nameEl = el.querySelector('[data-l="name"]'), pinEl = el.querySelector('[data-l="pin"]');
         const name = nameEl.value.trim(), pin = pinEl.value.trim();
-        if (!name) return show('이름을 적어 주세요', nameEl);
-        if (!pin) return show('PIN을 입력하세요', pinEl);
+        if (!name) return show('이름을 입력해 주세요', nameEl);
+        if (!pin) return show('PIN을 입력해 주세요', pinEl);
         fn = 'mateyou_link'; args = { p_link: link, p_name: name, p_pin: pin }; focusEl = pinEl;
       } else {
         const nickEl = el.querySelector('[data-l="nick"]'), nick = nickEl.value.trim();
-        if (!/^[가-힣]{1,8}$/.test(nick)) return show('닉네임은 한글로만 8자까지 써 주세요', nickEl);
+        if (!/^[가-힣]{1,8}$/.test(nick)) return show('한글 8자 이내로 입력해 주세요', nickEl);
         fn = 'mateyou_join'; args = { p_link: link, p_name: nick }; focusEl = nickEl;
       }
       busy = true; btn.setAttribute('aria-busy', 'true'); err.hidden = true;
@@ -310,8 +310,8 @@
       const btn = el.querySelector('.sheet-a [data-a]:last-child');   // 메이트유가 켜져 있으면 회색 '로그인' 하나
       const name = nameEl.value.trim(), pin = pinEl.value.trim();
       const show = m => { err.hidden = false; err.textContent = m; };
-      if (!name) { show('이름을 적어 주세요'); nameEl.focus(); return; }
-      if (!pin) { show('PIN을 입력하세요'); pinEl.focus(); return; }
+      if (!name) { show('이름을 입력해 주세요'); nameEl.focus(); return; }
+      if (!pin) { show('PIN을 입력해 주세요'); pinEl.focus(); return; }
       busy = true; btn.setAttribute('aria-busy', 'true'); err.hidden = true;
       let res;
       try { res = await A.supa.rpc('staff_signin', { p_name: name, p_pin: pin }); } catch (e) { res = { error: e }; }
@@ -351,7 +351,7 @@
     return loginSheet;
   }
   function afterLogin(me) {
-    A.toast(`${me.name}님 환영해요!`);
+    A.toast(`${me.name}님으로 로그인했어요`);
     A.store.invalidateAll();
     A.render({ keep: true });
     settle(true);
@@ -377,7 +377,7 @@
     if (!session) return;
     session = null; save();
     A.store.invalidateAll();
-    A.toast('로그인이 풀렸어요. 다시 로그인해 주세요', true);
+    A.toast('로그인이 만료됐어요. 다시 로그인해 주세요', true);
     A.render({ keep: true });
     openLogin();
   }
@@ -387,7 +387,7 @@
     bar('myBar').hidden = true; closeLinkStep();
     A.store.invalidateAll();
     A.go('schedule');
-    A.toast('로그아웃 했어요');
+    A.toast('로그아웃했어요');
   }
 
   // ── 푸시 알림 (운영 980-1009) ──
@@ -458,7 +458,7 @@
     el.className = 'my-step'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'myStepT');
     el.innerHTML = `<img class="ms-logo" src="/v2/assets/mateyou.png" alt="" width="72" height="72">
       <h1 id="myStepT">메이트유 계정 연결</h1>
-      <p>모에 스케줄을 메이트유 계정으로 써요. 한 번만 연결해 두면 다음부터 바로 들어와요.</p>
+      <p>PIN 없이 메이트유로 로그인</p>
       <div class="ms-a"><button type="button" class="btn lg primary" data-ms="go">메이트유로 연결</button>
       <button type="button" class="ms-later" data-ms="later">나중에</button></div>`;
     const back = document.activeElement;
@@ -484,8 +484,8 @@
     bar('installX').onclick = () => { bar('installBar').hidden = true; localStorage.setItem('install_dismiss', '1'); };
     bar('installBtn').onclick = async () => {
       if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; bar('installBar').hidden = true; }
-      else if (isIOS()) A.sheet({ title: '아이폰에 설치하기', html: '<p class="sheet-p">1. 사파리 아래 가운데 공유 버튼을 눌러요.<br>2. "홈 화면에 추가"를 골라요.<br>3. 추가를 누르면 홈 화면에 앱이 생겨요.</p>', actions: [{ label: '알겠어요', kind: 'primary' }] });
-      else A.sheet({ title: '앱으로 설치하기', html: '<p class="sheet-p">브라우저 메뉴에서 "앱 설치" 또는 "홈 화면에 추가"를 눌러 주세요.</p>', actions: [{ label: '알겠어요', kind: 'primary' }] });
+      else if (isIOS()) A.sheet({ title: '아이폰에 설치하기', html: '<p class="sheet-p">1. 사파리 하단 공유 버튼<br>2. 홈 화면에 추가<br>3. 추가</p>', actions: [{ label: '확인', kind: 'primary' }] });
+      else A.sheet({ title: '앱으로 설치하기', html: '<p class="sheet-p">브라우저 메뉴에서 ‘앱 설치’ 또는 ‘홈 화면에 추가’</p>', actions: [{ label: '확인', kind: 'primary' }] });
     };
     bar('pushAskBtn').onclick = enablePush;
     bar('pushAskX').onclick = () => { bar('pushBar').hidden = true; localStorage.setItem('push_ask_dismiss', '1'); };

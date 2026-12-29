@@ -14,25 +14,24 @@
 
   // 단계: el() 이 요소 하나 또는 여러 개(합친 테두리)를 돌려줘요. 없으면 그 단계는 건너뛰어요
   const TOURS = {
-    pointer: [{ el: () => document.getElementById('whoBtn'), t: '사용법', d: '쓰는 법은 여기서 다시 볼 수 있어요' }],
+    pointer: [{ el: () => document.getElementById('whoBtn'), t: '사용법', d: '내 정보에서 다시 보기' }],
     schedule: [
-      { el: () => inScreen('.sched-h .seg'), t: '보기', d: '일별·주간·월간·야간을 바꿔요' },
-      { el: () => inScreen('.chips'), t: '매장', d: '전체나 매장 하나만 골라 봐요' },
-      { el: () => inScreen('.sched-date'), t: '날짜', d: '화살표로 다른 날을 봐요' },
+      { el: () => inScreen('.sched-h .seg'), t: '보기 전환', d: '' },
+      { el: () => inScreen('.chips'), t: '매장 선택', d: '' },
+      { el: () => inScreen('.sched-date'), t: '날짜 이동', d: '' },
     ],
     submit: [
-      { el: () => inScreen('.sb-d'), t: '고르기', d: '날짜마다 하나씩 골라요' },
-      { el: () => { const r = inScreen('.sb-d'); return r ? [...r.querySelectorAll('.sb-c.any, .sb-c.no')] : null; }, t: '상관없음 · 불가', d: '어디든 되면 상관없음, 안 되면 불가예요' },
-      { el: () => document.getElementById('sbGo'), t: '제출하기', d: '마감 전까지는 다시 고칠 수 있어요' },
+      { el: () => inScreen('.sb-d'), t: '날짜마다 하나씩 선택', d: '' },
+      { el: () => { const r = inScreen('.sb-d'); return r ? [...r.querySelectorAll('.sb-c.any, .sb-c.no')] : null; }, t: '상관없음 · 불가', d: '어디든 되면 상관없음, 안 되면 불가' },
+      { el: () => document.getElementById('sbGo'), t: '제출하기', d: '마감 전까지 수정 가능' },
     ],
   };
-  const SUBMIT_LINES = ['날짜마다 하나씩 골라요', '어디든 되면 상관없음을 골라요', '못 나오는 날은 불가를 골라요', '마감 전까지는 고칠 수 있어요'];
+  const SUBMIT_LINES = ['날짜마다 하나씩 선택', '어디든 되면 상관없음, 안 되면 불가', '마감 전까지 수정 가능'];
   const TOPICS = [
     ['schedule', '스케줄 보기'],
     ['submit', '근무 제출'],
-    ['swap', '대타', ['내 근무에서 대타 구하기를 눌러요', '대타 탭에서 남의 대타에 들어가요']],
-    ['mine', '내 근무', ['다가오는 내 근무를 봐요', '근무를 누르면 대타를 구할 수 있어요']],
-    ['app', '앱 설치 · 알림', ['아이폰은 사파리 공유 버튼을 눌러요', '홈 화면에 추가를 골라요', '안드로이드는 브라우저 메뉴에서 앱 설치를 눌러요', '설치한 뒤 내 정보에서 푸시 알림을 켜요']],
+    ['swap', '대타', ['대타 구하기: 내 근무에서 근무 선택', '대타 들어가기: 대타 탭에서 글 선택']],
+    ['app', '앱 설치 · 알림', ['아이폰: 사파리 공유 버튼, 홈 화면에 추가', '안드로이드: 브라우저 메뉴, 앱 설치', '설치 후 내 정보에서 푸시 알림 켜기']],
   ];
 
   const reduce = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -58,8 +57,8 @@
     Object.assign(hole.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px', borderRadius: Math.abs(w - h) < 2 ? '50%' : '16px' });
     box.querySelector('.coach-n').textContent = n > 1 ? `${cur.i + 1}/${n}` : '';
     box.querySelector('.coach-t').textContent = s.t;
-    box.querySelector('.coach-d').textContent = s.d;
-    box.querySelector('[data-next]').textContent = n === 1 ? '확인' : last ? '끝' : '다음';
+    box.querySelector('.coach-d').textContent = s.d; box.querySelector('.coach-d').hidden = !s.d;
+    box.querySelector('[data-next]').textContent = n === 1 ? '확인' : last ? '완료' : '다음';
     box.querySelector('[data-skip]').style.visibility = last ? 'hidden' : '';
     const vw = window.innerWidth, vh = window.innerHeight, tw = tip.offsetWidth, th = tip.offsetHeight;
     let top = t + h / 2 < vh / 2 ? t + h + 12 : t - 12 - th;

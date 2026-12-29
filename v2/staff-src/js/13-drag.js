@@ -23,7 +23,7 @@
   }
   async function remove(d) {
     if (!d) return;
-    if (!await A.confirm({ title: `${d.name}님 근무를 지울까요?`, text: `${A.fmt(d.date)} ${d.wp} 근무가 지워져요.`, ok: '지우기', danger: true })) return;
+    if (!await A.confirm({ title: `${d.name}님 근무를 지울까요?`, text: `${A.fmt(d.date)} ${d.wp}`, ok: '지우기', danger: true })) return;
     if (await A.api.rpc('admin_delete_shift', { p_admin_id: A.session.id, p_shift_id: Number(d.id) }) === false) return;
     await after(d.date, `${d.name}님 근무를 지웠어요`);
   }
