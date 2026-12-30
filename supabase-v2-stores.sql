@@ -10,14 +10,12 @@
 --      직원 이름표(staff_directory)는 가린 매장에만 근무가 있는 직원을 빼요
 --   5) 공개 뷰 11개의 쓰기 권한을 거둬요. 단순 뷰는 자동으로 고칠 수 있어서 로그인 없이도 쓸 수 있었어요
 --
--- 저장소가 공개라서, 아직 가린 매장의 이름은 이 파일 · 코드 · 커밋에 적지 않아요. 매장 넣는 SQL 은 따로 둬요.
---   insert into public.stores(name, code, sort, color) values ('…', '…', 40, '#……');   -- hidden 기본값 true
---
 -- notify 함수도 같이 올려요 (댓글 푸시가 가린 매장 글이면 보내지 않게). 순서: 이 파일 → notify → 화면
 -- 적용: 파일 전체가 한 트랜잭션이에요. 여러 번 돌려도 같아요. 시험은 맨 끝 commit 을 rollback 으로 바꿔서.
 -- 되돌리기: 화면만 되돌리면 돼요. 뷰를 예전으로 돌리면 가린 매장이 드러나니 가린 매장이 있는 동안에는 돌리지 않아요.
 
 begin;
+set local lock_timeout = '5s';   -- 표를 못 잡으면 화면을 세워 두지 말고 멈춰요
 
 -- ── 1. 매장 ──
 create table if not exists public.stores (
@@ -87,6 +85,19 @@ create or replace view public.store_view with (security_barrier = true) as
     from stores s
    where not s.hidden or (select _req_admin());
 
+-- 근무가 모두 가린 매장인 직원. 휴무로 치워 둔 근무(closure_shift_backup)도 근무로 쳐요.
+-- 다른 뷰와 함수가 안에서만 읽어요 (아래에서 권한을 모두 거둬요)
+create or replace view public._hidden_only_staff as
+  select x.staff_id
+    from (select staff_id, workplace from shifts
+          union all select staff_id, workplace from night_members
+          union all select nullif(shift_row->>'staff_id', '')::bigint, workplace from closure_shift_backup) x
+    left join stores s on s.name = x.workplace
+   where x.staff_id is not null
+   group by x.staff_id
+  having bool_and(coalesce(s.hidden, false));
+revoke all on public._hidden_only_staff from public, anon, authenticated;
+
 -- 뷰: 열은 그대로, 가린 매장 줄만 빼요
 
 create or replace view public.shift_view with (security_barrier = true) as
@@ -145,7 +156,8 @@ create or replace view public.submission_answer_view with (security_barrier = tr
     from submission_answers a join staff s on s.id = a.staff_id
    where (select _req_admin()) or (
          a.choice not in (select x.name from stores x where x.hidden)
-         and a.qkey not in (select 'n:' || q.id from submission_night_q q join stores x on x.name = q.workplace where x.hidden));
+         and a.qkey not in (select 'n:' || q.id from submission_night_q q join stores x on x.name = q.workplace where x.hidden)
+         and a.staff_id not in (select h.staff_id from _hidden_only_staff h));
 
 -- 뷰는 읽기만. store_view 는 새로 만든 것이라 권한을 여기서 정해요
 do $do$
@@ -374,7 +386,10 @@ begin
   insert into submission_answers(staff_id, ym, qkey, choice)
     select p_staff_id, p_ym, e->>'qkey', e->>'choice'
     from jsonb_array_elements(p_answers) e
-    where coalesce(e->>'choice','') <> '';
+    where coalesce(e->>'choice','') <> ''
+      -- 없는 야간 문항과 가린 매장의 문항은 똑같이 빼요. 받아 두면 my_submission 과 견줘 개수를 알 수 있어요
+      and (e->>'qkey' not like 'n:%'
+           or exists (select 1 from submission_night_q q where 'n:' || q.id = e->>'qkey' and not _store_hidden(q.workplace)));
   get diagnostics n = row_count;
   return n;
 end; $function$;
@@ -450,14 +465,9 @@ language sql
 security definer
 set search_path to 'public'
 as $function$
-  with w as (
-    select x.staff_id, bool_and(coalesce(s.hidden, false)) as only_hidden
-      from (select staff_id, workplace from shifts union all select staff_id, workplace from night_members) x
-      left join stores s on s.name = x.workplace
-     where x.staff_id is not null group by x.staff_id)
   select st.id, st.name, st.is_admin, null::boolean, null::boolean, null::boolean
-    from staff st left join w on w.staff_id = st.id
-   where not coalesce(w.only_hidden, false)
+    from staff st
+   where st.id not in (select h.staff_id from _hidden_only_staff h)
    order by st.name;
 $function$;
 

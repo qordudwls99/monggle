@@ -335,7 +335,7 @@ The user asked for this: a person typed in by name (because they aren't in the s
 ## Stores from the DB and hiding (2026-12-30)
 - **Source of truth:** table `stores`, read through `store_view` (`supabase-v2-stores.sql`). `A.store.loadStores()` runs before every screen render (cached; refetched when the admin state changes or after `invalidateAll`) and calls `A.setStores(rows)`, which refills `A.FLOORS` and `A.THEMES` **in place**. Never copy `A.FLOORS` at module load; call it inside the render.
 - **Fallback:** when `store_view` is missing the three built-in stores are used, `A.storesLive` is false, the 매장 section is hidden and new RPC params are not sent.
-- **Never write a hidden store's name** in this repo (code, SQL, tests, commits). The repo and the built HTML are public. Add a store with an `insert into stores` kept outside the repo; `hidden` defaults to true.
+- **Store data lives only in the DB.** Do not add store names, colours or logos to the code.
 - **Who sees hidden rows:** the ten public views drop them. `00-config.js` adds the header `x-moe-token` (session token) to every signed-in GET under `/rest/v1/` only, not to RPCs or the notify function (its CORS list would reject it). `_req_admin()` checks the token and `staff.is_admin` on every query. No header means hidden.
 - **Views need `security_barrier=true`.** Without it a guest can probe names with a filter that raises an error. Keep it when a view is replaced.
 - Staff RPCs answer for a hidden store exactly as for an id that does not exist. `_add_notifications` skips non-admins; `notify` returns `sent: 0` for comments on a hidden store's request.
