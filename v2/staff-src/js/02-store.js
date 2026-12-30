@@ -165,6 +165,8 @@
   // from~to 의 달을 모두 읽어 둬요 (+ 공개 상태, 직원 목록). 다 되면 true, 하나라도 실패하면 false
   async function ensure(from, to = from) {
     if (from > to) [from, to] = [to, from];
+    // 공개 상태를 먼저. 같이 읽으면 막 공개된 달을 loadStatus 가 지우면서 방금 읽던 것까지 버려요
+    const okStatus = await loadStatus({ cached: true });
     const jobs = monthsIn(from, to).map(ym => {
       let e = months.get(ym);
       if (!e) {
@@ -177,9 +179,9 @@
       }
       return e.p;
     });
-    jobs.push(loadStatus({ cached: true }), directory());
+    jobs.push(directory());
     const r = await Promise.all(jobs);
-    return r.every(x => x !== false);
+    return okStatus !== false && r.every(x => x !== false);
   }
   // 바로 읽기 (ensure 뒤). 관리자가 아니면 공개 전 달은 비워서 줘요 (draft:true 만 남김).
   function day(ds, wp) {

@@ -1202,7 +1202,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   A.VAPID_PUBLIC = VAPID_PUBLIC;
   A.MATEYOU_ON = true;    // 메이트유로 로그인 버튼
   A.MATEYOU_APP = true;   // 휴대폰에서 메이트유 앱(mateyou://)으로 열기. 앱 업데이트(EAS Update)가 나간 걸 사장님이 확인 (2026-11-09)
-  // 로그인한 사람이 뷰를 읽을 때 세션 토큰을 머리글에 실어요. 서버가 누구인지 보고 줄 것을 정해요 (supabase-v2-stores.sql · supabase-v2-private-reads.sql).
+  // 로그인한 사람이 뷰를 읽을 때 세션 토큰을 머리글에 실어요. 서버가 누구인지 보고 줄 것을 정해요 (supabase-v2-stores.sql).
   // 토큰이 죽었거나 틀리면 손님으로 읽혀요 (오류 없음). rpc 와 엣지 함수에는 붙이지 않아요
   const REST = CONFIG.SUPABASE_URL + '/rest/v1/';
   const fetchAs = (input, init = {}) => {
@@ -1483,6 +1483,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // from~to 의 달을 모두 읽어 둬요 (+ 공개 상태, 직원 목록). 다 되면 true, 하나라도 실패하면 false
   async function ensure(from, to = from) {
     if (from > to) [from, to] = [to, from];
+    // 공개 상태를 먼저. 같이 읽으면 막 공개된 달을 loadStatus 가 지우면서 방금 읽던 것까지 버려요
+    const okStatus = await loadStatus({ cached: true });
     const jobs = monthsIn(from, to).map(ym => {
       let e = months.get(ym);
       if (!e) {
@@ -1495,9 +1497,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       }
       return e.p;
     });
-    jobs.push(loadStatus({ cached: true }), directory());
+    jobs.push(directory());
     const r = await Promise.all(jobs);
-    return r.every(x => x !== false);
+    return okStatus !== false && r.every(x => x !== false);
   }
   // 바로 읽기 (ensure 뒤). 관리자가 아니면 공개 전 달은 비워서 줘요 (draft:true 만 남김).
   function day(ds, wp) {
