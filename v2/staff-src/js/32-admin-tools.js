@@ -4,11 +4,12 @@
 {
   const A = window.App;
   const coll = new Intl.Collator('ko');
-  const WPS = () => A.FLOORS.map(f => f[0]);                      // 데빌 → 메이드 → 마츠리
+  const WPS = () => A.FLOORS.map(f => f[0]);
   const floorIdx = wp => { const i = WPS().indexOf(wp); return i < 0 ? 9 : i; };
   // 제출 값 → 칸 색 이름 (노랑 없음: 상관없음은 연한 초록, 출근불가능은 연한 빨강)
-  const PK = { '데빌': 'devil', '메이드': 'maid', '마츠리': 'matsuri', '상관없음': 'any', '출근불가능': 'off' };
-  const SHORT = { '데빌': '데', '메이드': '메', '마츠리': '마', '상관없음': '상' };
+  const PK = c => c === '상관없음' ? 'any' : c === '출근불가능' ? 'off' : WPS().includes(c) ? A.themeKey(c) : 'none';
+  // 표 한 칸 줄임말: 첫 글자. 첫 글자가 겹치는 매장은 두 글자
+  const SHORT = c => { if (c === '상관없음') return '상'; const f = A.firstSyl(c); return ['상관없음', ...WPS()].some(w => w !== c && A.firstSyl(w) === f) ? [...c].slice(0, 2).join('') : f; };
   const monthDays = ym => { const [y, m] = ym.split('-').map(Number); const n = new Date(y, m, 0).getDate(); return Array.from({ length: n }, (_, i) => `${ym}-${A.pad(i + 1)}`); };
   const ymLabel = ym => { const [y, m] = ym.split('-').map(Number); return `${y}년 ${m}월`; };
   const dowCls = ds => { const w = A.parse(ds).getDay(); return w === 0 ? 'sun' : w === 6 ? 'sat' : ''; };
@@ -32,7 +33,7 @@
   const headRow = days => `<thead><tr><th class="tl-nc" scope="col">이름</th>${days.map(ds => { const d = A.parse(ds);
     return `<th class="${dowCls(ds)}" scope="col">${d.getDate()}<small>${A.DAYS[d.getDay()]}</small></th>`; }).join('')}</tr></thead>`;
   const legend = items => `<div class="tl-legend">${items.map(([k, t, sw = '']) => `<span><i class="pf-${k}">${A.esc(sw)}</i>${A.esc(t)}</span>`).join('')}</div>`;
-  const PREF_LEGEND = [['devil', '데빌'], ['maid', '메이드'], ['matsuri', '마츠리'], ['any', '상관없음'], ['off', '출근불가능']];
+  const prefLegend = () => [...WPS(), '상관없음', '출근불가능'].map(c => [PK(c), c]);
   // 날짜별 희망 (d:YYYY-MM-DD) → {staffId: {ds: choice}}
   const dayPrefs = ans => { const p = {}; ans.forEach(a => { if (a.qkey && a.qkey.startsWith('d:')) (p[a.staffId] = p[a.staffId] || {})[a.qkey.slice(2)] = a.choice; }); return p; };
 
@@ -48,19 +49,19 @@
     const asn = {};
     days.forEach(ds => WPS().forEach(wp => A.store.day(ds, wp).shifts.forEach(s => { if (s.staffId != null) (asn[s.staffId] = asn[s.staffId] || {})[ds] = wp; })));
     const pref = dayPrefs(ans);
-    const opts = cur => `<option value="">-</option>${WPS().map(w => `<option value="${w}"${w === cur ? ' selected' : ''}>${w}</option>`).join('')}`;
+    const opts = cur => `<option value="">-</option>${WPS().map(w => `<option value="${A.esc(w)}"${w === cur ? ' selected' : ''}>${A.esc(w)}</option>`).join('')}`;
     const rows = staff.map(s => `<tr><th class="tl-nc" scope="row">${A.esc(s.name)}</th>${days.map(ds => {
       const cur = (asn[s.id] || {})[ds] || '', p = (pref[s.id] || {})[ds] || '';
-      return `<td class="bx-c${p ? ' pf-' + PK[p] : ''}"><select class="bx-sel${cur ? ' as-' + A.themeKey(cur) : ''}" data-sid="${s.id}" data-d="${ds}" data-cur="${cur}" aria-label="${A.esc(s.name)} ${A.fmtShort(ds)}">${opts(cur)}</select></td>`;
+      return `<td class="bx-c${p ? ' pf-' + PK(p) : ''}"><select class="bx-sel${cur ? ' as-' + A.themeKey(cur) : ''}" data-sid="${s.id}" data-d="${ds}" data-cur="${cur}" aria-label="${A.esc(s.name)} ${A.fmtShort(ds)}">${opts(cur)}</select></td>`;
     }).join('')}</tr>`).join('');
-    t.top.innerHTML = legend(PREF_LEGEND.map(([k, l]) => [k, l, k === 'off' ? '-' : ''])) + '<p class="tl-note">연한 칸 희망, 진한 칸 배정</p>';
+    t.top.innerHTML = legend(prefLegend().map(([k, l]) => [k, l + (A.isHidden(l) ? ' 가림' : ''), k === 'off' ? '-' : ''])) + '<p class="tl-note">연한 칸 희망, 진한 칸 배정</p>';
     t.body.innerHTML = `<table class="tl-mx bx">${headRow(days)}<tbody>${rows}</tbody></table>`;
     t.body.addEventListener('change', async e => {
       const sel = e.target.closest && e.target.closest('select.bx-sel');
       if (!sel) return;
       const sid = Number(sel.dataset.sid), ds = sel.dataset.d, wp = sel.value, prev = sel.dataset.cur || '';
       sel.disabled = true;
-      const r = await A.api.rpc('admin_set_assignment', { p_admin_id: adminId(), p_date: ds, p_staff_id: sid, p_workplace: wp || null });
+      const r = await A.api.rpc('admin_set_assignment', { p_admin_id: adminId(), p_date: ds, p_staff_id: sid, p_workplace: wp || null, ...(A.storesLive ? { p_all: true } : {}) });
       sel.disabled = false;
       if (r === false) { sel.value = prev; return; }
       // 이 칸만 바꿔요 (표 전체를 다시 읽으면 스크롤·선택이 풀리고, 빠르게 두 번 고르면 순서가 엉켜요)
@@ -81,10 +82,10 @@
     const answered = new Set(ans.map(a => a.staffId));
     const rows = A.store.staff().filter(s => answered.has(s.id));
     if (!rows.length) { t.body.innerHTML = none('제출한 사람이 없어요'); return; }
-    t.top.innerHTML = legend(PREF_LEGEND.slice(0, 4).map(([k, l]) => [k, l, SHORT[l]]));
+    t.top.innerHTML = legend(prefLegend().slice(0, -1).map(([k, l]) => [k, l + (A.isHidden(l) ? ' 가림' : ''), SHORT(l)]));
     t.body.innerHTML = `<table class="tl-mx mx">${headRow(days)}<tbody>${rows.map(s => `<tr><th class="tl-nc" scope="row">${A.esc(s.name)}</th>${days.map(ds => {
       const c = (pref[s.id] || {})[ds] || '', show = c && c !== '출근불가능';
-      return `<td class="mx-c${show ? ' pf-' + PK[c] : ''}"${show ? ` title="${A.esc(c)}"` : ''}>${show ? A.esc(SHORT[c] || c) : ''}</td>`;
+      return `<td class="mx-c${show ? ' pf-' + PK(c) : ''}"${show ? ` title="${A.esc(c)}"` : ''}>${show ? A.esc(SHORT(c)) : ''}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   }
 
@@ -97,8 +98,8 @@
     const [y, m] = ym.split('-').map(Number);
     const days = monthDays(ym), first = new Date(y, m - 1, 1).getDay();
     const draw = () => {
-      t.top.innerHTML = `<div class="chips tl-chips" role="group" aria-label="매장">${A.FLOORS.map(([w, fl]) => { const th = A.THEMES[w];
-        return `<button class="chip${w === wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wp}" style="--c:${th.c};--cs:${th.cs};--ci:${th.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${w}</b><small>${fl}</small></span></button>`; }).join('')}</div>
+      t.top.innerHTML = `<div class="chips tl-chips" style="--n:${WPS().length}" role="group" aria-label="매장">${A.FLOORS.map(([w, fl]) => { const th = A.THEMES[w];
+        return `<button class="chip${w === wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wp}" style="--c:${th.c};--cs:${th.cs};--ci:${th.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${A.esc(w)}</b><small>${A.esc([fl, A.isHidden(w) ? '가림' : ''].filter(Boolean).join(' '))}</small></span></button>`; }).join('')}</div>
         <div class="tl-legend"><span><b>진한 이름</b> ${A.esc(wp)} 희망</span><span><span class="hc-any">흐린 이름</span> 상관없음</span></div>`;
       t.top.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { wp = b.dataset.w; draw(); });
       const by = {};

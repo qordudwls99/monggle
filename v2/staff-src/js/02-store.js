@@ -69,7 +69,10 @@
     const p = statusP = (async () => {
       const { data, error } = await A.supa.from('schedule_status_view').select('*');
       if (error) { if (statusP === p) statusP = null; failToast(); return false; }
-      statusMap = new Map((data || []).map(r => [r.ym, { published: r.published !== false, submit_open: !!r.submit_open }]));
+      const next = new Map((data || []).map(r => [r.ym, { published: r.published !== false, submit_open: !!r.submit_open }]));
+      // 공개 전에 읽어 둔 달은 비어 있을 수 있어요 (서버가 관리자에게만 줘요). 그 사이 공개됐으면 다시 읽어요
+      statusMap.forEach((v, ym) => { if (!v.published && (next.get(ym) || { published: true }).published) months.delete(ym); });
+      statusMap = next;
       return true;
     })();
     return p;
@@ -103,6 +106,26 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && A.session && A.session.is_admin && dirAt && Date.now() - dirAt > 60000) directory({ fresh: true });
   });
+
+  // ── 매장 목록 (store_view) ── 가린 매장은 관리자에게만 와요. 관리자인지 바뀌면 다시 읽어요
+  let storesP = null, storesKey = null;
+  function loadStores() {
+    const s = A.session, key = s && s.is_admin ? s.pin : '';
+    if (storesP && storesKey === key) return storesP;
+    storesKey = key;
+    const p = storesP = (async () => {
+      let r; try { r = await A.supa.from('store_view').select('*').order('sort'); } catch (e) { r = { error: e }; }
+      if (storesP !== p) return storesP;
+      if (r.error || !(r.data || []).length) {
+        // 뷰가 아직 없는 DB 면 원래 세 매장. 잠깐 못 읽은 것이면 지금 목록을 그대로 두고 다음에 다시 읽어요
+        if (!r.error || /42P01|PGRST205/.test(String(r.error.code || ''))) A.setStores(null); else storesP = null;
+        return false;
+      }
+      A.setStores(r.data, true);
+      return true;
+    })();
+    return p;
+  }
 
   // ── 달 단위 스케줄 ──
   const months = new Map();   // ym -> {p, data}
@@ -142,6 +165,8 @@
   // from~to 의 달을 모두 읽어 둬요 (+ 공개 상태, 직원 목록). 다 되면 true, 하나라도 실패하면 false
   async function ensure(from, to = from) {
     if (from > to) [from, to] = [to, from];
+    // 공개 상태를 먼저. 같이 읽으면 막 공개된 달을 loadStatus 가 지우면서 방금 읽던 것까지 버려요
+    const okStatus = await loadStatus({ cached: true });
     const jobs = monthsIn(from, to).map(ym => {
       let e = months.get(ym);
       if (!e) {
@@ -154,9 +179,9 @@
       }
       return e.p;
     });
-    jobs.push(loadStatus({ cached: true }), directory());
+    jobs.push(directory());
     const r = await Promise.all(jobs);
-    return r.every(x => x !== false);
+    return okStatus !== false && r.every(x => x !== false);
   }
   // 바로 읽기 (ensure 뒤). 관리자가 아니면 공개 전 달은 비워서 줘요 (draft:true 만 남김).
   function day(ds, wp) {
@@ -179,7 +204,7 @@
     if (from > to) [from, to] = [to, from];
     monthsIn(from, to).forEach(ym => months.delete(ym));
   }
-  function invalidateAll() { months.clear(); statusP = null; dirP = null; }
+  function invalidateAll() { months.clear(); statusP = null; dirP = null; storesP = null; }
 
   // ── 화면별 읽기 (캐시 없음) ──
   // 대타: {status:'open'|'completed'|…, requesterId, shiftId, since(ISO), limit}. open 은 근무일 순, 그 밖은 최근 글 순
@@ -250,7 +275,7 @@
   }
 
   A.store = {
-    ensure, day, isDraft, status, loadStatus, openMonths, directory, staff: () => staff,
+    ensure, day, isDraft, status, loadStatus, loadStores, openMonths, directory, staff: () => staff,
     invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers,
   };
 }
