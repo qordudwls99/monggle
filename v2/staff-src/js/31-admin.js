@@ -551,17 +551,19 @@
     if (await setMember(A.teamId(), s.id, 'none') === false) return;
     await after(`${s.name}님을 팀에서 뺐어요`);
   }
-  // 한 사람의 팀별 역할을 한 번에. 두 번째 팀에 들면 서버가 로그인을 끊고 PIN 을 새로 만들어요
+  // 한 사람의 팀별 역할을 한 번에. 팀에 새로 들거나 종합 관리자가 되면 서버가 로그인을 새로 만들어요 (_fresh_login)
+  let waitIds = new Set();                                                       // 스스로 가입해 기다리는 사람은 로그인이 그대로예요
+  const RESET = '로그아웃되고 메이트유 연결이 끊겨요. 새 임시 PIN이 나와요.';
   async function applyRoles(s, want) {
+    let pin = s.freshPin || null; delete s.freshPin;
     const now = Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])), diff = Object.keys(want).map(Number).filter(t => want[t] !== now[t]);
-    if (!diff.length) return true;
-    const gone = diff.filter(t => want[t] === 'none'), had = Object.values(now).filter(r => r !== 'none').length, joins = diff.filter(t => now[t] === 'none');
-    const text = [had && joins.length ? '모든 기기에서 로그아웃되고 PIN이 새로 만들어져요.' : '', gone.length ? '빠지는 팀의 오늘부터 근무는 빈 자리가 돼요.' : ''].filter(Boolean).join('\n');
-    if (text && !await A.confirm({ title: `${s.name}님의 팀을 바꿀까요?`, text, ok: '바꾸기', danger: !!gone.length })) return false;
-    let pin = null;
+    if (!diff.length) { if (pin) { await after(null); showPin(s.name, pin); return true; } return false; }
+    const gone = diff.filter(t => want[t] === 'none'), joins = diff.filter(t => now[t] === 'none');
+    const text = [joins.length && !waitIds.has(Number(s.id)) ? RESET : '', gone.length ? '빠지는 팀의 오늘부터 근무는 빈 자리가 돼요.' : ''].filter(Boolean).join('\n');
+    if (text && !await A.confirm({ title: `${s.name}님의 팀을 바꿀까요?`, text, ok: '바꾸기', danger: !!gone.length })) { if (pin) { await after(null); showPin(s.name, pin); } return false; }
     for (const t of [...joins, ...diff.filter(x => !joins.includes(x) && !gone.includes(x)), ...gone]) {   // 넣기부터: 빼는 순간 팀이 없어지지 않게
       const r = await setMember(t, s.id, want[t]);
-      if (r === false) { await after(null); return false; }
+      if (r === false) { await after(null); if (pin) showPin(s.name, pin); return false; }
       if (typeof r === 'string' && r) pin = r;
     }
     await after(`${s.name}님의 팀을 바꿨어요`);
@@ -581,9 +583,10 @@
         if (busy) return; busy = true;
         try {
           if (sup !== !!s.is_admin) {
-            if (!await A.confirm({ title: sup ? `${s.name}님을 종합 관리자로 할까요?` : `${s.name}님을 종합 관리자에서 뺄까요?`, text: sup ? '모든 팀을 보고 바꿀 수 있게 돼요.' : '', ok: sup ? '종합 관리자로' : '빼기' })) return;
-            if (await A.api.rpc('admin_set_role', { p_admin_id: me().id, p_target_id: Number(s.id), p_is_admin: sup }) === false) return;
-            s.is_admin = sup;
+            if (!await A.confirm({ title: sup ? `${s.name}님을 종합 관리자로 할까요?` : `${s.name}님을 종합 관리자에서 뺄까요?`, text: sup ? `모든 팀을 보고 바꿀 수 있게 돼요.\n${RESET}` : '', ok: sup ? '종합 관리자로' : '빼기' })) return;
+            const r = await A.api.rpc('admin_set_role', { p_admin_id: me().id, p_target_id: Number(s.id), p_is_admin: sup });
+            if (r === false) return;
+            s.is_admin = sup; if (typeof r === 'string' && r) s.freshPin = r;
           }
           close();
           if (!await applyRoles(s, want)) await after(null);
@@ -648,7 +651,7 @@
       const [, , nights, answers, hasV2, waiting, teamList] = await Promise.all([
         A.store.loadStatus(), A.store.directory({ fresh: true }), A.store.nightQuestions(ym), A.store.answers(ym), v2db(), q('admin_waiting', A.teamsLive), q('admin_teams', A.teamsLive && A.isSuper()),
       ]);
-      const staff = A.store.staff();
+      const staff = A.store.staff(); waitIds = new Set(waiting.map(x => Number(x.id)));
       const st = A.store.status(ym);
       const done = new Set(answers.map(a => a.staffId));
       el.innerHTML = `${A.pageHead('관리')}

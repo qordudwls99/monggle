@@ -1467,20 +1467,22 @@ begin
   return n;
 end; $function$;
 
-CREATE OR REPLACE FUNCTION public.admin_set_role(p_admin_id bigint, p_pin text, p_target_id bigint, p_is_admin boolean)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare v staff;
+-- 종합 관리자로 올릴 때도 같아요: 예전 팀 관리자가 아는 PIN 이나 붙여 둔 메이트유로 모든 팀이 열리면 안 돼요. 임시 PIN 을 돌려줘요
+drop function if exists public.admin_set_role(bigint, text, bigint, boolean);
+create or replace function public.admin_set_role(p_admin_id bigint, p_pin text, p_target_id bigint, p_is_admin boolean)
+returns text
+language plpgsql security definer set search_path to 'public' as $function$
+declare v staff; was boolean;
 begin
   v := _need_super(p_admin_id, p_pin);
   if p_target_id = p_admin_id and not p_is_admin then raise exception '본인 권한은 내릴 수 없어요'; end if;
   -- 서로를 동시에 내려도 종합 관리자가 한 명은 남아요
   perform pg_advisory_xact_lock(hashtext('admin_set_role'));
   if not (select is_admin from staff where id = v.id) then raise exception '관리자만 가능합니다'; end if;
+  select is_admin into was from staff where id = p_target_id for update;
+  if was is null then raise exception '직원을 찾을 수 없습니다'; end if;
   update staff set is_admin = p_is_admin where id = p_target_id;
+  return case when p_is_admin and not was then _fresh_login(p_target_id) end;
 end; $function$;
 
 drop function if exists public.admin_add_staff(bigint, text, text, text, boolean);
@@ -1541,7 +1543,18 @@ begin
     join team_members m on m.team_id = t and m.staff_id = x.staff_id
    where x.work_date between p_from and p_to;
 end; $function$;
--- 팀에 넣기 · 빼기 · 팀 관리자 정하기. 두 번째 팀에 들면 새 임시 PIN 을 돌려줘요 (한 번만 보여 주세요)
+-- 로그인 수단을 새로: 모든 기기에서 로그아웃, 메이트유 연결 끊기, 새 임시 PIN.
+-- 예전 팀 관리자는 그 사람의 PIN 을 만들 수 있었고, 그 PIN 으로 들어가 자기 메이트유를 붙여 둘 수도 있어요. 둘 다 버려야 새로 얻는 권한이 새지 않아요
+create or replace function public._fresh_login(p_target bigint) returns text
+language plpgsql security definer set search_path to 'public' as $function$
+declare np text := lpad((('x' || encode(extensions.gen_random_bytes(6), 'hex'))::bit(48)::bigint % 1000000)::text, 6, '0');
+begin
+  delete from staff_sessions where staff_id = p_target;
+  update staff set pin = np, pin_temp = true, failed_attempts = 0, locked = false,
+    mateyou_member_id = null, mateyou_pin_tag = null, mateyou_pp = null, mateyou_name = null, mateyou_avatar = null where id = p_target;
+  return np;
+end; $function$;
+-- 팀에 넣기 · 빼기 · 팀 관리자 정하기. 로그인을 새로 만들었으면 임시 PIN 을 돌려줘요 (한 번만 보여 주세요)
 create or replace function public.admin_set_member(p_admin_id bigint, p_pin text, p_team bigint, p_target_id bigint, p_role text)
 returns text
 language plpgsql security definer set search_path to 'public' as $function$
@@ -1573,16 +1586,8 @@ begin
   insert into team_members(team_id, staff_id, role, added_by) values (t, p_target_id, p_role, v.id)
     on conflict (team_id, staff_id) do update set role = excluded.role;
   update staff set waiting = false where id = p_target_id and waiting;
-  if cur is null and others > 0 and p_target_id <> v.id then
-    -- 예전 PIN 을 아는 다른 팀 관리자가 들어오지 못하게: 로그인을 모두 끊고 PIN 을 새로 만들어요
-    delete from staff_sessions where staff_id = p_target_id;
-    if s.mateyou_member_id is not null and s.mateyou_pin_tag is not distinct from _mateyou_pin_tag(s.pin) then
-      update staff set pin = null, pin_temp = false, mateyou_pin_tag = _mateyou_pin_tag(null) where id = p_target_id;   -- 메이트유로만 들어와요
-    elsif s.pin is not null then
-      np := lpad((('x' || encode(extensions.gen_random_bytes(6), 'hex'))::bit(48)::bigint % 1000000)::text, 6, '0');
-      update staff set pin = np, pin_temp = true, failed_attempts = 0, locked = false where id = p_target_id;
-    end if;
-  end if;
+  -- 스스로 가입해 기다리던 사람은 아직 아무 관리자도 손댄 적이 없어서 그대로. 그 밖에는 팀에 새로 들 때마다 로그인 수단을 새로 만들어요
+  if cur is null and not s.waiting and p_target_id <> v.id then np := _fresh_login(p_target_id); end if;
   return np;
 end; $function$;
 create or replace function public.admin_teams(p_admin_id bigint, p_pin text)
@@ -1698,7 +1703,7 @@ begin
   end loop;
   for r in select p.oid::regprocedure::text f from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in
     ('my_submission','submit_shift','staff_directory','guest_team','admin_set_assignment','admin_set_published','admin_set_submit_open','admin_remind_submission','admin_remind_mateyou_link',
-     'admin_add_staff','admin_staff_directory','admin_waiting','admin_busy','admin_set_member','admin_teams','admin_update_team','admin_set_store_team','admin_set_store_hidden') loop
+     'admin_add_staff','admin_staff_directory','admin_waiting','admin_busy','admin_set_member','admin_set_role','admin_teams','admin_update_team','admin_set_store_team','admin_set_store_hidden') loop
     execute format('revoke all on function %s from public', r.f);
     execute format('grant execute on function %s to anon, authenticated, service_role', r.f);
   end loop;

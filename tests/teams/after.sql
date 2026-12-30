@@ -29,6 +29,26 @@ insert into submission_answers(team_id, staff_id, ym, qkey, choice) select t.id,
 insert into swap_requests(shift_id, requester_id, reason) select id, staff_id, left(memo, 3) || '사유' from shifts where work_date = '2027-01-14';
 insert into swap_comments(request_id, author_id, body) select r.id, r.requester_id, left(r.reason, 3) || '댓글' from swap_requests r;
 insert into staff_notifications(staff_id, kind, title, link) select s, 'x', k || '알림', jsonb_build_object('workplace', w) from (values (4,'HMK','데빌'),(5,'TMK','시험점'),(6,'HMK','데빌'),(6,'TMK','시험점'),(2,'TMK','시험점'),(3,'HMK','데빌')) v(s, k, w);
+-- 종합 관리자는 메이트유에 연결돼 있고, 10 번에는 예전 팀 관리자가 자기 메이트유를 붙여 둔 상태
+update staff set mateyou_member_id = '00000000-0000-0000-0000-000000000001', mateyou_pin_tag = _mateyou_pin_tag(pin), mateyou_pp = true where id = 1;
+update staff set mateyou_member_id = '00000000-0000-0000-0000-000000000010', mateyou_pin_tag = _mateyou_pin_tag(pin), mateyou_pp = true where id = 10;
+-- 메이트유가 서명한 표를 흉내 내 로그인 (열쇠는 base.sql 의 시험용 값). {token 이 있나, 누구}
+create function t_mateyou(sub text) returns text language plpgsql security definer set search_path to 'public' as $$
+declare v text := repeat('ab', 32); h text; p text; r record; k text := (select decrypted_secret from vault.decrypted_secrets where name = 'mateyou_link_secret');
+begin
+  h := rtrim(translate(encode(convert_to('{"alg":"HS256"}', 'UTF8'), 'base64'), E'+/\n', '-_'), '=');
+  p := rtrim(translate(encode(convert_to(json_build_object('iss','mateyou','aud','moetable','sub',sub,'pp',true,'jti',gen_random_uuid(),'state',left(_token_hash(v), 32),'exp',extract(epoch from now())::bigint + 60)::text, 'UTF8'), 'base64'), E'+/\n', '-_'), '=');
+  select * into r from mateyou_signin(h || '.' || p || '.' || rtrim(translate(encode(extensions.hmac(h || '.' || p, k, 'sha256'), 'base64'), E'+/\n', '-_'), '='), v);
+  return coalesce(r.name, '없음') || '/' || (r.token is not null) || '/' || (r.link is not null) || coalesce('/' || r.err, '');
+end $$;
+-- PIN 을 다섯 번 틀린 뒤: PIN 로그인의 답과 메이트유 로그인의 답
+create function t_locked(nm text, pn text, sub text) returns text language plpgsql security definer set search_path to 'public' as $$
+declare e text;
+begin
+  for i in 1..5 loop perform staff_signin(nm, '99999' || i); end loop;
+  select err into e from staff_signin(nm, pn);
+  return (select locked from staff where name = nm) || '|' || e || '|' || t_mateyou(sub);
+end $$;
 insert into staff_sessions(token_hash, staff_id) select _token_hash('tk_' || r), i from (values ('super',1),('homeAdmin',2),('t2Admin',3),('homeStaff',4),('t2Staff',5),('dual',6),('waiting',7),('gone',9),('p10',10)) v(r, i);
 
 create function t_targets() returns json language sql as $$
