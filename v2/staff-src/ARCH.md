@@ -121,7 +121,7 @@ Month-window cache. A render does `await App.store.ensure(from, to)` and then re
   - `empty` = no staff and no guest. That is an open slot, shown as 빈 자리 / 부족.
   - `status` `'seeking_sub'` = 대타 구하는 중.
 - **`Night`** = `{id, date, wp, name, staffId, guest, insta, avatar, short}`. `short` = name '부족' with no staff, a placeholder.
-- `isDraft(ds)` is true when the month is unpublished. `status(ym)` = `{published, submit_open}`; a month with no row = published and closed.
+- `isDraft(ds)` is true when the month is unpublished. `status(ym)` = `{published, submit_open}`; a month with no row = published and closed (the DB sends a row for every later month, see Private reads).
 - **Hiding draft months.** Non-admins never see draft months in any view, including 내 근무 (production bug: 내 근무 leaked them).
 - **Other reads:** `swaps({status})`, `comments(ids)`, `myShifts()` (day shifts and night memberships from today, published only), `submission(ym)`, `nightQuestions(ym)`, `answers(ym)`. Use the exact views and filters from inventory §1.2.
 
@@ -350,7 +350,10 @@ The user asked for this: a person typed in by name (because they aren't in the s
 - `_req_staff()` is true for any live session token in `x-moe-token`. A missing or dead token reads as a guest and returns empty rows, never an error, so an empty list can also mean the header was not sent.
 - `store.loadStatus()` drops a cached month when it turns published, because a staff member may have cached it empty.
 - A guest can no longer step into an unpublished month that already has shifts: the page takes its last day from `shift_view`, which now ends at the last published month.
-- To undo, run `supabase-v2-stores.sql` again. After running that file for any other reason, run this one again.
+- **A month with no status row** is public up to `_open_until()` ('2027-01') and unpublished after it. `schedule_status_view` also returns those later months (24 ahead) as `published=false`, so the pages need no rule of their own. Opening submissions no longer publishes a month.
+- **Night answers on resubmit:** the form sends every night question, cleared ones as `''`. When no `n:` key arrives at all, `submit_shift` takes it for an old page that could not read the questions and keeps the stored night answers.
+- **One person, one day, one store, once:** the trigger `_shift_once()` on `shifts` and `night_members` refuses a second row from any function. Two shifts with different start times are a split shift and pass, and reopening a closed day restores its rows as they were. An open old page shows an admin empty unpublished months, which is how doubles got in.
+- To undo, use the release script's rollback. Running `supabase-v2-stores.sql` again only undoes the read limits and the night-answer rule. After running that file for any other reason, run this one again.
 - The emergency page (`?ui=old`) and the dev harness do not send a real token: swaps, night questions and submissions are empty there.
 
 ## Teams (2026-12-30, `supabase-v2-teams.sql`)
@@ -362,7 +365,7 @@ The user asked for this: a person typed in by name (because they aren't in the s
 - **Old pages** send no team: reading, deleting and inserting submissions all use the same default team; a store of another team in the answers is refused with a reload message.
 - **Client:** `A.teamsLive`, `A.teams()`, `A.teamId()` (the team on screen), `A.useTeam(id)`, `A.isAdmin()` (admin of the team on screen), `A.anyAdmin()`, `A.isSuper()`, `A.canEdit(wp)`, `A.teamOf(wp)`, `A.teamArg()` (spread into RPC args; empty before the SQL is applied). `A.FLOORS`, `store.staff()`, `store.status()` and saved images cover the team on screen only. 대타, 내 근무 and the bell can hold both teams, so pass the store: `isDraft(ds, wp)`. Do not pass `isDraft` straight to `some()`; the index would arrive as `wp`.
 - **Hidden store** now means hidden from guests and other teams. Its own team sees it once the month is published, and the 한눈에 image includes it, marked 「공개 전」, after a confirm. The Instagram image still leaves it out.
-- **New access means a new login:** joining a team or becoming 종합 관리자 calls `_fresh_login`: sessions end, the MateYou link is removed and a new temporary PIN is returned once. An earlier team admin could have set the PIN and used it to attach their own MateYou, so both must go. Only people who signed up themselves and are still waiting keep their login.
+- **New access means a new login:** joining a team, becoming its admin or becoming 종합 관리자 calls `_fresh_login`: sessions and push subscriptions end, the MateYou link is removed and a new temporary PIN is returned once. An earlier team admin could have set the PIN and used it to attach their own MateYou, so both must go. Only people who signed up themselves and are still waiting keep their login.
 - **Sign-up** (`mateyou_join`) sets `staff.waiting`; team admins see only the name and can add the person. People removed from a team are not waiting and are not shown to other teams.
 - **Guest address:** `/<slug>` → `vercel.json` rewrite → `api/page.mjs`, which puts the team's title and preview text into `v2/main.html`. The page sends `x-moe-team`. Which slugs exist is known only to the DB; unknown and not-yet-open slugs give the same 404 with `no-store`. If a `<meta>` line in the head of `main.html` changes, `render()` throws; `server.mjs` catches it.
 - **A lone 종합 관리자 must stay linked to MateYou:** five wrong PINs from anyone who knows the name lock the PIN login; MateYou sign-in ignores the lock.

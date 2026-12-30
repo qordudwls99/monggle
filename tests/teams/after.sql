@@ -32,6 +32,12 @@ insert into staff_notifications(staff_id, kind, title, link) select s, 'x', k ||
 -- 종합 관리자는 메이트유에 연결돼 있고, 10 번에는 예전 팀 관리자가 자기 메이트유를 붙여 둔 상태
 update staff set mateyou_member_id = '00000000-0000-0000-0000-000000000001', mateyou_pin_tag = _mateyou_pin_tag(pin), mateyou_pp = true where id = 1;
 update staff set mateyou_member_id = '00000000-0000-0000-0000-000000000010', mateyou_pin_tag = _mateyou_pin_tag(pin), mateyou_pp = true where id = 10;
+-- 상태 줄이 없는 앞으로의 달에 짜는 중인 근무. 겹친 줄 막기를 넣기 전에 이미 두 번 들어간 근무 (휴무를 풀 때 그대로 되살아나야 해요)
+insert into shifts(work_date, workplace, start_time, end_time, staff_id, memo) values ('2027-06-10','데빌','','',4,'HMKDRAFT'), ('2027-06-10','시험점','','',5,'TMKDRAFT');
+alter table shifts disable trigger shifts_once;
+insert into shifts(work_date, workplace, start_time, end_time, staff_id) values ('2027-01-23','데빌','','',4), ('2027-01-23','데빌','','',4);
+alter table shifts enable trigger shifts_once;
+insert into push_subscriptions(staff_id, endpoint, p256dh, auth) values (9, 'p9', 'a', 'b');
 -- 메이트유가 서명한 표를 흉내 내 로그인 (열쇠는 base.sql 의 시험용 값). {token 이 있나, 누구}
 create function t_mateyou(sub text) returns text language plpgsql security definer set search_path to 'public' as $$
 declare v text := repeat('ab', 32); h text; p text; r record; k text := (select decrypted_secret from vault.decrypted_secrets where name = 'mateyou_link_secret');

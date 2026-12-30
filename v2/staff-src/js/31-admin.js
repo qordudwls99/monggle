@@ -551,7 +551,7 @@
     if (await setMember(A.teamId(), s.id, 'none') === false) return;
     await after(`${s.name}님을 팀에서 뺐어요`);
   }
-  // 한 사람의 팀별 역할을 한 번에. 팀에 새로 들거나 종합 관리자가 되면 서버가 로그인을 새로 만들어요 (_fresh_login)
+  // 한 사람의 팀별 역할을 한 번에. 팀에 새로 들거나 관리자가 되면 서버가 로그인을 새로 만들어요 (_fresh_login)
   let waitIds = new Set();                                                       // 스스로 가입해 기다리는 사람은 로그인이 그대로예요
   const RESET = '로그아웃되고 메이트유 연결이 끊겨요. 새 임시 PIN이 나와요.';
   async function applyRoles(s, want) {
@@ -559,7 +559,8 @@
     const now = Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])), diff = Object.keys(want).map(Number).filter(t => want[t] !== now[t]);
     if (!diff.length) { if (pin) { await after(null); showPin(s.name, pin); return true; } return false; }
     const gone = diff.filter(t => want[t] === 'none'), joins = diff.filter(t => now[t] === 'none');
-    const text = [joins.length && !waitIds.has(Number(s.id)) ? RESET : '', gone.length ? '빠지는 팀의 오늘부터 근무는 빈 자리가 돼요.' : ''].filter(Boolean).join('\n');
+    const fresh = joins.length ? !waitIds.has(Number(s.id)) : !s.is_admin && diff.some(t => want[t] === 'admin');
+    const text = [fresh ? RESET : '', gone.length ? '빠지는 팀의 오늘부터 근무는 빈 자리가 돼요.' : ''].filter(Boolean).join('\n');
     if (text && !await A.confirm({ title: `${s.name}님의 팀을 바꿀까요?`, text, ok: '바꾸기', danger: !!gone.length })) { if (pin) { await after(null); showPin(s.name, pin); } return false; }
     for (const t of [...joins, ...diff.filter(x => !joins.includes(x) && !gone.includes(x)), ...gone]) {   // 넣기부터: 빼는 순간 팀이 없어지지 않게
       const r = await setMember(t, s.id, want[t]);

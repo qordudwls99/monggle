@@ -15,6 +15,7 @@ begin;
 set local lock_timeout = '5s';
 do $do$ begin
   if to_regclass('public.stores') is null then raise exception 'supabase-v2-stores.sql 을 먼저 넣어 주세요'; end if;
+  if to_regprocedure('public._open_until()') is null then raise exception 'supabase-v2-private-reads.sql 을 먼저 넣어 주세요'; end if;
 end $do$;
 
 -- ── 1. 표 ──
@@ -28,7 +29,7 @@ create table if not exists public.teams (
   og_text    text check (char_length(og_text) between 1 and 120),
   og_image   text check (og_image ~ '^https://'),
   icon_url   text check (icon_url ~ '^https://'),
-  month_default_public boolean not null default false,     -- 줄이 없는 달을 공개로 볼지. 본점팀만 true
+  month_default_public boolean not null default false,     -- 줄이 없는 달을 공개로 볼지. 본점팀만 true, 그것도 _open_until() 까지만
   created_at timestamptz not null default now()
 );
 create unique index if not exists teams_one_home on public.teams (is_home) where is_home;
@@ -225,11 +226,17 @@ create or replace view public.team_view with (security_barrier = true) as
   select t.id, case when g.signed then t.name end as name, t.title, t.slug, t.is_home, t.month_default_public,
          m.role, g.adm as can_edit
     from _req_teams() g join teams t on t.id = g.team_id left join team_members m on m.team_id = t.id and m.staff_id = g.staff_id;
+-- 줄이 없는 앞으로의 달은 「공개 전」 한 줄로 (화면이 본점팀은 줄이 없으면 공개로 봐서)
 create or replace view public.team_month_view with (security_barrier = true) as
-  select x.team_id, x.ym, x.published, x.submit_open from _req_teams() g join team_months x on x.team_id = g.team_id;
+  select g.team_id, m.ym, coalesce(x.published, false) as published, coalesce(x.submit_open, false) as submit_open
+    from _req_teams() g
+    cross join lateral (select y.ym from team_months y where y.team_id = g.team_id
+      union select to_char(d, 'YYYY-MM') from generate_series((_open_until() || '-01')::timestamp + interval '1 month',
+        date_trunc('month', now() at time zone 'Asia/Seoul') + interval '24 months', interval '1 month') d) m
+    left join team_months x on x.team_id = g.team_id and x.ym = m.ym;
 -- 옛 화면용: 달마다 한 줄
 create or replace view public.schedule_status_view with (security_barrier = true) as
-  select x.ym, x.published, x.submit_open from _req_teams() g join team_months x on x.team_id = g.team_id where g.is_default;
+  select x.ym, x.published, x.submit_open from _req_teams() g join team_month_view x on x.team_id = g.team_id where g.is_default;
 
 create or replace view public.shift_view with (security_barrier = true) as
   select sh.id, sh.work_date, sh.workplace, sh.start_time, sh.end_time, sh.status, sh.memo, sh.staff_id,
@@ -238,25 +245,25 @@ create or replace view public.shift_view with (security_barrier = true) as
          st.instagram as staff_instagram, st.avatar_url as staff_avatar, sh.show_guest
     from shifts sh left join staff st on st.id = sh.staff_id join _req_scope() g on g.name = sh.workplace
     left join team_months tm on tm.team_id = g.team_id and tm.ym = to_char(sh.work_date, 'YYYY-MM')
-   where (g.adm or coalesce(tm.published, g.month_default_public));
+   where (g.adm or coalesce(tm.published, g.month_default_public and to_char(sh.work_date, 'YYYY-MM') <= _open_until()));
 
 create or replace view public.closure_view with (security_barrier = true) as
   select c.work_date, c.workplace
     from closures c join _req_scope() g on g.name = c.workplace
     left join team_months tm on tm.team_id = g.team_id and tm.ym = to_char(c.work_date, 'YYYY-MM')
-   where (g.adm or coalesce(tm.published, g.month_default_public));
+   where (g.adm or coalesce(tm.published, g.month_default_public and to_char(c.work_date, 'YYYY-MM') <= _open_until()));
 
 create or replace view public.day_event_view with (security_barrier = true) as
   select e.work_date, e.workplace, e.event
     from day_events e join _req_scope() g on g.name = e.workplace
     left join team_months tm on tm.team_id = g.team_id and tm.ym = to_char(e.work_date, 'YYYY-MM')
-   where (g.adm or coalesce(tm.published, g.month_default_public));
+   where (g.adm or coalesce(tm.published, g.month_default_public and to_char(e.work_date, 'YYYY-MM') <= _open_until()));
 
 create or replace view public.night_view with (security_barrier = true) as
   select n.work_date, n.workplace, n.hours
     from night_days n join _req_scope() g on g.name = n.workplace
     left join team_months tm on tm.team_id = g.team_id and tm.ym = to_char(n.work_date, 'YYYY-MM')
-   where (g.adm or coalesce(tm.published, g.month_default_public));
+   where (g.adm or coalesce(tm.published, g.month_default_public and to_char(n.work_date, 'YYYY-MM') <= _open_until()));
 
 create or replace view public.night_member_view with (security_barrier = true) as
   select nm.id, nm.work_date, nm.workplace, nm.staff_id, coalesce(st.name, nm.member_name) as member_name,
@@ -264,14 +271,14 @@ create or replace view public.night_member_view with (security_barrier = true) a
          nm.show_guest, nm.start_time, nm.end_time
     from night_members nm left join staff st on st.id = nm.staff_id join _req_scope() g on g.name = nm.workplace
     left join team_months tm on tm.team_id = g.team_id and tm.ym = to_char(nm.work_date, 'YYYY-MM')
-   where (g.adm or coalesce(tm.published, g.month_default_public))
+   where (g.adm or coalesce(tm.published, g.month_default_public and to_char(nm.work_date, 'YYYY-MM') <= _open_until()))
    order by nm.id;
 
 create or replace view public.application_view with (security_barrier = true) as
   select a.id, a.shift_id, a.applicant_id, st.name as applicant_name, sh.work_date, sh.workplace
     from slot_applications a join staff st on st.id = a.applicant_id join shifts sh on sh.id = a.shift_id join _req_scope() g on g.name = sh.workplace
     left join team_months tm on tm.team_id = g.team_id and tm.ym = to_char(sh.work_date, 'YYYY-MM')
-   where g.signed and (g.adm or coalesce(tm.published, g.month_default_public)) and a.status = 'open';
+   where g.signed and (g.adm or coalesce(tm.published, g.month_default_public and to_char(sh.work_date, 'YYYY-MM') <= _open_until())) and a.status = 'open';
 
 create or replace view public.swap_view with (security_barrier = true) as
   select sw.id, sw.shift_id, sw.status, sw.reason, sw.created_at, sw.requester_id, rq.name as requester_name,
@@ -486,7 +493,7 @@ begin
   return query select d.work_date, d.workplace from day_short d join stores s on s.name = d.workplace join teams t on t.id = s.team_id
     left join team_months tm on tm.team_id = s.team_id and tm.ym = to_char(d.work_date, 'YYYY-MM')
     where d.work_date between p_from and p_to
-      and (_can_store(v, d.workplace) or (_sees_store(v, d.workplace) and coalesce(tm.published, t.month_default_public)))
+      and (_can_store(v, d.workplace) or (_sees_store(v, d.workplace) and coalesce(tm.published, t.month_default_public and to_char(d.work_date, 'YYYY-MM') <= _open_until())))
     order by d.work_date, d.workplace;
 end; $function$;
 
@@ -522,7 +529,9 @@ begin
                 and not exists (select 1 from stores s where s.name = e->>'choice' and s.team_id = t)) then
     raise exception '화면을 새로고침한 뒤 다시 제출해 주세요';
   end if;
-  delete from submission_answers where staff_id = v.id and ym = p_ym and team_id = t;
+  -- 야간 문항을 못 받은 옛 화면은 야간 답을 하나도 안 보내요. 그때는 냈던 야간 답을 그대로 둬요 (새 화면은 지운 문항도 빈 값으로 보내요)
+  delete from submission_answers a where a.staff_id = v.id and a.ym = p_ym and a.team_id = t
+    and (a.qkey not like 'n:%' or exists (select 1 from jsonb_array_elements(p_answers) e where e->>'qkey' like 'n:%'));
   insert into submission_answers(team_id, staff_id, ym, qkey, choice)
     select t, v.id, p_ym, e->>'qkey', e->>'choice'
     from jsonb_array_elements(p_answers) e
@@ -1298,7 +1307,7 @@ language plpgsql security definer set search_path to 'public' as $function$
 declare v staff; v_prev boolean; t bigint;
 begin
   v := _need_admin(p_admin_id, p_pin); t := _admin_team(v, p_team);
-  select coalesce((select published from team_months where team_id = t and ym = p_ym), (select month_default_public from teams where id = t)) into v_prev;
+  select coalesce((select published from team_months where team_id = t and ym = p_ym), (select month_default_public and p_ym <= _open_until() from teams where id = t)) into v_prev;
   insert into team_months(team_id, ym, published, updated_at) values (t, p_ym, p_pub, now())
     on conflict (team_id, ym) do update set published = excluded.published, updated_at = now();
   if (select is_home from teams where id = t) then
@@ -1318,9 +1327,9 @@ language plpgsql security definer set search_path to 'public' as $function$
 declare v staff; t bigint; r team_months;
 begin
   v := _need_admin(p_admin_id, p_pin); t := _admin_team(v, p_team);
-  -- 줄이 없던 달은 팀 기본값으로. 새 팀이 제출을 열었다고 달이 공개되면 안 돼요
+  -- 줄이 없던 달은 팀 기본값으로. 제출을 열었다고 달이 공개되면 안 돼요
   insert into team_months(team_id, ym, published, submit_open, updated_at)
-    select t, p_ym, x.month_default_public, p_open, now() from teams x where x.id = t
+    select t, p_ym, x.month_default_public and p_ym <= _open_until(), p_open, now() from teams x where x.id = t
     on conflict (team_id, ym) do update set submit_open = excluded.submit_open, updated_at = now() returning * into r;
   if (select is_home from teams where id = t) then
     insert into schedule_status(ym, published, submit_open, updated_at) values (p_ym, r.published, p_open, now())
@@ -1543,13 +1552,14 @@ begin
     join team_members m on m.team_id = t and m.staff_id = x.staff_id
    where x.work_date between p_from and p_to;
 end; $function$;
--- 로그인 수단을 새로: 모든 기기에서 로그아웃, 메이트유 연결 끊기, 새 임시 PIN.
+-- 로그인 수단을 새로: 모든 기기에서 로그아웃, 그 기기로 가던 푸시 끊기, 메이트유 연결 끊기, 새 임시 PIN.
 -- 예전 팀 관리자는 그 사람의 PIN 을 만들 수 있었고, 그 PIN 으로 들어가 자기 메이트유를 붙여 둘 수도 있어요. 둘 다 버려야 새로 얻는 권한이 새지 않아요
 create or replace function public._fresh_login(p_target bigint) returns text
 language plpgsql security definer set search_path to 'public' as $function$
 declare np text := lpad((('x' || encode(extensions.gen_random_bytes(6), 'hex'))::bit(48)::bigint % 1000000)::text, 6, '0');
 begin
   delete from staff_sessions where staff_id = p_target;
+  delete from push_subscriptions where staff_id = p_target;
   update staff set pin = np, pin_temp = true, failed_attempts = 0, locked = false,
     mateyou_member_id = null, mateyou_pin_tag = null, mateyou_pp = null, mateyou_name = null, mateyou_avatar = null where id = p_target;
   return np;
@@ -1586,8 +1596,8 @@ begin
   insert into team_members(team_id, staff_id, role, added_by) values (t, p_target_id, p_role, v.id)
     on conflict (team_id, staff_id) do update set role = excluded.role;
   update staff set waiting = false where id = p_target_id and waiting;
-  -- 스스로 가입해 기다리던 사람은 아직 아무 관리자도 손댄 적이 없어서 그대로. 그 밖에는 팀에 새로 들 때마다 로그인 수단을 새로 만들어요
-  if cur is null and not s.waiting and p_target_id <> v.id then np := _fresh_login(p_target_id); end if;
+  -- 스스로 가입해 기다리던 사람은 아직 아무 관리자도 손댄 적이 없어서 그대로. 그 밖에는 팀에 새로 들거나 팀 관리자가 될 때마다 로그인 수단을 새로 만들어요
+  if not s.waiting and p_target_id <> v.id and (cur is null or (p_role = 'admin' and cur <> 'admin' and not s.is_admin)) then np := _fresh_login(p_target_id); end if;
   return np;
 end; $function$;
 create or replace function public.admin_teams(p_admin_id bigint, p_pin text)
@@ -1693,9 +1703,9 @@ begin
     execute format('revoke all on public.%I from public, anon, authenticated', r.relname);
     execute format('grant select on public.%I to anon, authenticated', r.relname);
   end loop;
-  -- 밑줄로 시작하는 함수는 안에서만. 뷰가 부르는 둘만 예외
+  -- 밑줄로 시작하는 함수는 안에서만. 뷰가 부르는 셋만 예외
   for r in select p.oid::regprocedure::text f, p.proname n from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' loop
-    if r.n in ('_req_scope', '_req_teams') then
+    if r.n in ('_req_scope', '_req_teams', '_open_until') then
       execute format('grant execute on function %s to anon, authenticated, service_role', r.f);
     elsif left(r.n, 1) = '_' then
       execute format('revoke all on function %s from public, anon, authenticated', r.f);

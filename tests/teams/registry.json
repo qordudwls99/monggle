@@ -10,7 +10,7 @@
     "_add_notifications": "inner", "_admin_team": "inner", "_any_admin": "inner", "_b64url": "inner", "_can_store": "inner", "_default_team": "inner", "_fresh_login": "inner",
     "_mateyou_apply_prof": "inner", "_mateyou_claims": "inner", "_mateyou_is_img": "inner", "_mateyou_link_member": "inner", "_mateyou_pin_tag": "inner",
     "_mateyou_prof": "inner", "_mateyou_push_claims": "inner", "_mateyou_resolve": "inner", "_mateyou_session": "inner", "_md_label": "inner", "_my_team": "inner",
-    "_need_admin": "inner", "_need_person": "inner", "_need_store": "inner", "_need_super": "inner", "_sees_store": "inner", "_token_hash": "inner",
+    "_need_admin": "inner", "_open_until": "open", "_shift_once": "inner", "_need_person": "inner", "_need_store": "inner", "_need_super": "inner", "_sees_store": "inner", "_token_hash": "inner",
     "_verify": "inner", "_works_at": "inner", "_ym_label": "inner", "claim_shift": "inner", "delete_push_subscription": "inner", "my_instagram": "inner", "admin_import_shifts": "inner",
     "_req_scope": "open", "_req_teams": "open", "guest_team": "open",
     "staff_signin": "login", "staff_signout": "login", "mateyou_signin": "login", "mateyou_claim": "login", "mateyou_link": "login", "mateyou_join": "login", "mateyou_partner_sync": "login",
