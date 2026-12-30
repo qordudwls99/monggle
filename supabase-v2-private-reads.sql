@@ -222,7 +222,7 @@ language plpgsql
 security definer
 set search_path to 'public'
 as $function$
-declare dup boolean;
+declare dup boolean; hint text := '';
 begin
   if new.staff_id is null then return new; end if;
   if tg_op = 'UPDATE' then
@@ -236,15 +236,50 @@ begin
     -- 시작 시간을 둘 다 적었고 서로 다르면 나눠 서는 근무라 돼요
     select exists (select 1 from shifts x where x.staff_id = new.staff_id and x.work_date = new.work_date and x.workplace = new.workplace and x.id <> new.id
       and not (coalesce(x.start_time, '') <> '' and coalesce(new.start_time, '') <> '' and x.start_time <> new.start_time)) into dup;
+    -- 어느 한쪽의 시작 시간이 비어 있으면 나눠 서는 근무인지 알 수 없어요
+    if dup and (coalesce(new.start_time, '') = '' or exists (select 1 from shifts x where x.staff_id = new.staff_id and x.work_date = new.work_date and x.workplace = new.workplace and x.id <> new.id and coalesce(x.start_time, '') = '')) then
+      hint := '. 나눠 서면 두 근무의 시작 시간을 모두 적어 주세요'; end if;
   else
     select exists (select 1 from night_members x where x.staff_id = new.staff_id and x.work_date = new.work_date and x.workplace = new.workplace and x.id <> new.id) into dup;
   end if;
-  if dup then raise exception '% %에 이미 들어가 있어요. 화면을 새로고침해 주세요', _md_label(new.work_date), new.workplace; end if;
+  if dup then raise exception '% %에 이미 들어가 있어요%', _md_label(new.work_date), new.workplace, hint; end if;
   return new;
 end; $function$;
 revoke all on function public._shift_once() from public, anon, authenticated;
 create or replace trigger shifts_once before insert or update of staff_id, work_date, workplace on public.shifts for each row execute function public._shift_once();
 create or replace trigger night_members_once before insert or update of staff_id, work_date, workplace on public.night_members for each row execute function public._shift_once();
+
+-- 한꺼번에 가져오기: 겹치는 줄 하나 때문에 전체가 취소되지 않게. 뺀 줄 수는 skipped
+CREATE OR REPLACE FUNCTION public.admin_import_shifts(p_admin_id bigint, p_pin text, p_workplace text, p_rows jsonb, p_replace boolean DEFAULT false)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v staff; e jsonb; sid bigint; nm text; d date; cnt int := 0; created int := 0; skipped int := 0; mind date; maxd date;
+begin
+  v := _verify(p_admin_id, p_pin);
+  if v.id is null or not v.is_admin then raise exception '관리자만 가능합니다'; end if;
+  if not exists (select 1 from stores where name = p_workplace) then raise exception '근무지가 올바르지 않습니다'; end if;
+  select min((x->>'d')::date), max((x->>'d')::date) into mind, maxd from jsonb_array_elements(p_rows) x;
+  if p_replace and mind is not null then
+    delete from shifts where workplace = p_workplace and work_date between mind and maxd;
+  end if;
+  for e in select * from jsonb_array_elements(p_rows) loop
+    d := (e->>'d')::date; nm := nullif(trim(e->>'name'), ''); sid := null;
+    if nm is not null and nm <> '부족' then
+      select id into sid from staff where name = nm;
+      if sid is null then insert into staff(name, pin) values (nm, null) returning id into sid; created := created + 1; end if;
+    end if;
+    begin
+      insert into shifts(work_date, workplace, start_time, end_time, staff_id, memo)
+        values (d, p_workplace, e->>'s', e->>'e', sid, nullif(e->>'memo',''));
+      cnt := cnt + 1;
+    exception when raise_exception then skipped := skipped + 1;   -- _shift_once 가 거절한 겹치는 줄만 빼고 나머지는 넣어요
+    end;
+  end loop;
+  return json_build_object('inserted', cnt, 'new_staff', created, 'skipped', skipped, 'from', mind, 'to', maxd);
+end; $function$;
 
 -- 뷰는 읽기만 (create or replace 는 권한을 그대로 두지만 한 번 더 맞춰요)
 do $do$

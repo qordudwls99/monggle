@@ -103,7 +103,7 @@ function buildCases() {
   S('관리자에서 직원으로: 그대로', 'super', `select admin_set_member(1,'tk_super',${X.home.team},8,'staff')`, "select ($r is null and pin='333333')::text from staff where id=8");
   // 같은 사람 · 같은 날 · 같은 매장 두 번
   const add2 = (a, b) => `select ${[a, b].map(t => `admin_add_shift(2,'tk_homeAdmin','${D}','${X.home.wp}','${t}','',${X.home.person})::text`).join('||')}`, cnt = `select count(*) from shifts where work_date='${D}' and staff_id=${X.home.person}`;
-  S('두 번 넣기', 'homeAdmin', add2('', '')); S('두 번 넣기: 한쪽만 시간', 'homeAdmin', add2('10:00', '')); S('나눠 서기', 'homeAdmin', add2('10:00', '16:00'), cnt);
+  S('두 번 넣기', 'homeAdmin', add2('', '')); S('두 번 넣기: 한쪽만 시간', 'homeAdmin', add2('10:00', '')); S('두 번 넣기: 같은 시간', 'homeAdmin', add2('10:00', '10:00')); S('나눠 서기', 'homeAdmin', add2('10:00', '16:00'), cnt);
   S('야간 두 번', 'homeAdmin', `select ${[1, 2].map(() => `admin_add_night_member(2,'tk_homeAdmin','${D}','${X.home.wp}',${X.home.person},null)::text`).join('||')}`);
   S('겹친 날의 휴무 풀기', 'homeAdmin', `select admin_set_day_off(2,'tk_homeAdmin','2027-01-23','${X.home.wp}',true)::text||admin_set_day_off(2,'tk_homeAdmin','2027-01-23','${X.home.wp}',false)::text`, "select count(*) from shifts where work_date='2027-01-23' and staff_id=4");
   // 야간 답
@@ -183,7 +183,7 @@ async function suite(db, par = 4, only = null) {
   for (const k of Object.keys(R).filter(k => /^sp:(admin_(reset_pin|unlock_staff|set_pin) |팀 관리자가 (종합|관리자))/.test(k))) ok(k, R[k].e === '종합 관리자에게 문의해 주세요', R[k].e ?? R[k].v);
   const eq = (k, v) => { const x = sp(k), g = x.c ?? x.v; ok(k, g === v && !x.e, x.e ?? g); }, er = (k, e) => ok(k, sp(k).e === e, sp(k).e ?? sp(k).v);
   eq('두 번째 팀: 새 PIN 과 로그아웃', 'true 없음/false/true'); eq('넣기 전에는 붙여 둔 메이트유로 들어와짐', 'HMK사람/true/false'); eq('빠졌던 사람을 새 팀에: 새 PIN', 'true'); eq('종합 관리자로 올리면 새 PIN', 'true 없음/false/true'); eq('이미 종합이면 그대로', 'true'); eq('팀 관리자가 되면 새 PIN', 'true'); eq('관리자에서 직원으로: 그대로', 'true');
-  for (const k of ['두 번 넣기', '두 번 넣기: 한쪽만 시간', '야간 두 번']) er(k, '1월 12일 데빌에 이미 들어가 있어요. 화면을 새로고침해 주세요'); eq('나눠 서기', '2'); eq('겹친 날의 휴무 풀기', '2');
+  for (const k of ['두 번 넣기', '두 번 넣기: 한쪽만 시간', '야간 두 번']) er(k, '1월 12일 데빌에 이미 들어가 있어요' + (k === '야간 두 번' ? '' : '. 나눠 서면 두 근무의 시작 시간을 모두 적어 주세요')); er('두 번 넣기: 같은 시간', '1월 12일 데빌에 이미 들어가 있어요'); eq('나눠 서기', '2'); eq('겹친 날의 휴무 풀기', '2');
   eq('야간 문항을 못 받은 화면의 재제출', `d:2027-02-09데빌,n:${X.home.nq}가능`); eq('야간 답을 지우고 재제출', 'd:2027-02-09데빌');
   eq('줄 없는 달: 지난 달은 보임', '1'); eq('줄 없는 달: 앞으로의 달', '0false0'); eq('줄 없던 달 처음 공개: 알림', 'true'); eq('본점 지난 달 제출 열기: 공개인 채', 'true');
   eq('잠긴 종합 관리자: 메이트유로는 들어옴', 'true|계정이 잠겼어요. 관리자에게 문의하세요.|총괄/true/false'); eq('첫 팀: PIN 그대로', 'true'); eq('빼면 앞날은 빈 자리, 지난 날은 그대로', '0/1/0'); er('본인 종합 관리자 내리기', '본인 권한은 내릴 수 없어요');

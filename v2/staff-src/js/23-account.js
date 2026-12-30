@@ -261,8 +261,7 @@
         el.querySelector('[data-m="pin"]').onclick = () => openPin();
         el.querySelector('[data-m="guide"]').onclick = () => A.guide.open();
         el.querySelector('[data-m="push"]').onclick = async () => {
-          if (await A.auth.pushOn()) { A.toast('이미 켜져 있어요'); return; }
-          await A.auth.enablePush();
+          await A.auth.enablePush();   // 켜져 있어도 다시 등록해요. 로그인을 새로 만들면 서버에서는 지워졌는데 기기에는 켜진 채로 남아요
           loadPush();
         };
       },

@@ -1134,7 +1134,7 @@ CREATE OR REPLACE FUNCTION public.admin_import_shifts(p_admin_id bigint, p_pin t
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v staff; e jsonb; sid bigint; nm text; d date; cnt int := 0; created int := 0; mind date; maxd date;
+declare v staff; e jsonb; sid bigint; nm text; d date; cnt int := 0; created int := 0; skipped int := 0; mind date; maxd date;
 begin
   v := _need_super(p_admin_id, p_pin);
   if not exists (select 1 from stores where name = p_workplace) then raise exception '근무지가 올바르지 않습니다'; end if;
@@ -1148,11 +1148,14 @@ begin
       select id into sid from staff where name = nm;
       if sid is null then insert into staff(name, pin) values (nm, null) returning id into sid; created := created + 1; end if;
     end if;
-    insert into shifts(work_date, workplace, start_time, end_time, staff_id, memo)
-      values (d, p_workplace, e->>'s', e->>'e', sid, nullif(e->>'memo',''));
-    cnt := cnt + 1;
+    begin
+      insert into shifts(work_date, workplace, start_time, end_time, staff_id, memo)
+        values (d, p_workplace, e->>'s', e->>'e', sid, nullif(e->>'memo',''));
+      cnt := cnt + 1;
+    exception when raise_exception then skipped := skipped + 1;   -- _shift_once 가 거절한 겹치는 줄만 빼고 나머지는 넣어요
+    end;
   end loop;
-  return json_build_object('inserted', cnt, 'new_staff', created, 'from', mind, 'to', maxd);
+  return json_build_object('inserted', cnt, 'new_staff', created, 'skipped', skipped, 'from', mind, 'to', maxd);
 end; $function$;
 
 drop function if exists public.admin_set_assignment(bigint, text, date, bigint, text, boolean);

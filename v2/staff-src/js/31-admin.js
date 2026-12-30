@@ -43,17 +43,17 @@
     return `<div class="segbar ${lvl}" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${n}" aria-label="제출 ${n}/${total}명">${Array.from({ length: cells }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</div>`;
   }
 
-  // ── 1. 달 스케줄: 제출 받는 중 → 마감 → 공개됨 ──
+  // ── 1. 달 스케줄: 공개 전 → 제출 받는 중 → 마감 → 공개됨. 아무도 안 낸 달은 아직 연 적 없는 달로 봐요 ──
   function scheduleSec(ym, st, staff, answers, hasV2) {
     const m = monOf(ym), open = st.submit_open, pub = st.published;
-    const done = new Set(answers.map(a => a.staffId));
+    const done = new Set(answers.map(a => a.staffId)), fresh = !open && !pub && !done.size;
     const doneList = staff.filter(s => done.has(s.id)), missing = staff.filter(s => !done.has(s.id));
-    const tags = [open ? '<span class="tag green">제출 받는 중</span>' : '', pub ? '<span class="tag">공개됨</span>' : !open ? '<span class="tag soft">마감</span>' : ''].join('');
+    const tags = [open ? '<span class="tag green">제출 받는 중</span>' : '', pub ? '<span class="tag">공개됨</span>' : !open ? `<span class="tag soft">${fresh ? '공개 전' : '마감'}</span>` : ''].join('');
     // 낸 사람은 접어 둬요 (사람이 많아요). 이름을 누르면 그 사람이 낸 내용
     const doneBox = doneList.length ? `<details class="ad-det"><summary class="ad-lbl">제출 ${doneList.length}명</summary>
       <div class="ad-tags">${doneList.map(s => `<button class="tag soft ad-pb" data-person="${s.id}" aria-label="${esc(s.name)}님 제출 내용">${esc(s.name)}</button>`).join('')}</div></details>` : '';
     // 공개 뒤 닫힌 달은 안 낸 사람 이름을 감춰요 (프로토타입과 같음)
-    const missBox = !open && pub ? '' : missing.length ? `<div class="ad-miss"><span class="ad-lbl">미제출 ${missing.length}명</span>
+    const missBox = fresh || (!open && pub) ? '' : missing.length ? `<div class="ad-miss"><span class="ad-lbl">미제출 ${missing.length}명</span>
       <div class="ad-tags">${missing.map(s => `<span class="tag soft">${esc(s.name)}</span>`).join('')}</div>
       ${open && hasV2 ? '<button class="btn t44" id="adRemind">다시 알림 보내기</button>' : ''}</div>`
       : staff.length ? '<p class="ad-done">전원 제출</p>' : '';
@@ -62,7 +62,7 @@
       : !pub ? `<button class="btn lg primary" id="adMain" data-do="publish">${m}월 공개하기</button>`
       : '';
     const sub = [
-      !open ? `<button class="btn lg" data-do="open">${pub ? '직원 제출 열기' : '제출 다시 열기'}</button>` : '',
+      !open ? `<button class="btn lg" data-do="open">${pub ? '직원 제출 열기' : fresh ? '제출 열기' : '제출 다시 열기'}</button>` : '',
       pub ? '<button class="btn lg" data-do="unpublish">비공개로 돌리기</button>' : '',
     ].join('');
     return `<section class="sec ad-sec"><div class="sec-h"><h2>${m}월 스케줄</h2><span class="ad-tags">${tags}</span></div>
@@ -467,13 +467,15 @@
         const r = await A.api.rpc('admin_add_staff', { p_admin_id: me().id, p_name: name, p_new_pin: pin, p_is_admin: admin && !A.teamsLive, ...A.teamArg() });
         busy = false;
         if (r === false) return;
-        if (admin && A.teamsLive) {                                             // 팀 관리자: 만든 뒤 역할만 바꿔요
+        let made = null;
+        if (admin && A.teamsLive) {                                             // 팀 관리자: 만든 뒤 역할만 바꿔요. 이때 서버가 PIN 을 새로 만들어서 적어 넣은 PIN 은 못 써요
           await A.store.directory({ fresh: true });
           const n = A.store.staff().find(x => x.name === name);
-          if (n) await A.api.rpc('admin_set_member', { p_admin_id: me().id, ...A.teamArg(), p_target_id: n.id, p_role: 'admin' });
+          if (n) made = await setMember(A.teamId(), n.id, 'admin');
         }
         query = ''; close();
         await after(`${name}님을 추가했어요`, null);
+        if (typeof made === 'string' && made) showPin(name, made);
       } }],
     });
   }
