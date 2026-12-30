@@ -69,7 +69,10 @@
     const p = statusP = (async () => {
       const { data, error } = await A.supa.from('schedule_status_view').select('*');
       if (error) { if (statusP === p) statusP = null; failToast(); return false; }
-      statusMap = new Map((data || []).map(r => [r.ym, { published: r.published !== false, submit_open: !!r.submit_open }]));
+      const next = new Map((data || []).map(r => [r.ym, { published: r.published !== false, submit_open: !!r.submit_open }]));
+      // 공개 전에 읽어 둔 달은 비어 있을 수 있어요 (서버가 관리자에게만 줘요). 그 사이 공개됐으면 다시 읽어요
+      statusMap.forEach((v, ym) => { if (!v.published && (next.get(ym) || { published: true }).published) months.delete(ym); });
+      statusMap = next;
       return true;
     })();
     return p;

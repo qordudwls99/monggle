@@ -300,7 +300,7 @@
   function storesSec() {
     if (!A.storesLive) return '';
     const hid = A.FLOORS.some(([w]) => A.isHidden(w));
-    return `<section class="sec ad-sec" id="adStores"><div class="sec-h"><h2>매장</h2></div>${A.FLOORS.map(([w, fl]) => `<div class="lrow ad-st"><button class="ad-main" data-store="${esc(w)}" aria-label="${esc(w)} 고치기"><img class="ad-lg" src="${A.logo(w)}" alt=""><span class="lt">${esc(w)}</span>${fl ? `<span class="ad-fl">${esc(fl)}</span>` : ''}${A.hidTag(w)}</button><button class="btn sm hit" data-hide="${esc(w)}" aria-label="${esc(w)} ${A.isHidden(w) ? '보이기' : '가리기'}">${A.isHidden(w) ? '보이기' : '가리기'}</button>${I.chev}</div>`).join('')}${hid ? '<p class="tl-note">새 직원은 근무를 넣어야 이름이 가려져요</p>' : ''}</section>`;
+    return `<section class="sec ad-sec" id="adStores"><div class="sec-h"><h2>매장</h2></div>${A.FLOORS.map(([w, fl]) => `<div class="lrow ad-st"><button class="ad-main" data-store="${esc(w)}" aria-label="${esc(w)} 고치기"><img class="ad-lg" src="${A.logo(w)}" alt=""><span class="lt">${esc(w)}</span>${fl ? `<span class="ad-fl">${esc(fl)}</span>` : ''}${A.hidTag(w)}</button><button class="btn sm hit" data-hide="${esc(w)}" aria-label="${esc(w)} ${A.isHidden(w) ? '보이기' : '가리기'}">${A.isHidden(w) ? '보이기' : '가리기'}</button>${I.chev}</div>`).join('')}${hid ? '<p class="tl-note">새 직원 이름은 근무를 넣기 전까지 손님에게도 보여요</p>' : ''}</section>`;
   }
   function bindStores(el) {
     el.querySelectorAll('[data-hide]').forEach(b => b.onclick = async () => {

@@ -1202,11 +1202,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   A.VAPID_PUBLIC = VAPID_PUBLIC;
   A.MATEYOU_ON = true;    // 메이트유로 로그인 버튼
   A.MATEYOU_APP = true;   // 휴대폰에서 메이트유 앱(mateyou://)으로 열기. 앱 업데이트(EAS Update)가 나간 걸 사장님이 확인 (2026-11-09)
-  // 관리자가 뷰를 읽을 때만 세션 토큰을 머리글에 실어요. 서버(_req_admin)가 확인하고 가린 매장까지 줘요 (supabase-v2-stores.sql)
+  // 로그인한 사람이 뷰를 읽을 때 세션 토큰을 머리글에 실어요. 서버가 누구인지 보고 줄 것을 정해요 (supabase-v2-stores.sql · supabase-v2-private-reads.sql).
+  // 토큰이 죽었거나 틀리면 손님으로 읽혀요 (오류 없음). rpc 와 엣지 함수에는 붙이지 않아요
   const REST = CONFIG.SUPABASE_URL + '/rest/v1/';
   const fetchAs = (input, init = {}) => {
     const s = A.session, url = String((input && input.url) || input);
-    if (s && s.is_admin && String(s.pin || '').startsWith('tk_') && url.startsWith(REST) && !url.startsWith(REST + 'rpc/')) {
+    if (s && String(s.pin || '').startsWith('tk_') && url.startsWith(REST) && !url.startsWith(REST + 'rpc/')) {
       const headers = new Headers(init.headers || (input && input.headers));
       headers.set('x-moe-token', s.pin);
       init = { ...init, headers };
@@ -1386,7 +1387,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const p = statusP = (async () => {
       const { data, error } = await A.supa.from('schedule_status_view').select('*');
       if (error) { if (statusP === p) statusP = null; failToast(); return false; }
-      statusMap = new Map((data || []).map(r => [r.ym, { published: r.published !== false, submit_open: !!r.submit_open }]));
+      const next = new Map((data || []).map(r => [r.ym, { published: r.published !== false, submit_open: !!r.submit_open }]));
+      // 공개 전에 읽어 둔 달은 비어 있을 수 있어요 (서버가 관리자에게만 줘요). 그 사이 공개됐으면 다시 읽어요
+      statusMap.forEach((v, ym) => { if (!v.published && (next.get(ym) || { published: true }).published) months.delete(ym); });
+      statusMap = next;
       return true;
     })();
     return p;
@@ -5479,7 +5483,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   function storesSec() {
     if (!A.storesLive) return '';
     const hid = A.FLOORS.some(([w]) => A.isHidden(w));
-    return `<section class="sec ad-sec" id="adStores"><div class="sec-h"><h2>매장</h2></div>${A.FLOORS.map(([w, fl]) => `<div class="lrow ad-st"><button class="ad-main" data-store="${esc(w)}" aria-label="${esc(w)} 고치기"><img class="ad-lg" src="${A.logo(w)}" alt=""><span class="lt">${esc(w)}</span>${fl ? `<span class="ad-fl">${esc(fl)}</span>` : ''}${A.hidTag(w)}</button><button class="btn sm hit" data-hide="${esc(w)}" aria-label="${esc(w)} ${A.isHidden(w) ? '보이기' : '가리기'}">${A.isHidden(w) ? '보이기' : '가리기'}</button>${I.chev}</div>`).join('')}${hid ? '<p class="tl-note">새 직원은 근무를 넣어야 이름이 가려져요</p>' : ''}</section>`;
+    return `<section class="sec ad-sec" id="adStores"><div class="sec-h"><h2>매장</h2></div>${A.FLOORS.map(([w, fl]) => `<div class="lrow ad-st"><button class="ad-main" data-store="${esc(w)}" aria-label="${esc(w)} 고치기"><img class="ad-lg" src="${A.logo(w)}" alt=""><span class="lt">${esc(w)}</span>${fl ? `<span class="ad-fl">${esc(fl)}</span>` : ''}${A.hidTag(w)}</button><button class="btn sm hit" data-hide="${esc(w)}" aria-label="${esc(w)} ${A.isHidden(w) ? '보이기' : '가리기'}">${A.isHidden(w) ? '보이기' : '가리기'}</button>${I.chev}</div>`).join('')}${hid ? '<p class="tl-note">새 직원 이름은 근무를 넣기 전까지 손님에게도 보여요</p>' : ''}</section>`;
   }
   function bindStores(el) {
     el.querySelectorAll('[data-hide]').forEach(b => b.onclick = async () => {
