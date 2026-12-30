@@ -371,7 +371,7 @@
       renderShell();                                                            // 팀을 알고 나서 관리 탭을 맞춰요
       const s = screens[state.tab];
       if (state.wp !== '전체' && !(STORES.has(state.wp) && inCurrent(state.wp))) state.wp = '전체';   // 그 사이 없어졌거나 다른 팀 매장
-      if (A.teamsLive && !teams.length) root.innerHTML = emptyBox('lock', '아직 팀이 없어요', '관리자가 팀에 넣으면 보여요');
+      if (A.teamsLive && !teams.length) root.innerHTML = emptyBox('lock', '팀 배정을 기다리는 중이에요');
       else if (s) await s.render(root, { keep });
       else root.innerHTML = emptyBox('cal', '준비 중인 화면이에요');
     } catch (e) {
