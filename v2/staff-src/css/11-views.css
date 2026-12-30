@@ -112,3 +112,7 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 
 /* 320px: 주간 제목이 달을 넘나들 때("11월 29일 – 12월 5일") › 버튼과 닿지 않게 */
 @media (max-width:359px){.dlabel{font-size:19px}.nt-acts .btn.sm{padding:0 11px}}
+
+/* 야간이 있는 매장이 둘 이상일 때 고르기 */
+.nt-pick{margin-bottom:10px}
+.nt-pick .hid{margin-left:5px}

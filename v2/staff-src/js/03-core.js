@@ -21,20 +21,62 @@
   const ymShift = (ym, delta) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + delta, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
   const igUrl = h => { h = String(h || '').trim(); if (!h) return null; return /^https?:\/\//i.test(h) ? h : 'https://instagram.com/' + h.replace(/^@/, ''); };
 
-  // 층 순서: 3층 데빌 → 2층 메이드 → 1층 마츠리
-  const FLOORS = [['데빌', '3층', 'devil'], ['메이드', '2층', 'maid'], ['마츠리', '1층', 'matsuri']];
+  // 매장 목록은 DB(store_view)에서 읽어요 (A.store.loadStores → setStores). 여기 적힌 세 매장은 목록이 오기 전과 DB 에 아직 없을 때 써요.
+  // 새 매장의 이름 · 색은 여기 적지 않아요. 저장소가 공개라서 가린 매장이 드러나요
+  const BUILT = [
+    { name: '데빌', code: 'devil', floor: '3층', night: true },
+    { name: '메이드', code: 'maid', floor: '2층' },
+    { name: '마츠리', code: 'matsuri', floor: '1층' },
+  ];
+  const FLOORS = [];               // [이름, 층, 코드] 위에서부터. 같은 배열을 계속 써요 (내용만 바꿈)
+  const STORES = new Map();        // 이름 → 매장 줄
   const THEMES = {
     '전체':  { key: 'all',     c: '#17151a', cs: '#f4f2f5', ci: '#17151a' },
     '데빌':  { key: 'devil',   c: '#26211f', cs: '#f4f1f1', ci: '#26211f' },
     '메이드': { key: 'maid',    c: '#d94079', cs: '#fdedf3', ci: '#b8285f' },
     '마츠리': { key: 'matsuri', c: '#e0452e', cs: '#fdede8', ci: '#c2381f' },
   };
+  const BUILT_THEME = { ...THEMES };
+  // 색 섞기: hex 를 to('#fff' 쪽 255 · 검정 쪽 0)로 k 만큼
+  const mix = (hex, to, k) => '#' + [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(v + (to - v) * k).toString(16).padStart(2, '0'); }).join('');
+  // 색이 코드에 없는 매장: DB 의 색 하나로 옅은 면 · 진한 글자 · 표 색을 만들어요
+  const themeOf = s => ({ key: s.code, c: s.color, cs: mix(s.color, 255, .92), ci: mix(s.color, 0, .18) });
+  const themeCss = t => { const chip = mix(t.c, 255, .84);
+    return `[data-theme="${t.key}"]{--acc:${t.c};--acc-ink:${t.ci};--acc-soft:${t.cs};--chip-bg:${chip};--chip-ink:${t.ci};--av-bg:${chip};--av-ink:${t.ci};--band:${t.c};--band-ink:#fff;--band-sub:rgba(255,255,255,.7);--band-line:rgba(255,255,255,.2)}
+.pf-${t.key}{background:${chip};color:${t.ci}}.bx-sel.as-${t.key}{background:${t.c};color:#fff}`; };
+  let storeCss = null;
+  const okRow = s => s && s.name && /^[a-z][a-z0-9-]*$/.test(s.code || '') && (BUILT_THEME[s.name] || /^#[0-9a-f]{6}$/.test(s.color || ''));
+  // live: DB 에 매장 표가 있음 (A.storesLive). 없으면 매장 구역을 숨기고 새 파라미터를 보내지 않아요
+  function setStores(rows, live = false) {
+    A.storesLive = live;
+    const list = (rows || BUILT).filter(okRow), css = [];
+    STORES.clear(); FLOORS.length = 0;
+    Object.keys(THEMES).forEach(k => { if (!BUILT_THEME[k]) delete THEMES[k]; });
+    list.forEach(s => {
+      STORES.set(s.name, s); FLOORS.push([s.name, s.floor || '', s.code]);
+      if (!BUILT_THEME[s.name]) { THEMES[s.name] = themeOf(s); css.push(themeCss(THEMES[s.name])); }
+    });
+    if (!storeCss) { storeCss = document.createElement('style'); document.head.appendChild(storeCss); }
+    storeCss.textContent = css.join('\n');
+  }
+  const storeInfo = wp => STORES.get(wp) || null;
+  const isBuilt = wp => !!BUILT_THEME[wp];
+  const isHidden = wp => !!(STORES.get(wp) || {}).hidden;
+  const hasNight = wp => !!(STORES.get(wp) || {}).night;
+  const openStores = () => FLOORS.map(f => f[0]).filter(w => !isHidden(w));      // 가리지 않은 매장 이름
+  const nightStores = () => FLOORS.map(f => f[0]).filter(hasNight);
+  const hidTag = wp => isHidden(wp) ? '<span class="hid">가림</span>' : '';
+  const optName = wp => esc(wp) + (isHidden(wp) ? ' (가림)' : '');                 // <option> 안
   const floorOf = wp => (FLOORS.find(f => f[0] === wp) || [])[1] || '';
+  const floorName = wp => `${floorOf(wp)} ${wp}`.trim();
   const themeKey = wp => (THEMES[wp] || THEMES['전체']).key;
-  const logo = wp => `/v2/assets/logo-${themeKey(wp)}.jpg`;
+  // 로고: 원래 세 매장은 저장소 그림, 나머지는 DB 주소. 없으면 매장 색 동그라미에 첫 글자
+  const letterLogo = wp => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${(THEMES[wp] || THEMES['전체']).c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g, '%27');
+  const logo = wp => isBuilt(wp) ? `/v2/assets/logo-${themeKey(wp)}.jpg` : /^https:\/\//.test((STORES.get(wp) || {}).logo_url || '') ? esc(STORES.get(wp).logo_url) : letterLogo(wp);
   // 층 번호는 출근표 층 머리와 매장 칩에만. 나머지 문장·표시는 매장 이름만
   const storeName = wp => wp;
   // 받침에 따라 을/를 같은 조사 고르기
+  const ro = w => { const c = String(w).charCodeAt(String(w).length - 1) - 0xAC00, j = c >= 0 && c < 11172 ? c % 28 : 0; return j && j !== 8 ? '으로' : '로'; };   // ㄹ 받침은 '로'
   const josa = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1); return (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28) ? a : b; };
 
   // Lucide icons © Lucide Contributors (ISC License) — https://lucide.dev (ig 는 브랜드 마크라 그대로)
@@ -66,7 +108,7 @@
     if (name && typeof name === 'object') { url = url ?? name.avatar; name = name.name; }
     return url ? `<span class="${cls} photo" style="background-image:url('${cssUrl(url)}')"></span>` : `<span class="${cls}">${esc(firstSyl(name))}</span>`;
   };
-  const storeTag = (wp, cls = 'store-tag') => `<span class="${cls}"><img src="${logo(wp)}" alt=""><span>${esc(storeName(wp))}</span></span>`;
+  const storeTag = (wp, cls = 'store-tag') => `<span class="${cls}"><img src="${logo(wp)}" alt=""><span>${esc(storeName(wp))}</span>${hidTag(wp)}</span>`;
   const pageHead = (title, sub) => `<header class="page-h"><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</header>`;
   const isAdmin = () => !!(A.session && A.session.is_admin);
 
@@ -298,6 +340,9 @@
     pendingRoot = root;
     host.setAttribute('aria-busy', 'true');
     try {
+      await A.store.loadStores();
+      if (my !== seq) return false;
+      if (state.wp !== '전체' && !STORES.has(state.wp)) state.wp = '전체';   // 그 사이 가려진 매장
       if (s) await s.render(root, { keep });
       else root.innerHTML = emptyBox('cal', '준비 중인 화면이에요');
     } catch (e) {
@@ -378,6 +423,7 @@
 
   // ── 시작: 모든 파일이 등록을 마친 뒤 (한 모듈 안이라 microtask 가 맨 끝에 돌아요) ──
   async function boot() {
+    if (A.session) A.store.loadStores();                    // 로그인 확인과 같이 시작해요 (첫 화면이 덜 기다리게)
     try { if (A.auth) await A.auth.boot(); } catch (e) { console.error(e); }
     const t = tabFromHash(); if (t) state.tab = t;
     window.addEventListener('hashchange', () => { const k = tabFromHash(); if (k && k !== state.tab) go(k); });
@@ -390,12 +436,13 @@
 
   Object.assign(A, {
     $, esc, pad, ymd, parse, DAYS, fmt, fmtShort, ymOf, firstSyl, today, sundayOf, ymShift, igUrl,
-    FLOORS, THEMES, floorOf, themeKey, logo, storeName, josa, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
+    FLOORS, THEMES, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
     cho, nameHit, staffPick, bindStaffPick,
     sheet, confirm: confirmBox, prompt: promptBox, toast,
     state, TABS, go, goDay, render, renderShell, screens, views,
     screen: (k, def) => { screens[ALIAS[k] || k] = def; },
     view: (k, def) => { views[k] = def; },
   });
+  setStores(null);
   queueMicrotask(boot);
 }

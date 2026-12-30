@@ -5,7 +5,8 @@
   const A = window.App;
   const esc = s => A.esc(s);
   const I = A.ICON;
-  const NIGHT_WP = '데빌';
+  // 야간 보기에 띄울 매장: 야간이 있는 매장 (stores.night). 둘 이상이면 위에서 골라요
+  let NIGHT_WP = '데빌';
   const DEFAULT_HOURS = '주간 16:00~23:00 · 야간 23:00~익일 05:00';   // 운영 기본값 (ensureNightOn, 2131)
   const floorsOf = wp => wp === '전체' ? A.FLOORS.map(f => f[0]) : [wp];
   const dowCls = d => d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : '';
@@ -131,7 +132,7 @@
         }
         return `<div class="wt-c" role="button" tabindex="0" data-goday="${x.ds}" data-drop-wp="${esc(g)}" data-date="${x.ds}" aria-label="${esc(`${A.fmt(x.ds)} ${A.storeName(g)} ${label}`)}">${inner}</div>`;
       }).join('');
-      return `<div class="wt-band" data-theme="${A.themeKey(g)}"><div class="wt-label"><i></i>${A.floorOf(g)} ${esc(g)}</div><div class="wt-row">${cells}</div></div>`;
+      return `<div class="wt-band" data-theme="${A.themeKey(g)}"><div class="wt-label"><i></i>${esc(A.floorName(g))}${A.hidTag(g)}</div><div class="wt-row">${cells}</div></div>`;
     }).join('');
     const bar = admin ? draftBars(dss) : '';
     listEl.innerHTML = `${bar}<div class="wt vw"><div class="wt-row wt-head">${head}</div>${bands}</div>`;
@@ -211,9 +212,9 @@
       bindEdit(listEl);
       act(listEl, 'short', b => deleteShort(Number(b.dataset.id), b.dataset.ds, b.dataset.wp));
       act(listEl, 'nshort', b => {
-        const ds2 = b.dataset.ds, info = A.store.day(ds2, NIGHT_WP);
+        const ds2 = b.dataset.ds, wp2 = b.dataset.wp, info = A.store.day(ds2, wp2);
         const mem = info.night && info.night.members.find(x => x.id === Number(b.dataset.id));
-        remove(mem || { id: Number(b.dataset.id), date: ds2, wp: NIGHT_WP, name: '부족', short: true });
+        remove(mem || { id: Number(b.dataset.id), date: ds2, wp: wp2, name: '부족', short: true });
       });
     }
     if (bar && A.bindDraft) A.bindDraft(listEl);
@@ -241,7 +242,7 @@
     render: renderMonth,
   });
 
-  // ───────────────────────── 야간 (데빌) ─────────────────────────
+  // ───────────────────────── 야간 ─────────────────────────
   function pill(m, admin) {
     if (m.short) {
       return admin
@@ -258,7 +259,9 @@
     return `<span class="nt-p${url ? ' has-ig' : ''}" data-night-id="${m.id}">${main}${ig}</span>`;
   }
   async function renderNight(listEl, { ds, admin }) {
-    listEl.dataset.theme = 'devil';
+    const nw = A.nightStores();
+    if (A.state.wp !== '전체' && nw.includes(A.state.wp)) NIGHT_WP = A.state.wp; else if (!nw.includes(NIGHT_WP)) NIGHT_WP = nw[0] || A.FLOORS[0][0];
+    listEl.dataset.theme = A.themeKey(NIGHT_WP);
     const d0 = A.parse(ds), y = d0.getFullYear(), m = d0.getMonth(), N = new Date(y, m + 1, 0).getDate();
     const ym = A.ymOf(ds), first = `${ym}-01`;
     if (!await A.store.ensure(first, `${ym}-${A.pad(N)}`)) { listEl.innerHTML = failBox(); return; }
@@ -290,7 +293,9 @@
       return `<li class="nt-i${isToday ? ' today' : ''}" data-ds="${x}"><div class="nt-h"><span class="nt-d">${A.fmtShort(x)}</span>${isToday ? '<span class="tag">오늘</span>' : ''}${acts}</div>${hours ? `<div class="nt-hrs">${I.moon}<span>${esc(hours)}</span></div>` : ''}${body}${(hope[x] || []).length ? `<div class="hope"><div class="hope-h"><b>희망</b></div><div class="hchips">${hope[x].map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-ds="${x}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${A.fmt(x)} 야간에 넣기">${esc(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : ''}</li>`;
     }).join('');
     const bar = admin && draft ? draftBar(first) : '';
-    listEl.innerHTML = `${bar}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div><ol class="nt-list">${rows}</ol>`;
+    const pick = nw.length > 1 ? `<div class="seg nt-pick" role="group" aria-label="매장">${nw.map(w => `<button data-nw="${esc(w)}" class="${w === NIGHT_WP ? 'on' : ''}" aria-pressed="${w === NIGHT_WP}">${esc(w)}${A.hidTag(w)}</button>`).join('')}</div>` : '';
+    listEl.innerHTML = `${bar}${pick}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div><ol class="nt-list">${rows}</ol>`;
+    listEl.querySelectorAll('[data-nw]').forEach(b => b.onclick = () => { if (b.dataset.nw === NIGHT_WP) return; NIGHT_WP = b.dataset.nw; if (nw.includes(A.state.wp)) A.state.wp = NIGHT_WP; A.state.dir = 0; A.render(); });
     if (admin) {
       act(listEl, 'add', b => openAdd(b.dataset.ds, NIGHT_WP));
       act(listEl, 'short', b => addMember(b.dataset.ds, NIGHT_WP, { staffId: null, name: '부족' }, null));

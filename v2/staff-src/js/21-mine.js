@@ -126,7 +126,7 @@
     const actions = [{ label: '출근표에서 보기', onClick: c => { c(); A.goDay(e.date, e.wp); } }];
     if (e.shift && !seeking(e) && remain(e.date)) actions.push({ label: '대타 구하기', kind: 'primary', onClick: c => { c(); seek(e); } });
     else if (seeking(e)) actions.push({ label: '대타 글 내리기', kind: 'danger', onClick: c => { c(); withdraw(e, sw); } });
-    if (A.shiftTime && e.wp === '데빌' && bizDay() <= e.date) {
+    if (A.shiftTime && A.hasNight(e.wp) && bizDay() <= e.date) {
       const kinds = [e.shift && 'day', e.night && 'night'].filter(Boolean);
       kinds.forEach((k, n) => actions.splice(1 + n, 0, { label: kinds.length > 1 ? (k === 'day' ? '주간 시간 바꾸기' : '야간 시간 바꾸기') : '시간 바꾸기', onClick: c => { c(); editTime(e, k, d); } }));
     }
@@ -137,7 +137,7 @@
   // 영업일: 한국 시간 06시 전이면 전날 (DB set_my_shift_time 과 같은 기준)
   const bizDay = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
 
-  // 근무 시간 바꾸기 (데빌 주간 shifts / 야간 night_members). 비우면 기본 시간으로 돌아가요
+  // 근무 시간 바꾸기 (야간이 있는 매장: 주간 shifts / 야간 night_members). 비우면 기본 시간으로 돌아가요
   function editTime(e, kind, d) {
     const x = kind === 'night' ? e.night : e.shift;
     let st = x.start || '', en = x.end || '';

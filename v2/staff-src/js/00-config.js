@@ -12,5 +12,16 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   A.VAPID_PUBLIC = VAPID_PUBLIC;
   A.MATEYOU_ON = true;    // 메이트유로 로그인 버튼
   A.MATEYOU_APP = true;   // 휴대폰에서 메이트유 앱(mateyou://)으로 열기. 앱 업데이트(EAS Update)가 나간 걸 사장님이 확인 (2026-11-09)
-  A.supa = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  // 관리자가 뷰를 읽을 때만 세션 토큰을 머리글에 실어요. 서버(_req_admin)가 확인하고 가린 매장까지 줘요 (supabase-v2-stores.sql)
+  const REST = CONFIG.SUPABASE_URL + '/rest/v1/';
+  const fetchAs = (input, init = {}) => {
+    const s = A.session, url = String((input && input.url) || input);
+    if (s && s.is_admin && String(s.pin || '').startsWith('tk_') && url.startsWith(REST) && !url.startsWith(REST + 'rpc/')) {
+      const headers = new Headers(init.headers || (input && input.headers));
+      headers.set('x-moe-token', s.pin);
+      init = { ...init, headers };
+    }
+    return fetch(input, init);
+  };
+  A.supa = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { global: { fetch: fetchAs } });
 }

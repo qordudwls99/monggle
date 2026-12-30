@@ -104,6 +104,26 @@
     if (document.visibilityState === 'visible' && A.session && A.session.is_admin && dirAt && Date.now() - dirAt > 60000) directory({ fresh: true });
   });
 
+  // ── 매장 목록 (store_view) ── 가린 매장은 관리자에게만 와요. 관리자인지 바뀌면 다시 읽어요
+  let storesP = null, storesKey = null;
+  function loadStores() {
+    const s = A.session, key = s && s.is_admin ? s.pin : '';
+    if (storesP && storesKey === key) return storesP;
+    storesKey = key;
+    const p = storesP = (async () => {
+      let r; try { r = await A.supa.from('store_view').select('*').order('sort'); } catch (e) { r = { error: e }; }
+      if (storesP !== p) return storesP;
+      if (r.error || !(r.data || []).length) {
+        // 뷰가 아직 없는 DB 면 원래 세 매장. 잠깐 못 읽은 것이면 지금 목록을 그대로 두고 다음에 다시 읽어요
+        if (!r.error || /42P01|PGRST205/.test(String(r.error.code || ''))) A.setStores(null); else storesP = null;
+        return false;
+      }
+      A.setStores(r.data, true);
+      return true;
+    })();
+    return p;
+  }
+
   // ── 달 단위 스케줄 ──
   const months = new Map();   // ym -> {p, data}
   const NIGHT_HOURS = '주간 16:00~23:00 · 야간 23:00~익일 05:00';   // 운영 기본값 (11-views.js DEFAULT_HOURS 와 같아요)
@@ -179,7 +199,7 @@
     if (from > to) [from, to] = [to, from];
     monthsIn(from, to).forEach(ym => months.delete(ym));
   }
-  function invalidateAll() { months.clear(); statusP = null; dirP = null; }
+  function invalidateAll() { months.clear(); statusP = null; dirP = null; storesP = null; }
 
   // ── 화면별 읽기 (캐시 없음) ──
   // 대타: {status:'open'|'completed'|…, requesterId, shiftId, since(ISO), limit}. open 은 근무일 순, 그 밖은 최근 글 순
@@ -250,7 +270,7 @@
   }
 
   A.store = {
-    ensure, day, isDraft, status, loadStatus, openMonths, directory, staff: () => staff,
+    ensure, day, isDraft, status, loadStatus, loadStores, openMonths, directory, staff: () => staff,
     invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers,
   };
 }

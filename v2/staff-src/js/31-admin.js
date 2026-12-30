@@ -3,7 +3,7 @@
 {
   const A = window.App;
   const esc = A.esc, I = A.ICON;
-  const STORES = A.FLOORS.map(f => f[0]);           // 데빌 → 메이드 → 마츠리
+  const STORES = () => A.FLOORS.map(f => f[0]);
   const NIGHT_DEFAULT = '23:00-05:00';
   let admYM = null;                                   // 고른 달 (처음엔 다음 달)
   let query = '', filt = 'all', expanded = false;     // 직원 목록 상태
@@ -169,7 +169,7 @@
     const md = ds => { const d = A.parse(ds); return `${d.getMonth() + 1}/${d.getDate()}`; };
     A.sheet({
       title: '요일로 추가',
-      html: `<label class="fld-l">매장<select class="fld" data-wp>${STORES.map(w => `<option>${esc(w)}</option>`).join('')}</select></label>
+      html: `<label class="fld-l">매장<select class="fld" data-wp>${STORES().map(w => `<option value="${esc(w)}">${A.optName(w)}</option>`).join('')}</select></label>
         <div class="ad-dow" role="group" aria-label="요일">${A.DAYS.map((d, i) => `<button type="button" data-dow="${i}" aria-pressed="${dows.has(i)}" class="${dows.has(i) ? 'on' : ''}">${d}</button>`).join('')}</div>
         <p class="ad-dowp" data-pv aria-live="polite"></p>
         <label class="fld-l">시간<input class="fld" data-h value="${NIGHT_DEFAULT}" placeholder="예: ${NIGHT_DEFAULT}" autocomplete="off"></label><p class="sheet-err" hidden></p>`,
@@ -252,7 +252,7 @@
     let busy = false;
     A.sheet({
       title: '날짜 추가',
-      html: `<div class="fld-row"><label class="fld-l">매장<select class="fld" data-wp>${STORES.map(w => `<option>${esc(w)}</option>`).join('')}</select></label>
+      html: `<div class="fld-row"><label class="fld-l">매장<select class="fld" data-wp>${STORES().map(w => `<option value="${esc(w)}">${A.optName(w)}</option>`).join('')}</select></label>
         <label class="fld-l">날짜<input class="fld" type="date" data-ds value="${sat}" min="${days[0]}" max="${days[days.length - 1]}"></label></div>
         <label class="fld-l">시간<input class="fld" data-h value="${NIGHT_DEFAULT}" placeholder="예: ${NIGHT_DEFAULT}" autocomplete="off"></label><p class="sheet-err" hidden></p>`,
       actions: [{ label: '취소' }, { label: '추가', kind: 'primary', onClick: async (close, el) => {
@@ -281,7 +281,7 @@
       ${mrow(t('matrix'), '제출 표')}
       ${mrow(t('hopecal'), '매장별 희망 달력')}
       ${mrow(t('counts'), '근무일수')}
-      ${mrow(t('nights'), '데빌 야간 목록')}</div></section>
+      ${mrow(t('nights'), `${A.nightStores().length === 1 ? esc(A.nightStores()[0]) + ' ' : ''}야간 목록`)}</div></section>
     <section class="sec ad-sec"><div class="sec-h"><h2>인스타 올리기</h2></div><div class="menu-list">
       ${mrow('id="adExport"', '출근표 이미지')}</div></section>`;
   }
@@ -292,6 +292,64 @@
       const t = A.today();
       A.go('schedule', { view: 'day', date: A.ymOf(t) === ym ? t : ym + '-01' });
     };
+  }
+
+  // ── 매장: 가리기 · 보이기, 층 · 야간 · 인스타그램 · 색 고치기 (admin_set_store_hidden, admin_update_store) ──
+  // 색은 흰 글자가 읽히는 진한 색만. 원래 세 매장은 색이 화면과 그림에 박혀 있어서 고르지 않아요
+  const COLORS = [['#1f7a80', '청록'], ['#3d5a8c', '남색'], ['#6b5b95', '연보라'], ['#4d6b3c', '올리브'], ['#7a4b3a', '밤색'], ['#566573', '회청']];
+  function storesSec() {
+    if (!A.storesLive) return '';
+    const hid = A.FLOORS.some(([w]) => A.isHidden(w));
+    return `<section class="sec ad-sec" id="adStores"><div class="sec-h"><h2>매장</h2></div>${A.FLOORS.map(([w, fl]) => `<div class="lrow ad-st"><button class="ad-main" data-store="${esc(w)}" aria-label="${esc(w)} 고치기"><img class="ad-lg" src="${A.logo(w)}" alt=""><span class="lt">${esc(w)}</span>${fl ? `<span class="ad-fl">${esc(fl)}</span>` : ''}${A.hidTag(w)}</button><button class="btn sm hit" data-hide="${esc(w)}" aria-label="${esc(w)} ${A.isHidden(w) ? '보이기' : '가리기'}">${A.isHidden(w) ? '보이기' : '가리기'}</button>${I.chev}</div>`).join('')}${hid ? '<p class="tl-note">새 직원은 근무를 넣어야 이름이 가려져요</p>' : ''}</section>`;
+  }
+  function bindStores(el) {
+    el.querySelectorAll('[data-hide]').forEach(b => b.onclick = async () => {
+      const w = b.dataset.hide, hide = !A.isHidden(w);
+      if (!await A.confirm({ title: `${w}${A.josa(w, '을', '를')} ${hide ? '가릴까요?' : '손님과 직원에게 보일까요?'}`, text: hide ? '손님과 직원 화면에서 사라져요.\n근무는 그대로 남아요.' : '', ok: hide ? '가리기' : '보이기' })) return;
+      await withBusy(b, async () => {
+        if (await A.api.rpc('admin_set_store_hidden', { p_admin_id: me().id, p_name: w, p_hidden: hide }) === false) return;
+        await after(hide ? `${w}${A.josa(w, '을', '를')} 가렸어요` : `${w} 가리기를 풀었어요`);
+      });
+    });
+    el.querySelectorAll('[data-store]').forEach(b => b.onclick = () => openStore(b.dataset.store));
+  }
+  function openStore(w) {
+    const s = A.storeInfo(w), built = A.isBuilt(w);
+    let night = !!s.night, color = s.color, busy = false;
+    const colors = COLORS.some(c => c[0] === s.color) ? COLORS : [[s.color, '지금 색'], ...COLORS];
+    A.sheet({
+      title: w,
+      html: `<label class="fld-l">층 (선택)<input class="fld" data-fl maxlength="6" autocomplete="off" value="${esc(s.floor || '')}" placeholder="예: 3층"></label>
+        <label class="fld-l">인스타그램 (선택)<input class="fld" data-ig maxlength="200" autocomplete="off" autocapitalize="none" value="${esc(s.instagram || '')}" placeholder="아이디 또는 링크"></label>
+        <div class="fld-l">야간<div class="seg" role="group" aria-label="야간"><button type="button" data-n="0">없음</button><button type="button" data-n="1">있음</button></div></div>
+        ${built ? '' : `<div class="fld-l">색<div class="ad-cols" role="group" aria-label="색">${colors.map(([c, n]) => `<button type="button" data-c="${c}" aria-label="${n}" style="--c:${c}">${I.check}</button>`).join('')}</div></div>`}
+        <p class="sheet-err" hidden></p>`,
+      onOpen: el => {
+        const paint = () => {
+          el.querySelectorAll('[data-n]').forEach(b => { const on = (b.dataset.n === '1') === night; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+          el.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === color)));
+        };
+        el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { night = b.dataset.n === '1'; paint(); });
+        el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { color = b.dataset.c; paint(); });
+        paint();
+      },
+      actions: [{ label: '취소' }, { label: '저장', kind: 'primary', onClick: async (close, el) => {
+        if (busy) return;
+        const fl = el.querySelector('[data-fl]').value.trim(), ig = el.querySelector('[data-ig]').value.trim(), patch = {};
+        // 바꾼 칸만 보내요. 다른 관리자가 같은 때 고친 칸을 덮지 않게
+        if (fl !== (s.floor || '')) patch.floor = fl;
+        if (ig !== (s.instagram || '')) patch.instagram = ig;
+        if (night !== !!s.night) patch.night = night;
+        if (color !== s.color) patch.color = color;
+        if (!Object.keys(patch).length) { close(); return; }
+        busy = true;
+        const r = await A.api.rpc('admin_update_store', { p_admin_id: me().id, p_name: w, p_patch: patch });
+        busy = false;
+        if (r === false) return;
+        close();
+        await after('매장을 고쳤어요');
+      } }],
+    });
   }
 
   // ── 메이트유 연결: 연결 · 미연결 수, 미연결 먼저 보이는 목록, 미연결 전체에게 알림 (2026-12-10 사장님: 연결을 더 세게) ──
@@ -503,11 +561,12 @@
       const done = new Set(answers.map(a => a.staffId));
       el.innerHTML = `${A.pageHead('관리')}
         <div class="datebar sb-mbar"><button class="nav" data-m="-1" aria-label="이전 달">${I.prev}</button><div class="dlabel">${ymLabel(ym)}</div><button class="nav" data-m="1" aria-label="다음 달">${I.next}</button></div>
-        ${scheduleSec(ym, st, staff, answers, hasV2)}${nightsSec(nights, answers)}${toolsSec(ym)}${linkSec(staff, hasV2)}${staffSec(staff)}`;
+        ${scheduleSec(ym, st, staff, answers, hasV2)}${nightsSec(nights, answers)}${toolsSec(ym)}${storesSec()}${linkSec(staff, hasV2)}${staffSec(staff)}`;
       el.querySelectorAll('.sb-mbar [data-m]').forEach(b => b.onclick = () => { admYM = A.ymShift(admYM, +b.dataset.m); A.render(); });
       bindSchedule(el, ym, staff.filter(s => !done.has(s.id)).length);
       bindNights(el, ym, nights, answers);
       bindTools(el, ym, staff);
+      bindStores(el);
       bindLink(el, staff);
       bindStaff(el, staff);
     },

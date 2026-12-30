@@ -17,9 +17,9 @@
 
   async function move(d, target) {
     if (!d || !target || d.wp === target) return;
-    if (!await A.confirm({ title: `${d.name}님을 ${A.storeName(target)}로 옮길까요?`, text: `${A.fmt(d.date)} ${d.wp} → ${target}`, ok: '옮기기' })) return;
+    if (!await A.confirm({ title: `${d.name}님을 ${A.storeName(target)}${A.ro(target)} 옮길까요?`, text: `${A.fmt(d.date)} ${d.wp} → ${target}`, ok: '옮기기' })) return;
     if (await A.api.rpc('admin_move_shift', { p_admin_id: A.session.id, p_shift_id: Number(d.id), p_workplace: target }) === false) return;
-    await after(d.date, `${d.name}님을 ${A.storeName(target)}로 옮겼어요`);
+    await after(d.date, `${d.name}님을 ${A.storeName(target)}${A.ro(target)} 옮겼어요`);
   }
   async function remove(d) {
     if (!d) return;

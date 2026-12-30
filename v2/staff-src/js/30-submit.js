@@ -3,7 +3,7 @@
 {
   const A = window.App;
   const esc = A.esc;
-  const STORES = A.FLOORS.map(f => f[0]);          // 데빌 → 메이드 → 마츠리
+  const STORES = () => A.openStores();             // 가린 매장은 관리자가 낼 때도 빼요 (서버도 받지 않아요)
   const ANY = '상관없음', NO = '출근불가능';
   const N_OK = '가능', N_NO = '불가능';              // DB 값 (화면 글자는 가능 / 불가)
   let subYM = null;                                  // 고른 달 (처음엔 startYM)
@@ -35,9 +35,9 @@
 
   function choiceBtn(ds, v, cur) {
     const on = cur === v, label = A.fmt(ds);
-    if (STORES.includes(v)) {
+    if (STORES().includes(v)) {
       const t = A.THEMES[v];
-      return `<button class="sb-c" data-d="${ds}" data-c="${v}" aria-pressed="${on}" aria-label="${label} ${A.storeName(v)}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(v)}" alt=""><span>${v}</span></button>`;
+      return `<button class="sb-c" data-d="${ds}" data-c="${esc(v)}" aria-pressed="${on}" aria-label="${label} ${esc(A.storeName(v))}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(v)}" alt=""><span>${esc(v)}</span></button>`;
     }
     const any = v === ANY;
     return `<button class="sb-c ${any ? 'any' : 'no'}" data-d="${ds}" data-c="${v}" aria-pressed="${on}" aria-label="${label} ${any ? ANY : '출근 불가'}"><span>${any ? ANY : '불가'}</span></button>`;
@@ -52,7 +52,7 @@
 
   function renderForm(el, ym, dates, nights, map, key) {
     const m = monOf(ym);
-    const rows = dates.map(ds => `<div class="sb-row sb-d" role="group" aria-label="${A.fmt(ds)}">${dateLbl(ds)}<div class="sb-cs">${[...STORES, ANY, NO].map(v => choiceBtn(ds, v, map['d:' + ds])).join('')}</div></div>`).join('');
+    const rows = dates.map(ds => `<div class="sb-row sb-d" role="group" aria-label="${A.fmt(ds)}">${dateLbl(ds)}<div class="sb-cs" style="--n:${STORES().length + 2}">${[...STORES(), ANY, NO].map(v => choiceBtn(ds, v, map['d:' + ds])).join('')}</div></div>`).join('');
     el.innerHTML = `${A.pageHead(`${m}월 시프트 제출`)}${monthBar(ym)}
       <div class="sb-stat"><span class="tag green">제출 받는 중</span><b data-s="cnt"></b></div>
       <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${dates.length}" aria-label="고른 날"><i></i></div>
@@ -112,7 +112,7 @@
     const cnt = v => dates.filter(d => saved['d:' + d] === v).length;
     const done = dates.filter(d => saved['d:' + d]).length, blank = dates.length - done;
     const row = (inner, n, unit = '일') => `<div class="lrow sb-sum"><span class="lm"><span class="lt">${inner}</span></span><span class="la"><b>${n}${unit}</b></span></div>`;
-    const sums = STORES.map(wp => row(`<img class="sb-lg" src="${A.logo(wp)}" alt="">${esc(A.storeName(wp))}`, cnt(wp))).join('')
+    const sums = STORES().map(wp => row(`<img class="sb-lg" src="${A.logo(wp)}" alt="">${esc(A.storeName(wp))}`, cnt(wp))).join('')
       + row(ANY, cnt(ANY)) + row('출근 불가', cnt(NO)) + (blank ? row('미선택', blank) : '');
     const nOk = nights.filter(n => saved['n:' + n.id] === N_OK).length, nNo = nights.filter(n => saved['n:' + n.id] === N_NO).length, nNone = nights.length - nOk - nNo;
     el.innerHTML = `${A.pageHead(`${m}월 시프트 제출 완료`, '마감 전까지 수정 가능')}${monthBar(ym)}
@@ -151,7 +151,8 @@
         bindMonthBar(el);
         return;
       }
-      const [nights, saved] = await Promise.all([A.store.nightQuestions(ym), A.store.submission(ym)]);
+      const [allNights, saved] = await Promise.all([A.store.nightQuestions(ym), A.store.submission(ym)]);
+      const nights = allNights.filter(n => !A.isHidden(n.wp));
       const dates = monthDates(ym), key = `${s.id}|${ym}`;
       if (Object.keys(saved).length && !editing[key]) { renderDone(el, ym, dates, nights, saved, key); return; }
       const map = picks[key] || (picks[key] = { ...saved });

@@ -93,7 +93,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .today-tag[hidden],.today-btn[hidden]{display:none}
 
 /* 매장 고르기: 실제 로고 칩 (전체 · 3층 데빌 · 2층 메이드 · 1층 마츠리) */
-.chips{display:grid;grid-template-columns:.62fr 1fr 1fr 1fr;gap:6px}
+.chips{display:grid;grid-template-columns:.62fr repeat(var(--n,3),minmax(0,1fr));gap:6px}
 .chip{height:52px;min-width:0;padding:0 6px;border:1px solid var(--line);background:#fff;border-radius:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;color:var(--ink2);transition:border-color .15s ease,background-color .15s ease,color .15s ease,transform .12s ease}
 .chip img{width:30px;height:30px;border-radius:50%;object-fit:cover;flex-shrink:0;box-shadow:0 0 0 1px rgba(0,0,0,.06)}
 .chip .ct{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;min-width:0}
@@ -103,6 +103,15 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .chip.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);background:var(--cs);color:var(--ci)}
 .chip.on .ct small{color:inherit;opacity:.75}
 .chip:active{transform:scale(.97)}
+/* 매장이 넷 이상: 칩이 좁아서 로고를 위로 */
+.chips.many .chip{height:74px;flex-direction:column;gap:3px;padding:0 2px}
+.chips.many .chip img{width:26px;height:26px}
+.chips.many .chip .ct{align-items:center}
+.chips.many .chip .ct b{font-size:13.5px}
+/* 가린 매장: 글자로만 (관리자에게만 보여요) */
+.hid{font-size:12px;font-weight:700;color:var(--ink2);white-space:nowrap}
+.wt-label .hid{color:inherit;opacity:.8;margin-left:6px}
+.gl-h .hid{font-size:11px}
 
 /* ── 출근표: 층 구역 ── */
 .floor{padding:4px 0 6px}
@@ -683,6 +692,10 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 /* 320px: 주간 제목이 달을 넘나들 때("11월 29일 – 12월 5일") › 버튼과 닿지 않게 */
 @media (max-width:359px){.dlabel{font-size:19px}.nt-acts .btn.sm{padding:0 11px}}
 
+/* 야간이 있는 매장이 둘 이상일 때 고르기 */
+.nt-pick{margin-bottom:10px}
+.nt-pick .hid{margin-left:5px}
+
 /* ── css/12-glance.css ── */
 /* 한눈에 보기 (14-glance.js): 날짜 행 × 매장·근무대 열 표. 흰 바탕, 카드·그림자 없음 */
 .gl-bar{display:flex;align-items:center;gap:10px;margin-bottom:12px}
@@ -692,7 +705,7 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .gl-save{flex-shrink:0;background:var(--ink);color:#fff}
 .gl-save:disabled{opacity:.4;cursor:default}
 .gl{container-type:inline-size;background:#fff}
-.gl-row,.gl-r{display:grid;grid-template-columns:44px repeat(4,minmax(0,1fr))}
+.gl-row,.gl-r{display:grid;grid-template-columns:44px repeat(var(--n,4),minmax(0,1fr))}
 .gl-head{border-bottom:2px solid var(--ink);padding-bottom:6px}
 .gl-h{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0;text-align:center}
 .gl-h img{width:22px;height:22px;object-fit:contain;margin-bottom:2px}
@@ -708,6 +721,8 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .gl-top{display:flex;align-items:center;justify-content:space-between;gap:2px}
 .gl-n{font-size:11.5px;font-weight:500;line-height:1.4;color:#7a7580}
 .gl-bd{background:var(--red);color:#fff;border-radius:5px;padding:2px 5px;font-size:10.5px;font-weight:800;white-space:nowrap}
+.gl-n{white-space:nowrap}
+.gl.many .gl-top{flex-wrap:wrap}
 .gl-ap{display:block;font-style:normal;font-size:10px;font-weight:700;color:var(--red);margin-top:1px}
 .gl-nm{display:block;font-size:11.5px;font-weight:500;color:var(--ink2);line-height:1.4;margin-top:3px;letter-spacing:-.4px}
 .gl-p{white-space:nowrap}
@@ -715,7 +730,7 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .gl-gs{margin-top:2px;color:#5b27b8;font-weight:500}
 .gl-lead{font-style:normal;font-weight:600;font-size:.85em;margin-right:.45em}
 @container (min-width:520px){
-  .gl-row,.gl-r{grid-template-columns:52px repeat(4,minmax(0,1fr))}
+  .gl-row,.gl-r{grid-template-columns:52px repeat(var(--n,4),minmax(0,1fr))}
   .gl-nm{font-size:12px}
   .gl-n{font-size:12px} .gl-bd{font-size:11.5px;padding:2px 7px}
   .gl-h b{font-size:13px}
@@ -728,7 +743,7 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
   .app:has(.gl-bar){max-width:1180px}
 }
 @container (min-width:760px){
-  .gl-row,.gl-r{grid-template-columns:72px repeat(4,minmax(0,1fr))}
+  .gl-row,.gl-r{grid-template-columns:72px repeat(var(--n,4),minmax(0,1fr))}
   .gl-c{padding:8px 8px 9px}
   .gl-nm{font-size:14.5px;line-height:1.5}
   .gl-n{font-size:14.5px} .gl-bd{font-size:13px;padding:3px 8px} .gl-ap{font-size:12px}
@@ -743,7 +758,7 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .gl-x svg{width:24px;height:24px}
 .gl-fs-sc{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom;padding:0 8px 24px}
 .gl-fs .gl{min-width:408px}
-.gl-fs .gl-row,.gl-fs .gl-r{grid-template-columns:56px repeat(4,minmax(88px,1fr))}
+.gl-fs .gl-row,.gl-fs .gl-r{grid-template-columns:56px repeat(var(--n,4),minmax(88px,1fr))}
 .gl-fs .gl-head{position:sticky;top:0;z-index:3;background:#fff;padding-top:8px;padding-bottom:8px}
 .gl-fs .gl-head>span:first-child{position:sticky;left:0;z-index:4;background:#fff}
 .gl-fs .gl-d{position:sticky;left:0;z-index:2;background:#fff;padding-top:9px}
@@ -757,7 +772,7 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .gl-fs .gl-h b{font-size:14.5px} .gl-fs
 .gl-fs .gl-d b{font-size:16px} .gl-fs .gl-d span{font-size:13px}
 @media (min-width:900px){
-  .gl-fs .gl-row,.gl-fs .gl-r{grid-template-columns:80px repeat(4,minmax(0,1fr))}
+  .gl-fs .gl-row,.gl-fs .gl-r{grid-template-columns:80px repeat(var(--n,4),minmax(0,1fr))}
   .gl-fs .gl-nm{font-size:15px} .gl-fs .gl-n{font-size:14px} .gl-fs .gl-d b{font-size:16px}
 }
 /* 1024px 이상: 문서처럼 읽히게 글자를 조금 키워요 (폰·저장 이미지는 그대로) */
@@ -912,7 +927,7 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .sb-date.sat b,.sb-date.sat small{color:var(--sat)}
 .sb-date.sun b,.sb-date.sun small{color:var(--sun)}
 
-.sb-cs{flex:1;min-width:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.sb-cs{flex:1;min-width:0;display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:4px}
 .sb-c{min-width:0;min-height:52px;padding:4px 2px;border:1px solid var(--line);background:#fff;border-radius:var(--r-sm);cursor:pointer;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink2);font-size:12px;font-weight:700;letter-spacing:-.4px;white-space:nowrap;overflow:hidden;
   transition:border-color .15s ease,background-color .15s ease,color .15s ease,transform .12s ease}
@@ -1033,6 +1048,16 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .ad-lklist .ad-st .tag{flex-shrink:0}
 .ad-lklist .ad-st .ad-my{margin-right:2px}
 
+/* 매장 */
+#adStores .tl-note{margin-top:10px}
+.ad-lg{width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:6px;flex-shrink:0;box-shadow:0 0 0 1px rgba(0,0,0,.06)}
+.ad-fl{font-size:13px;font-weight:700;color:var(--ink2)}
+.ad-cols{display:flex;flex-wrap:wrap;gap:8px}
+.ad-cols button{width:44px;height:44px;border:none;border-radius:50%;background:var(--c);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ad-cols svg{width:20px;height:20px;visibility:hidden}
+.ad-cols [aria-pressed="true"]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--c)}
+.ad-cols [aria-pressed="true"] svg{visibility:visible}
+
 /* ── css/32-tools.css ── */
 /* 관리 도구 시트 (32-admin-tools.js) · 희망자 넣기 · 출근표 이미지 (12-capture.js)
    넓은 표는 시트 안에서 가로·세로로 넘기고, 이름 칸과 날짜 줄은 붙어 있어요. 노랑·금색 없음 */
@@ -1083,7 +1108,7 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .bx-sel:focus-visible{outline:2px solid var(--ink);outline-offset:-1px}
 
 /* ── 희망 달력 ── */
-.tl-chips,.cp-chips{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tl-chips,.cp-chips{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
 .hc .mdow{padding:6px 0 4px}
 .hc-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
 .hc-c{min-width:0;min-height:62px;background:var(--cell);border-radius:8px;padding:3px 2px 6px;display:flex;flex-direction:column;align-items:center;gap:1px}
@@ -1177,7 +1202,18 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   A.VAPID_PUBLIC = VAPID_PUBLIC;
   A.MATEYOU_ON = true;    // 메이트유로 로그인 버튼
   A.MATEYOU_APP = true;   // 휴대폰에서 메이트유 앱(mateyou://)으로 열기. 앱 업데이트(EAS Update)가 나간 걸 사장님이 확인 (2026-11-09)
-  A.supa = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  // 관리자가 뷰를 읽을 때만 세션 토큰을 머리글에 실어요. 서버(_req_admin)가 확인하고 가린 매장까지 줘요 (supabase-v2-stores.sql)
+  const REST = CONFIG.SUPABASE_URL + '/rest/v1/';
+  const fetchAs = (input, init = {}) => {
+    const s = A.session, url = String((input && input.url) || input);
+    if (s && s.is_admin && String(s.pin || '').startsWith('tk_') && url.startsWith(REST) && !url.startsWith(REST + 'rpc/')) {
+      const headers = new Headers(init.headers || (input && input.headers));
+      headers.set('x-moe-token', s.pin);
+      init = { ...init, headers };
+    }
+    return fetch(input, init);
+  };
+  A.supa = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { global: { fetch: fetchAs } });
 }
 
 // ── js/01-api.js ──
@@ -1385,6 +1421,26 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     if (document.visibilityState === 'visible' && A.session && A.session.is_admin && dirAt && Date.now() - dirAt > 60000) directory({ fresh: true });
   });
 
+  // ── 매장 목록 (store_view) ── 가린 매장은 관리자에게만 와요. 관리자인지 바뀌면 다시 읽어요
+  let storesP = null, storesKey = null;
+  function loadStores() {
+    const s = A.session, key = s && s.is_admin ? s.pin : '';
+    if (storesP && storesKey === key) return storesP;
+    storesKey = key;
+    const p = storesP = (async () => {
+      let r; try { r = await A.supa.from('store_view').select('*').order('sort'); } catch (e) { r = { error: e }; }
+      if (storesP !== p) return storesP;
+      if (r.error || !(r.data || []).length) {
+        // 뷰가 아직 없는 DB 면 원래 세 매장. 잠깐 못 읽은 것이면 지금 목록을 그대로 두고 다음에 다시 읽어요
+        if (!r.error || /42P01|PGRST205/.test(String(r.error.code || ''))) A.setStores(null); else storesP = null;
+        return false;
+      }
+      A.setStores(r.data, true);
+      return true;
+    })();
+    return p;
+  }
+
   // ── 달 단위 스케줄 ──
   const months = new Map();   // ym -> {p, data}
   const NIGHT_HOURS = '주간 16:00~23:00 · 야간 23:00~익일 05:00';   // 운영 기본값 (11-views.js DEFAULT_HOURS 와 같아요)
@@ -1460,7 +1516,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     if (from > to) [from, to] = [to, from];
     monthsIn(from, to).forEach(ym => months.delete(ym));
   }
-  function invalidateAll() { months.clear(); statusP = null; dirP = null; }
+  function invalidateAll() { months.clear(); statusP = null; dirP = null; storesP = null; }
 
   // ── 화면별 읽기 (캐시 없음) ──
   // 대타: {status:'open'|'completed'|…, requesterId, shiftId, since(ISO), limit}. open 은 근무일 순, 그 밖은 최근 글 순
@@ -1531,7 +1587,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
 
   A.store = {
-    ensure, day, isDraft, status, loadStatus, openMonths, directory, staff: () => staff,
+    ensure, day, isDraft, status, loadStatus, loadStores, openMonths, directory, staff: () => staff,
     invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers,
   };
 }
@@ -1560,20 +1616,62 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const ymShift = (ym, delta) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + delta, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
   const igUrl = h => { h = String(h || '').trim(); if (!h) return null; return /^https?:\/\//i.test(h) ? h : 'https://instagram.com/' + h.replace(/^@/, ''); };
 
-  // 층 순서: 3층 데빌 → 2층 메이드 → 1층 마츠리
-  const FLOORS = [['데빌', '3층', 'devil'], ['메이드', '2층', 'maid'], ['마츠리', '1층', 'matsuri']];
+  // 매장 목록은 DB(store_view)에서 읽어요 (A.store.loadStores → setStores). 여기 적힌 세 매장은 목록이 오기 전과 DB 에 아직 없을 때 써요.
+  // 새 매장의 이름 · 색은 여기 적지 않아요. 저장소가 공개라서 가린 매장이 드러나요
+  const BUILT = [
+    { name: '데빌', code: 'devil', floor: '3층', night: true },
+    { name: '메이드', code: 'maid', floor: '2층' },
+    { name: '마츠리', code: 'matsuri', floor: '1층' },
+  ];
+  const FLOORS = [];               // [이름, 층, 코드] 위에서부터. 같은 배열을 계속 써요 (내용만 바꿈)
+  const STORES = new Map();        // 이름 → 매장 줄
   const THEMES = {
     '전체':  { key: 'all',     c: '#17151a', cs: '#f4f2f5', ci: '#17151a' },
     '데빌':  { key: 'devil',   c: '#26211f', cs: '#f4f1f1', ci: '#26211f' },
     '메이드': { key: 'maid',    c: '#d94079', cs: '#fdedf3', ci: '#b8285f' },
     '마츠리': { key: 'matsuri', c: '#e0452e', cs: '#fdede8', ci: '#c2381f' },
   };
+  const BUILT_THEME = { ...THEMES };
+  // 색 섞기: hex 를 to('#fff' 쪽 255 · 검정 쪽 0)로 k 만큼
+  const mix = (hex, to, k) => '#' + [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(v + (to - v) * k).toString(16).padStart(2, '0'); }).join('');
+  // 색이 코드에 없는 매장: DB 의 색 하나로 옅은 면 · 진한 글자 · 표 색을 만들어요
+  const themeOf = s => ({ key: s.code, c: s.color, cs: mix(s.color, 255, .92), ci: mix(s.color, 0, .18) });
+  const themeCss = t => { const chip = mix(t.c, 255, .84);
+    return `[data-theme="${t.key}"]{--acc:${t.c};--acc-ink:${t.ci};--acc-soft:${t.cs};--chip-bg:${chip};--chip-ink:${t.ci};--av-bg:${chip};--av-ink:${t.ci};--band:${t.c};--band-ink:#fff;--band-sub:rgba(255,255,255,.7);--band-line:rgba(255,255,255,.2)}
+.pf-${t.key}{background:${chip};color:${t.ci}}.bx-sel.as-${t.key}{background:${t.c};color:#fff}`; };
+  let storeCss = null;
+  const okRow = s => s && s.name && /^[a-z][a-z0-9-]*$/.test(s.code || '') && (BUILT_THEME[s.name] || /^#[0-9a-f]{6}$/.test(s.color || ''));
+  // live: DB 에 매장 표가 있음 (A.storesLive). 없으면 매장 구역을 숨기고 새 파라미터를 보내지 않아요
+  function setStores(rows, live = false) {
+    A.storesLive = live;
+    const list = (rows || BUILT).filter(okRow), css = [];
+    STORES.clear(); FLOORS.length = 0;
+    Object.keys(THEMES).forEach(k => { if (!BUILT_THEME[k]) delete THEMES[k]; });
+    list.forEach(s => {
+      STORES.set(s.name, s); FLOORS.push([s.name, s.floor || '', s.code]);
+      if (!BUILT_THEME[s.name]) { THEMES[s.name] = themeOf(s); css.push(themeCss(THEMES[s.name])); }
+    });
+    if (!storeCss) { storeCss = document.createElement('style'); document.head.appendChild(storeCss); }
+    storeCss.textContent = css.join('\n');
+  }
+  const storeInfo = wp => STORES.get(wp) || null;
+  const isBuilt = wp => !!BUILT_THEME[wp];
+  const isHidden = wp => !!(STORES.get(wp) || {}).hidden;
+  const hasNight = wp => !!(STORES.get(wp) || {}).night;
+  const openStores = () => FLOORS.map(f => f[0]).filter(w => !isHidden(w));      // 가리지 않은 매장 이름
+  const nightStores = () => FLOORS.map(f => f[0]).filter(hasNight);
+  const hidTag = wp => isHidden(wp) ? '<span class="hid">가림</span>' : '';
+  const optName = wp => esc(wp) + (isHidden(wp) ? ' (가림)' : '');                 // <option> 안
   const floorOf = wp => (FLOORS.find(f => f[0] === wp) || [])[1] || '';
+  const floorName = wp => `${floorOf(wp)} ${wp}`.trim();
   const themeKey = wp => (THEMES[wp] || THEMES['전체']).key;
-  const logo = wp => `/v2/assets/logo-${themeKey(wp)}.jpg`;
+  // 로고: 원래 세 매장은 저장소 그림, 나머지는 DB 주소. 없으면 매장 색 동그라미에 첫 글자
+  const letterLogo = wp => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${(THEMES[wp] || THEMES['전체']).c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g, '%27');
+  const logo = wp => isBuilt(wp) ? `/v2/assets/logo-${themeKey(wp)}.jpg` : /^https:\/\//.test((STORES.get(wp) || {}).logo_url || '') ? esc(STORES.get(wp).logo_url) : letterLogo(wp);
   // 층 번호는 출근표 층 머리와 매장 칩에만. 나머지 문장·표시는 매장 이름만
   const storeName = wp => wp;
   // 받침에 따라 을/를 같은 조사 고르기
+  const ro = w => { const c = String(w).charCodeAt(String(w).length - 1) - 0xAC00, j = c >= 0 && c < 11172 ? c % 28 : 0; return j && j !== 8 ? '으로' : '로'; };   // ㄹ 받침은 '로'
   const josa = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1); return (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28) ? a : b; };
 
   // Lucide icons © Lucide Contributors (ISC License) — https://lucide.dev (ig 는 브랜드 마크라 그대로)
@@ -1605,7 +1703,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     if (name && typeof name === 'object') { url = url ?? name.avatar; name = name.name; }
     return url ? `<span class="${cls} photo" style="background-image:url('${cssUrl(url)}')"></span>` : `<span class="${cls}">${esc(firstSyl(name))}</span>`;
   };
-  const storeTag = (wp, cls = 'store-tag') => `<span class="${cls}"><img src="${logo(wp)}" alt=""><span>${esc(storeName(wp))}</span></span>`;
+  const storeTag = (wp, cls = 'store-tag') => `<span class="${cls}"><img src="${logo(wp)}" alt=""><span>${esc(storeName(wp))}</span>${hidTag(wp)}</span>`;
   const pageHead = (title, sub) => `<header class="page-h"><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</header>`;
   const isAdmin = () => !!(A.session && A.session.is_admin);
 
@@ -1837,6 +1935,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     pendingRoot = root;
     host.setAttribute('aria-busy', 'true');
     try {
+      await A.store.loadStores();
+      if (my !== seq) return false;
+      if (state.wp !== '전체' && !STORES.has(state.wp)) state.wp = '전체';   // 그 사이 가려진 매장
       if (s) await s.render(root, { keep });
       else root.innerHTML = emptyBox('cal', '준비 중인 화면이에요');
     } catch (e) {
@@ -1917,6 +2018,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
   // ── 시작: 모든 파일이 등록을 마친 뒤 (한 모듈 안이라 microtask 가 맨 끝에 돌아요) ──
   async function boot() {
+    if (A.session) A.store.loadStores();                    // 로그인 확인과 같이 시작해요 (첫 화면이 덜 기다리게)
     try { if (A.auth) await A.auth.boot(); } catch (e) { console.error(e); }
     const t = tabFromHash(); if (t) state.tab = t;
     window.addEventListener('hashchange', () => { const k = tabFromHash(); if (k && k !== state.tab) go(k); });
@@ -1929,13 +2031,14 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
   Object.assign(A, {
     $, esc, pad, ymd, parse, DAYS, fmt, fmtShort, ymOf, firstSyl, today, sundayOf, ymShift, igUrl,
-    FLOORS, THEMES, floorOf, themeKey, logo, storeName, josa, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
+    FLOORS, THEMES, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
     cho, nameHit, staffPick, bindStaffPick,
     sheet, confirm: confirmBox, prompt: promptBox, toast,
     state, TABS, go, goDay, render, renderShell, screens, views,
     screen: (k, def) => { screens[ALIAS[k] || k] = def; },
     view: (k, def) => { views[k] = def; },
   });
+  setStores(null);
   queueMicrotask(boot);
 }
 
@@ -2495,8 +2598,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   function chipsHtml() {
     const chip = (wp, inner, cls = '') => { const t = A.THEMES[wp];
       return `<button class="chip${cls}${S.wp === wp ? ' on' : ''}" data-chip="${wp}" aria-pressed="${S.wp === wp}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}">${inner}</button>`; };
-    return `<div class="chips" role="group" aria-label="매장">${chip('전체', '<b>전체</b>', ' all')}${A.FLOORS.map(([wp, fl]) =>
-      chip(wp, `<img src="${A.logo(wp)}" alt=""><span class="ct"><b>${wp}</b><small>${fl}</small></span>`)).join('')}</div>`;
+    const n = A.FLOORS.length;
+    return `<div class="chips${n > 3 ? ' many' : ''}" style="--n:${n}" role="group" aria-label="매장">${chip('전체', '<b>전체</b>', ' all')}${A.FLOORS.map(([wp, fl]) =>
+      chip(wp, `<img src="${A.logo(wp)}" alt=""><span class="ct"><b>${esc(wp)}</b>${fl || A.isHidden(wp) ? `<small>${[esc(fl), A.isHidden(wp) ? '가림' : ''].filter(Boolean).join(' ')}</small>` : ''}</span>`)).join('')}</div>`;
   }
 
   A.screen('schedule', { async render(el) {
@@ -2600,7 +2704,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const b = (k, l) => `<button class="btn sm" data-tool="${k}" data-twp="${info.wp}">${l}</button>`;
     if (info.closed) return `<div class="ftools">${b('closed', '휴무 풀기')}</div>`;
     const add = info.night ? b('add', '+ 주간에 넣기') + b('nadd', '+ 야간에 넣기') : b('add', '+ 근무 넣기');
-    return `<div class="ftools">${add}${b('event', info.event ? '이벤트 바꾸기' : '이벤트')}${info.wp === '데빌' ? b('night', info.night ? '야간 시간' : '야간 열기') : ''}${b('closed', '휴무로')}</div>`;
+    return `<div class="ftools">${add}${b('event', info.event ? '이벤트 바꾸기' : '이벤트')}${A.hasNight(info.wp) || info.night ? b('night', info.night ? '야간 시간' : '야간 열기') : ''}${b('closed', '휴무로')}</div>`;
   }
   // 영업시간 글은 그대로 보여 줘요. '주간 … · 야간 …' 모양이면 칸 머리에 나눠 싣고, 아니면 한 줄로 (손님 페이지와 같음)
   function dnHtml(info, ctx) {
@@ -2714,7 +2818,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       const nightPeople = info.night ? info.night.members.filter(p => !p.short) : [];
       const guests = info.shifts.filter(p => p.guest).length + nightPeople.filter(p => p.guest).length;
       const cnt = info.closed ? '휴무' : info.night ? `주간 ${info.shifts.length} · 야간 ${nightPeople.length}` : `${info.shifts.length}명`;
-      html += `<section class="floor" data-theme="${A.themeKey(w)}" data-drop-wp="${w}" data-date="${ds}"><div class="floor-h"><span class="store"><img src="${A.logo(w)}" alt=""><span class="fl">${A.floorOf(w)}</span><b>${w}</b></span><span class="cnt">${!info.closed && info.short ? '<span class="tag red">부족</span>' : ''}${!info.closed && guests ? `<span class="gcount">게스트 ${guests}</span>` : ''}${cnt}</span></div>${inner}</section>`;
+      html += `<section class="floor" data-theme="${A.themeKey(w)}" data-drop-wp="${w}" data-date="${ds}"><div class="floor-h"><span class="store"><img src="${A.logo(w)}" alt="">${A.floorOf(w) ? `<span class="fl">${esc(A.floorOf(w))}</span>` : ''}<b>${esc(w)}</b>${A.hidTag(w)}</span><span class="cnt">${!info.closed && info.short ? '<span class="tag red">부족</span>' : ''}${!info.closed && guests ? `<span class="gcount">게스트 ${guests}</span>` : ''}${cnt}</span></div>${inner}</section>`;
     });
     if (!shown) html += closedAll ? A.emptyBox('closed', '전 매장 휴무') : A.emptyBox('cal', '등록된 근무가 없어요');
     list.innerHTML = html;
@@ -2828,7 +2932,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // 줄 ⋯ (주간 근무·빈 자리): 수정 · 다른 층으로 · 야간으로 · 게스트→직원 · 빼기
   function shiftMenu(s) {
     const ds = s.date, wp = s.wp, info = A.store.day(ds, wp), label = s.empty ? '빈 자리' : s.name;
-    const moves = A.FLOORS.filter(f => f[0] !== wp && !A.store.day(ds, f[0]).closed).map(([w]) => `<button class="menu-row" data-mv="${w}">${A.storeName(w)}로 옮기기${I.chev}</button>`).join('');
+    const moves = A.FLOORS.filter(f => f[0] !== wp && !A.store.day(ds, f[0]).closed).map(([w]) => `<button class="menu-row" data-mv="${esc(w)}">${esc(A.storeName(w))}${A.ro(w)} 옮기기${I.chev}</button>`).join('');
     const flip = info.night && !s.empty ? `<button class="menu-row" data-flip>야간으로 옮기기${I.chev}</button>` : '';
     const conv = s.gname && A.guest && A.guest.convert ? `<button class="menu-row" data-conv>직원으로 바꾸기${I.chev}</button>` : '';
     A.sheet({ title: `${label} · 주간`, html: `<p class="sheet-p">${esc(where(ds, wp))}</p><div class="menu-list"><button class="menu-row" data-edit>수정하기${I.chev}</button>${moves}${flip}${labelRow(s)}${conv}</div>`,
@@ -2840,7 +2944,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         el.querySelector('[data-edit]').onclick = () => { close(); A.editShift(s); };
         el.querySelectorAll('[data-mv]').forEach(x => x.onclick = async () => { close(); const to = x.dataset.mv;
           if (await rpc('admin_move_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id), p_workplace: to }) === false) return;
-          await done(ds, s.empty ? `빈 자리를 ${A.storeName(to)}로 옮겼어요` : `${label}님을 ${A.storeName(to)}로 옮겼어요`); });
+          await done(ds, s.empty ? `빈 자리를 ${A.storeName(to)}${A.ro(to)} 옮겼어요` : `${label}님을 ${A.storeName(to)}${A.ro(to)} 옮겼어요`); });
         const f = el.querySelector('[data-flip]');
         if (f) f.onclick = async () => { close();
           if (!await A.night.ensureOn(ds, wp)) return;
@@ -2994,7 +3098,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const A = window.App;
   const esc = s => A.esc(s);
   const I = A.ICON;
-  const NIGHT_WP = '데빌';
+  // 야간 보기에 띄울 매장: 야간이 있는 매장 (stores.night). 둘 이상이면 위에서 골라요
+  let NIGHT_WP = '데빌';
   const DEFAULT_HOURS = '주간 16:00~23:00 · 야간 23:00~익일 05:00';   // 운영 기본값 (ensureNightOn, 2131)
   const floorsOf = wp => wp === '전체' ? A.FLOORS.map(f => f[0]) : [wp];
   const dowCls = d => d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : '';
@@ -3120,7 +3225,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         }
         return `<div class="wt-c" role="button" tabindex="0" data-goday="${x.ds}" data-drop-wp="${esc(g)}" data-date="${x.ds}" aria-label="${esc(`${A.fmt(x.ds)} ${A.storeName(g)} ${label}`)}">${inner}</div>`;
       }).join('');
-      return `<div class="wt-band" data-theme="${A.themeKey(g)}"><div class="wt-label"><i></i>${A.floorOf(g)} ${esc(g)}</div><div class="wt-row">${cells}</div></div>`;
+      return `<div class="wt-band" data-theme="${A.themeKey(g)}"><div class="wt-label"><i></i>${esc(A.floorName(g))}${A.hidTag(g)}</div><div class="wt-row">${cells}</div></div>`;
     }).join('');
     const bar = admin ? draftBars(dss) : '';
     listEl.innerHTML = `${bar}<div class="wt vw"><div class="wt-row wt-head">${head}</div>${bands}</div>`;
@@ -3200,9 +3305,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       bindEdit(listEl);
       act(listEl, 'short', b => deleteShort(Number(b.dataset.id), b.dataset.ds, b.dataset.wp));
       act(listEl, 'nshort', b => {
-        const ds2 = b.dataset.ds, info = A.store.day(ds2, NIGHT_WP);
+        const ds2 = b.dataset.ds, wp2 = b.dataset.wp, info = A.store.day(ds2, wp2);
         const mem = info.night && info.night.members.find(x => x.id === Number(b.dataset.id));
-        remove(mem || { id: Number(b.dataset.id), date: ds2, wp: NIGHT_WP, name: '부족', short: true });
+        remove(mem || { id: Number(b.dataset.id), date: ds2, wp: wp2, name: '부족', short: true });
       });
     }
     if (bar && A.bindDraft) A.bindDraft(listEl);
@@ -3230,7 +3335,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     render: renderMonth,
   });
 
-  // ───────────────────────── 야간 (데빌) ─────────────────────────
+  // ───────────────────────── 야간 ─────────────────────────
   function pill(m, admin) {
     if (m.short) {
       return admin
@@ -3247,7 +3352,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     return `<span class="nt-p${url ? ' has-ig' : ''}" data-night-id="${m.id}">${main}${ig}</span>`;
   }
   async function renderNight(listEl, { ds, admin }) {
-    listEl.dataset.theme = 'devil';
+    const nw = A.nightStores();
+    if (A.state.wp !== '전체' && nw.includes(A.state.wp)) NIGHT_WP = A.state.wp; else if (!nw.includes(NIGHT_WP)) NIGHT_WP = nw[0] || A.FLOORS[0][0];
+    listEl.dataset.theme = A.themeKey(NIGHT_WP);
     const d0 = A.parse(ds), y = d0.getFullYear(), m = d0.getMonth(), N = new Date(y, m + 1, 0).getDate();
     const ym = A.ymOf(ds), first = `${ym}-01`;
     if (!await A.store.ensure(first, `${ym}-${A.pad(N)}`)) { listEl.innerHTML = failBox(); return; }
@@ -3279,7 +3386,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       return `<li class="nt-i${isToday ? ' today' : ''}" data-ds="${x}"><div class="nt-h"><span class="nt-d">${A.fmtShort(x)}</span>${isToday ? '<span class="tag">오늘</span>' : ''}${acts}</div>${hours ? `<div class="nt-hrs">${I.moon}<span>${esc(hours)}</span></div>` : ''}${body}${(hope[x] || []).length ? `<div class="hope"><div class="hope-h"><b>희망</b></div><div class="hchips">${hope[x].map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-ds="${x}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${A.fmt(x)} 야간에 넣기">${esc(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : ''}</li>`;
     }).join('');
     const bar = admin && draft ? draftBar(first) : '';
-    listEl.innerHTML = `${bar}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div><ol class="nt-list">${rows}</ol>`;
+    const pick = nw.length > 1 ? `<div class="seg nt-pick" role="group" aria-label="매장">${nw.map(w => `<button data-nw="${esc(w)}" class="${w === NIGHT_WP ? 'on' : ''}" aria-pressed="${w === NIGHT_WP}">${esc(w)}${A.hidTag(w)}</button>`).join('')}</div>` : '';
+    listEl.innerHTML = `${bar}${pick}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div><ol class="nt-list">${rows}</ol>`;
+    listEl.querySelectorAll('[data-nw]').forEach(b => b.onclick = () => { if (b.dataset.nw === NIGHT_WP) return; NIGHT_WP = b.dataset.nw; if (nw.includes(A.state.wp)) A.state.wp = NIGHT_WP; A.state.dir = 0; A.render(); });
     if (admin) {
       act(listEl, 'add', b => openAdd(b.dataset.ds, NIGHT_WP));
       act(listEl, 'short', b => addMember(b.dataset.ds, NIGHT_WP, { staffId: null, name: '부족' }, null));
@@ -3506,9 +3615,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
   async function move(d, target) {
     if (!d || !target || d.wp === target) return;
-    if (!await A.confirm({ title: `${d.name}님을 ${A.storeName(target)}로 옮길까요?`, text: `${A.fmt(d.date)} ${d.wp} → ${target}`, ok: '옮기기' })) return;
+    if (!await A.confirm({ title: `${d.name}님을 ${A.storeName(target)}${A.ro(target)} 옮길까요?`, text: `${A.fmt(d.date)} ${d.wp} → ${target}`, ok: '옮기기' })) return;
     if (await A.api.rpc('admin_move_shift', { p_admin_id: A.session.id, p_shift_id: Number(d.id), p_workplace: target }) === false) return;
-    await after(d.date, `${d.name}님을 ${A.storeName(target)}로 옮겼어요`);
+    await after(d.date, `${d.name}님을 ${A.storeName(target)}${A.ro(target)} 옮겼어요`);
   }
   async function remove(d) {
     if (!d) return;
@@ -3573,7 +3682,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 }
 
 // ── js/14-glance.js ──
-// 한눈에 보기: 날짜는 행, 데빌 주간 · 데빌 야간 · 메이드 · 마츠리는 열인 표 한 장. 부족한 칸은 빨간 「부족 N」 표시로만 보여 주고(배경은 흰색 그대로) 이미지로 저장해요.
+// 한눈에 보기: 날짜는 행, 매장(야간이 있으면 주간 · 야간)은 열인 표 한 장. 부족한 칸은 빨간 「부족 N」 표시로만 보여 주고(배경은 흰색 그대로) 이미지로 저장해요.
 // 부족 = 사람 없이 올려 둔 빈 자리(shifts) + 부족 표시(day_short) + 야간 '부족' 자리. 필요 인원 기준은 DB 에 없어서 따로 추정하지 않아요.
 // 읽기만 해요 (A.store.day). 저장 이미지는 기간 전체를 캔버스 한 장으로 그려서 A.capture.deliver 로 보내요.
 {
@@ -3581,7 +3690,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const esc = A.esc;
   const RANGES = [['7', '1주'], ['14', '2주'], ['eom', '월말까지']];
   let rng = '14';
-  const COLS = [['데빌', 'day', '데빌 주간', '3층'], ['데빌', 'night', '데빌 야간', '3층'], ['메이드', 'day', '메이드', '2층'], ['마츠리', 'day', '마츠리', '1층']];
+  // 열: [매장, 'day'|'night', 머리 글자]. 야간 열은 야간이 있는 매장과, 이 기간에 야간이 잡힌 매장에
+  const colsOf = dss => A.FLOORS.flatMap(([w]) => A.hasNight(w) || dss.some(ds => A.store.day(ds, w).night)
+    ? [[w, 'day', `${w} 주간`], [w, 'night', `${w} 야간`]] : [[w, 'day', w]]);
   const addDays = (ds, n) => { const d = A.parse(ds); d.setDate(d.getDate() + n); return A.ymd(d); };
   const monthEnd = ds => { const d = A.parse(ds); return A.ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
   const rangeOf = ds => ({ from: ds, to: rng === 'eom' ? monthEnd(ds) : addDays(ds, +rng - 1) });
@@ -3604,18 +3715,26 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
   async function model(from, to, admin) {
     if (!(await A.store.ensure(from, to))) return null;
-    const days = [];
+    const days = [], dss = [];
+    for (let ds = from; ds <= to; ds = addDays(ds, 1)) dss.push(ds);
+    const cols = colsOf(dss);
     let hidden = 0, total = 0;
     for (let ds = from; ds <= to; ds = addDays(ds, 1)) {
       total++;
-      const cells = COLS.map(([wp, kind]) => cellOf(ds, wp, kind, admin));
+      const cells = cols.map(([wp, kind]) => cellOf(ds, wp, kind, admin));
       if (cells.every(c => c && c.hide)) { hidden++; continue; }
       if (cells.every(c => !c || c.hide)) continue;      // 전 매장 쉬는 날은 줄이 없어요
       days.push({ ds, dow: A.parse(ds).getDay(), cells });
     }
     let cellN = 0, slotN = 0;
     days.forEach(d => d.cells.forEach(c => { if (isShort(c)) { cellN++; slotN += c.empty; } }));
-    return { from, to, days, cellN, slotN, locked: total > 0 && hidden === total };
+    return { from, to, cols, days, cellN, slotN, locked: total > 0 && hidden === total };
+  }
+
+  // 저장 이미지는 단톡방에 올리는 그림이라 관리자가 만들어도 가린 매장은 빼요
+  function publicOnly(m) {
+    const keep = m.cols.map(c => !A.isHidden(c[0])), pick = l => l.filter((_, i) => keep[i]);
+    return { ...m, cols: pick(m.cols), days: m.days.map(d => ({ ...d, cells: pick(d.cells) })).filter(d => d.cells.some(c => c && !c.hide)) };
   }
 
   // ── 화면 ──
@@ -3632,9 +3751,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     return `<div class="gl-c${sh ? ' short' : ''}" aria-label="${lab}"><span class="gl-top"><span class="gl-n">${c.n}명</span>${badge}</span>${ev}${apps}${list(c.names, 'gl-nm')}${list(c.guests, 'gl-nm gl-gs', '게스트')}</div>`;
   }
   function tableHtml(m) {
-    const head = COLS.map(([wp, , lab]) => `<div class="gl-h"><img src="${A.logo(wp)}" alt=""><b>${lab}</b></div>`).join('');
-    const rows = m.days.map(d => `<div class="gl-r" role="button" tabindex="0" data-goday="${d.ds}" aria-label="${A.fmt(d.ds)} 일별로 보기"><span class="gl-d"><b>${md(d.ds)}</b><span class="${dowCls(d.dow).trim()}">${A.DAYS[d.dow]}</span></span>${d.cells.map((c, i) => cellHtml(c, `${md(d.ds)} ${COLS[i][2]}`)).join('')}</div>`).join('');
-    return `<div class="gl"><div class="gl-row gl-head"><span></span>${head}</div>${rows}</div>`;
+    const head = m.cols.map(([wp, , lab]) => `<div class="gl-h"><img src="${A.logo(wp)}" alt=""><b>${esc(lab)}</b>${A.hidTag(wp)}</div>`).join('');
+    const rows = m.days.map(d => `<div class="gl-r" role="button" tabindex="0" data-goday="${d.ds}" aria-label="${A.fmt(d.ds)} 일별로 보기"><span class="gl-d"><b>${md(d.ds)}</b><span class="${dowCls(d.dow).trim()}">${A.DAYS[d.dow]}</span></span>${d.cells.map((c, i) => cellHtml(c, `${md(d.ds)} ${m.cols[i][2]}`)).join('')}</div>`).join('');
+    return `<div class="gl${m.cols.length > 4 ? ' many' : ''}" style="--n:${m.cols.length}"><div class="gl-row gl-head"><span></span>${head}</div>${rows}</div>`;
   }
   const X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   const barHtml = big => `<div class="gl-bar">${big ? `<button class="gl-x" data-glx aria-label="닫기">${X_SVG}</button>` : ''}<div class="seg gl-rng" role="group" aria-label="기간">${RANGES.map(([k, l]) => `<button data-rng="${k}" class="${rng === k ? 'on' : ''}" aria-pressed="${rng === k}">${l}</button>`).join('')}</div>${big ? '' : '<button class="btn sm gl-big" data-glfull>크게 보기</button>'}<button class="btn sm gl-save" data-save>이미지로 저장</button></div>`;
@@ -3643,7 +3762,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     root.querySelectorAll('[data-rng]').forEach(b => b.onclick = () => { if (rng === b.dataset.rng) return; rng = b.dataset.rng; onRange(); });
     root.querySelectorAll('[data-goday]').forEach(b => { b.onclick = () => onDay(b.dataset.goday); b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }; });
     const save = root.querySelector('[data-save]');
-    save.disabled = !m.days.length;
+    save.disabled = !publicOnly(m).days.length;
     save.onclick = async () => {
       save.disabled = true;
       try { await saveImage(m); } catch (e) { console.warn('glance image failed', e); A.toast('이미지를 만들지 못했어요', true); }
@@ -3719,19 +3838,19 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
   const bodyX = PAD + LAB_W, bodyW = W - PAD - bodyX;
   // 날짜 하나의 배치와 높이 (그리기 전에 재요)
-  function dayBlock(ctx, d) {
+  function dayBlock(ctx, d, cols) {
     ctx.font = font(800, MPX); const mw = ctx.measureText('부족 99').width + MPX * 0.8 + 16;
     ctx.font = font(600, Math.round(NPX * 0.78)); const gw = ctx.measureText('게스트').width + NPX * 0.45;
     ctx.font = font(500, NPX);
     const lines = [], off = [];
     d.cells.forEach((c, i) => {
-      if (!c || c.hide) { off.push(COLS[i][2]); return; }
+      if (!c || c.hide) { off.push(cols[i][2]); return; }
       const sh = isShort(c), maxW = bodyW - (sh ? mw : 0);
       const nm = c.names.length ? wrapNames(ctx, c.names, maxW) : [];
       const gs = c.guests.length ? wrapNames(ctx, c.guests, maxW - gw) : [];
       lines.push({ i, c, sh, nm, gs, gw, h: 16 + 44 + Math.max(1, nm.length + gs.length) * NLH + 14 });
     });
-    return { d, lines, off, h: 78 + lines.reduce((a, l) => a + l.h, 0) + (off.length ? 56 : 0) + 10 };
+    return { d, cols, lines, off, h: 78 + lines.reduce((a, l) => a + l.h, 0) + (off.length ? 56 : 0) + 10 };
   }
   function drawPage(blocks, label) {
     const H = TITLE_H + blocks.reduce((a, b) => a + b.h, 0) + FOOT_H;
@@ -3742,7 +3861,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
     ctx.fillStyle = INK; ctx.font = font(800, 50); ctx.fillText(label, PAD, 90);
     let y = TITLE_H;
-    blocks.forEach(({ d, lines, off, h }) => {
+    blocks.forEach(({ d, cols, lines, off, h }) => {
       ctx.fillStyle = INK; ctx.fillRect(PAD, y, W - PAD * 2, 3);
       ctx.font = font(800, 42); ctx.fillText(md(d.ds), PAD, y + 56);
       const dw = ctx.measureText(md(d.ds)).width;
@@ -3750,7 +3869,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       let ly = y + 78;
       lines.forEach(({ i, c, sh, nm, gs, gw, h: lh }, k) => {
         if (k) { ctx.fillStyle = RULE; ctx.fillRect(PAD, ly, W - PAD * 2, 1.5); }
-        ctx.fillStyle = INK; ctx.font = font(800, 32); ctx.fillText(COLS[i][2], PAD + 12, ly + 48);
+        ctx.fillStyle = INK; ctx.font = font(800, 32); ctx.fillText(cols[i][2], PAD + 12, ly + 48);
         // 첫 줄: 인원(작은 회색) · 데이 이름 · 신청
         let ex = bodyX;
         ctx.fillStyle = GREY; ctx.font = font(500, 30); ctx.fillText(`${c.n}명`, ex, ly + 48); ex += ctx.measureText(`${c.n}명`).width + 20;
@@ -3780,9 +3899,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     return cv;
   }
   // 이미지 한 장: 기간의 모든 날짜를 아래로 이어 붙여요
-  function drawImage(m) {
+  function drawImage(all) {
+    const m = publicOnly(all);
     const probe = document.createElement('canvas').getContext('2d');
-    const blocks = m.days.map(d => dayBlock(probe, d));
+    const blocks = m.days.map(d => dayBlock(probe, d, m.cols));
     const from = m.days[0].ds, to = m.days[m.days.length - 1].ds;
     return drawPage(blocks, `${from === to ? md(from) : `${md(from)}~${md(to)}`} 스케줄`);
   }
@@ -4166,7 +4286,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const actions = [{ label: '출근표에서 보기', onClick: c => { c(); A.goDay(e.date, e.wp); } }];
     if (e.shift && !seeking(e) && remain(e.date)) actions.push({ label: '대타 구하기', kind: 'primary', onClick: c => { c(); seek(e); } });
     else if (seeking(e)) actions.push({ label: '대타 글 내리기', kind: 'danger', onClick: c => { c(); withdraw(e, sw); } });
-    if (A.shiftTime && e.wp === '데빌' && bizDay() <= e.date) {
+    if (A.shiftTime && A.hasNight(e.wp) && bizDay() <= e.date) {
       const kinds = [e.shift && 'day', e.night && 'night'].filter(Boolean);
       kinds.forEach((k, n) => actions.splice(1 + n, 0, { label: kinds.length > 1 ? (k === 'day' ? '주간 시간 바꾸기' : '야간 시간 바꾸기') : '시간 바꾸기', onClick: c => { c(); editTime(e, k, d); } }));
     }
@@ -4177,7 +4297,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // 영업일: 한국 시간 06시 전이면 전날 (DB set_my_shift_time 과 같은 기준)
   const bizDay = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
 
-  // 근무 시간 바꾸기 (데빌 주간 shifts / 야간 night_members). 비우면 기본 시간으로 돌아가요
+  // 근무 시간 바꾸기 (야간이 있는 매장: 주간 shifts / 야간 night_members). 비우면 기본 시간으로 돌아가요
   function editTime(e, kind, d) {
     const x = kind === 'night' ? e.night : e.shift;
     let st = x.start || '', en = x.end || '';
@@ -4898,7 +5018,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 {
   const A = window.App;
   const esc = A.esc;
-  const STORES = A.FLOORS.map(f => f[0]);          // 데빌 → 메이드 → 마츠리
+  const STORES = () => A.openStores();             // 가린 매장은 관리자가 낼 때도 빼요 (서버도 받지 않아요)
   const ANY = '상관없음', NO = '출근불가능';
   const N_OK = '가능', N_NO = '불가능';              // DB 값 (화면 글자는 가능 / 불가)
   let subYM = null;                                  // 고른 달 (처음엔 startYM)
@@ -4930,9 +5050,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
   function choiceBtn(ds, v, cur) {
     const on = cur === v, label = A.fmt(ds);
-    if (STORES.includes(v)) {
+    if (STORES().includes(v)) {
       const t = A.THEMES[v];
-      return `<button class="sb-c" data-d="${ds}" data-c="${v}" aria-pressed="${on}" aria-label="${label} ${A.storeName(v)}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(v)}" alt=""><span>${v}</span></button>`;
+      return `<button class="sb-c" data-d="${ds}" data-c="${esc(v)}" aria-pressed="${on}" aria-label="${label} ${esc(A.storeName(v))}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(v)}" alt=""><span>${esc(v)}</span></button>`;
     }
     const any = v === ANY;
     return `<button class="sb-c ${any ? 'any' : 'no'}" data-d="${ds}" data-c="${v}" aria-pressed="${on}" aria-label="${label} ${any ? ANY : '출근 불가'}"><span>${any ? ANY : '불가'}</span></button>`;
@@ -4947,7 +5067,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
   function renderForm(el, ym, dates, nights, map, key) {
     const m = monOf(ym);
-    const rows = dates.map(ds => `<div class="sb-row sb-d" role="group" aria-label="${A.fmt(ds)}">${dateLbl(ds)}<div class="sb-cs">${[...STORES, ANY, NO].map(v => choiceBtn(ds, v, map['d:' + ds])).join('')}</div></div>`).join('');
+    const rows = dates.map(ds => `<div class="sb-row sb-d" role="group" aria-label="${A.fmt(ds)}">${dateLbl(ds)}<div class="sb-cs" style="--n:${STORES().length + 2}">${[...STORES(), ANY, NO].map(v => choiceBtn(ds, v, map['d:' + ds])).join('')}</div></div>`).join('');
     el.innerHTML = `${A.pageHead(`${m}월 시프트 제출`)}${monthBar(ym)}
       <div class="sb-stat"><span class="tag green">제출 받는 중</span><b data-s="cnt"></b></div>
       <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${dates.length}" aria-label="고른 날"><i></i></div>
@@ -5007,7 +5127,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const cnt = v => dates.filter(d => saved['d:' + d] === v).length;
     const done = dates.filter(d => saved['d:' + d]).length, blank = dates.length - done;
     const row = (inner, n, unit = '일') => `<div class="lrow sb-sum"><span class="lm"><span class="lt">${inner}</span></span><span class="la"><b>${n}${unit}</b></span></div>`;
-    const sums = STORES.map(wp => row(`<img class="sb-lg" src="${A.logo(wp)}" alt="">${esc(A.storeName(wp))}`, cnt(wp))).join('')
+    const sums = STORES().map(wp => row(`<img class="sb-lg" src="${A.logo(wp)}" alt="">${esc(A.storeName(wp))}`, cnt(wp))).join('')
       + row(ANY, cnt(ANY)) + row('출근 불가', cnt(NO)) + (blank ? row('미선택', blank) : '');
     const nOk = nights.filter(n => saved['n:' + n.id] === N_OK).length, nNo = nights.filter(n => saved['n:' + n.id] === N_NO).length, nNone = nights.length - nOk - nNo;
     el.innerHTML = `${A.pageHead(`${m}월 시프트 제출 완료`, '마감 전까지 수정 가능')}${monthBar(ym)}
@@ -5046,7 +5166,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         bindMonthBar(el);
         return;
       }
-      const [nights, saved] = await Promise.all([A.store.nightQuestions(ym), A.store.submission(ym)]);
+      const [allNights, saved] = await Promise.all([A.store.nightQuestions(ym), A.store.submission(ym)]);
+      const nights = allNights.filter(n => !A.isHidden(n.wp));
       const dates = monthDates(ym), key = `${s.id}|${ym}`;
       if (Object.keys(saved).length && !editing[key]) { renderDone(el, ym, dates, nights, saved, key); return; }
       const map = picks[key] || (picks[key] = { ...saved });
@@ -5061,7 +5182,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 {
   const A = window.App;
   const esc = A.esc, I = A.ICON;
-  const STORES = A.FLOORS.map(f => f[0]);           // 데빌 → 메이드 → 마츠리
+  const STORES = () => A.FLOORS.map(f => f[0]);
   const NIGHT_DEFAULT = '23:00-05:00';
   let admYM = null;                                   // 고른 달 (처음엔 다음 달)
   let query = '', filt = 'all', expanded = false;     // 직원 목록 상태
@@ -5227,7 +5348,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const md = ds => { const d = A.parse(ds); return `${d.getMonth() + 1}/${d.getDate()}`; };
     A.sheet({
       title: '요일로 추가',
-      html: `<label class="fld-l">매장<select class="fld" data-wp>${STORES.map(w => `<option>${esc(w)}</option>`).join('')}</select></label>
+      html: `<label class="fld-l">매장<select class="fld" data-wp>${STORES().map(w => `<option value="${esc(w)}">${A.optName(w)}</option>`).join('')}</select></label>
         <div class="ad-dow" role="group" aria-label="요일">${A.DAYS.map((d, i) => `<button type="button" data-dow="${i}" aria-pressed="${dows.has(i)}" class="${dows.has(i) ? 'on' : ''}">${d}</button>`).join('')}</div>
         <p class="ad-dowp" data-pv aria-live="polite"></p>
         <label class="fld-l">시간<input class="fld" data-h value="${NIGHT_DEFAULT}" placeholder="예: ${NIGHT_DEFAULT}" autocomplete="off"></label><p class="sheet-err" hidden></p>`,
@@ -5310,7 +5431,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     let busy = false;
     A.sheet({
       title: '날짜 추가',
-      html: `<div class="fld-row"><label class="fld-l">매장<select class="fld" data-wp>${STORES.map(w => `<option>${esc(w)}</option>`).join('')}</select></label>
+      html: `<div class="fld-row"><label class="fld-l">매장<select class="fld" data-wp>${STORES().map(w => `<option value="${esc(w)}">${A.optName(w)}</option>`).join('')}</select></label>
         <label class="fld-l">날짜<input class="fld" type="date" data-ds value="${sat}" min="${days[0]}" max="${days[days.length - 1]}"></label></div>
         <label class="fld-l">시간<input class="fld" data-h value="${NIGHT_DEFAULT}" placeholder="예: ${NIGHT_DEFAULT}" autocomplete="off"></label><p class="sheet-err" hidden></p>`,
       actions: [{ label: '취소' }, { label: '추가', kind: 'primary', onClick: async (close, el) => {
@@ -5339,7 +5460,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       ${mrow(t('matrix'), '제출 표')}
       ${mrow(t('hopecal'), '매장별 희망 달력')}
       ${mrow(t('counts'), '근무일수')}
-      ${mrow(t('nights'), '데빌 야간 목록')}</div></section>
+      ${mrow(t('nights'), `${A.nightStores().length === 1 ? esc(A.nightStores()[0]) + ' ' : ''}야간 목록`)}</div></section>
     <section class="sec ad-sec"><div class="sec-h"><h2>인스타 올리기</h2></div><div class="menu-list">
       ${mrow('id="adExport"', '출근표 이미지')}</div></section>`;
   }
@@ -5350,6 +5471,64 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       const t = A.today();
       A.go('schedule', { view: 'day', date: A.ymOf(t) === ym ? t : ym + '-01' });
     };
+  }
+
+  // ── 매장: 가리기 · 보이기, 층 · 야간 · 인스타그램 · 색 고치기 (admin_set_store_hidden, admin_update_store) ──
+  // 색은 흰 글자가 읽히는 진한 색만. 원래 세 매장은 색이 화면과 그림에 박혀 있어서 고르지 않아요
+  const COLORS = [['#1f7a80', '청록'], ['#3d5a8c', '남색'], ['#6b5b95', '연보라'], ['#4d6b3c', '올리브'], ['#7a4b3a', '밤색'], ['#566573', '회청']];
+  function storesSec() {
+    if (!A.storesLive) return '';
+    const hid = A.FLOORS.some(([w]) => A.isHidden(w));
+    return `<section class="sec ad-sec" id="adStores"><div class="sec-h"><h2>매장</h2></div>${A.FLOORS.map(([w, fl]) => `<div class="lrow ad-st"><button class="ad-main" data-store="${esc(w)}" aria-label="${esc(w)} 고치기"><img class="ad-lg" src="${A.logo(w)}" alt=""><span class="lt">${esc(w)}</span>${fl ? `<span class="ad-fl">${esc(fl)}</span>` : ''}${A.hidTag(w)}</button><button class="btn sm hit" data-hide="${esc(w)}" aria-label="${esc(w)} ${A.isHidden(w) ? '보이기' : '가리기'}">${A.isHidden(w) ? '보이기' : '가리기'}</button>${I.chev}</div>`).join('')}${hid ? '<p class="tl-note">새 직원은 근무를 넣어야 이름이 가려져요</p>' : ''}</section>`;
+  }
+  function bindStores(el) {
+    el.querySelectorAll('[data-hide]').forEach(b => b.onclick = async () => {
+      const w = b.dataset.hide, hide = !A.isHidden(w);
+      if (!await A.confirm({ title: `${w}${A.josa(w, '을', '를')} ${hide ? '가릴까요?' : '손님과 직원에게 보일까요?'}`, text: hide ? '손님과 직원 화면에서 사라져요.\n근무는 그대로 남아요.' : '', ok: hide ? '가리기' : '보이기' })) return;
+      await withBusy(b, async () => {
+        if (await A.api.rpc('admin_set_store_hidden', { p_admin_id: me().id, p_name: w, p_hidden: hide }) === false) return;
+        await after(hide ? `${w}${A.josa(w, '을', '를')} 가렸어요` : `${w} 가리기를 풀었어요`);
+      });
+    });
+    el.querySelectorAll('[data-store]').forEach(b => b.onclick = () => openStore(b.dataset.store));
+  }
+  function openStore(w) {
+    const s = A.storeInfo(w), built = A.isBuilt(w);
+    let night = !!s.night, color = s.color, busy = false;
+    const colors = COLORS.some(c => c[0] === s.color) ? COLORS : [[s.color, '지금 색'], ...COLORS];
+    A.sheet({
+      title: w,
+      html: `<label class="fld-l">층 (선택)<input class="fld" data-fl maxlength="6" autocomplete="off" value="${esc(s.floor || '')}" placeholder="예: 3층"></label>
+        <label class="fld-l">인스타그램 (선택)<input class="fld" data-ig maxlength="200" autocomplete="off" autocapitalize="none" value="${esc(s.instagram || '')}" placeholder="아이디 또는 링크"></label>
+        <div class="fld-l">야간<div class="seg" role="group" aria-label="야간"><button type="button" data-n="0">없음</button><button type="button" data-n="1">있음</button></div></div>
+        ${built ? '' : `<div class="fld-l">색<div class="ad-cols" role="group" aria-label="색">${colors.map(([c, n]) => `<button type="button" data-c="${c}" aria-label="${n}" style="--c:${c}">${I.check}</button>`).join('')}</div></div>`}
+        <p class="sheet-err" hidden></p>`,
+      onOpen: el => {
+        const paint = () => {
+          el.querySelectorAll('[data-n]').forEach(b => { const on = (b.dataset.n === '1') === night; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+          el.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === color)));
+        };
+        el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { night = b.dataset.n === '1'; paint(); });
+        el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { color = b.dataset.c; paint(); });
+        paint();
+      },
+      actions: [{ label: '취소' }, { label: '저장', kind: 'primary', onClick: async (close, el) => {
+        if (busy) return;
+        const fl = el.querySelector('[data-fl]').value.trim(), ig = el.querySelector('[data-ig]').value.trim(), patch = {};
+        // 바꾼 칸만 보내요. 다른 관리자가 같은 때 고친 칸을 덮지 않게
+        if (fl !== (s.floor || '')) patch.floor = fl;
+        if (ig !== (s.instagram || '')) patch.instagram = ig;
+        if (night !== !!s.night) patch.night = night;
+        if (color !== s.color) patch.color = color;
+        if (!Object.keys(patch).length) { close(); return; }
+        busy = true;
+        const r = await A.api.rpc('admin_update_store', { p_admin_id: me().id, p_name: w, p_patch: patch });
+        busy = false;
+        if (r === false) return;
+        close();
+        await after('매장을 고쳤어요');
+      } }],
+    });
   }
 
   // ── 메이트유 연결: 연결 · 미연결 수, 미연결 먼저 보이는 목록, 미연결 전체에게 알림 (2026-12-10 사장님: 연결을 더 세게) ──
@@ -5561,11 +5740,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       const done = new Set(answers.map(a => a.staffId));
       el.innerHTML = `${A.pageHead('관리')}
         <div class="datebar sb-mbar"><button class="nav" data-m="-1" aria-label="이전 달">${I.prev}</button><div class="dlabel">${ymLabel(ym)}</div><button class="nav" data-m="1" aria-label="다음 달">${I.next}</button></div>
-        ${scheduleSec(ym, st, staff, answers, hasV2)}${nightsSec(nights, answers)}${toolsSec(ym)}${linkSec(staff, hasV2)}${staffSec(staff)}`;
+        ${scheduleSec(ym, st, staff, answers, hasV2)}${nightsSec(nights, answers)}${toolsSec(ym)}${storesSec()}${linkSec(staff, hasV2)}${staffSec(staff)}`;
       el.querySelectorAll('.sb-mbar [data-m]').forEach(b => b.onclick = () => { admYM = A.ymShift(admYM, +b.dataset.m); A.render(); });
       bindSchedule(el, ym, staff.filter(s => !done.has(s.id)).length);
       bindNights(el, ym, nights, answers);
       bindTools(el, ym, staff);
+      bindStores(el);
       bindLink(el, staff);
       bindStaff(el, staff);
     },
@@ -5579,11 +5759,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 {
   const A = window.App;
   const coll = new Intl.Collator('ko');
-  const WPS = () => A.FLOORS.map(f => f[0]);                      // 데빌 → 메이드 → 마츠리
+  const WPS = () => A.FLOORS.map(f => f[0]);
   const floorIdx = wp => { const i = WPS().indexOf(wp); return i < 0 ? 9 : i; };
   // 제출 값 → 칸 색 이름 (노랑 없음: 상관없음은 연한 초록, 출근불가능은 연한 빨강)
-  const PK = { '데빌': 'devil', '메이드': 'maid', '마츠리': 'matsuri', '상관없음': 'any', '출근불가능': 'off' };
-  const SHORT = { '데빌': '데', '메이드': '메', '마츠리': '마', '상관없음': '상' };
+  const PK = c => c === '상관없음' ? 'any' : c === '출근불가능' ? 'off' : WPS().includes(c) ? A.themeKey(c) : 'none';
+  // 표 한 칸 줄임말: 첫 글자. 첫 글자가 겹치는 매장은 두 글자
+  const SHORT = c => { if (c === '상관없음') return '상'; const f = A.firstSyl(c); return ['상관없음', ...WPS()].some(w => w !== c && A.firstSyl(w) === f) ? [...c].slice(0, 2).join('') : f; };
   const monthDays = ym => { const [y, m] = ym.split('-').map(Number); const n = new Date(y, m, 0).getDate(); return Array.from({ length: n }, (_, i) => `${ym}-${A.pad(i + 1)}`); };
   const ymLabel = ym => { const [y, m] = ym.split('-').map(Number); return `${y}년 ${m}월`; };
   const dowCls = ds => { const w = A.parse(ds).getDay(); return w === 0 ? 'sun' : w === 6 ? 'sat' : ''; };
@@ -5607,7 +5788,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const headRow = days => `<thead><tr><th class="tl-nc" scope="col">이름</th>${days.map(ds => { const d = A.parse(ds);
     return `<th class="${dowCls(ds)}" scope="col">${d.getDate()}<small>${A.DAYS[d.getDay()]}</small></th>`; }).join('')}</tr></thead>`;
   const legend = items => `<div class="tl-legend">${items.map(([k, t, sw = '']) => `<span><i class="pf-${k}">${A.esc(sw)}</i>${A.esc(t)}</span>`).join('')}</div>`;
-  const PREF_LEGEND = [['devil', '데빌'], ['maid', '메이드'], ['matsuri', '마츠리'], ['any', '상관없음'], ['off', '출근불가능']];
+  const prefLegend = () => [...WPS(), '상관없음', '출근불가능'].map(c => [PK(c), c]);
   // 날짜별 희망 (d:YYYY-MM-DD) → {staffId: {ds: choice}}
   const dayPrefs = ans => { const p = {}; ans.forEach(a => { if (a.qkey && a.qkey.startsWith('d:')) (p[a.staffId] = p[a.staffId] || {})[a.qkey.slice(2)] = a.choice; }); return p; };
 
@@ -5623,19 +5804,19 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const asn = {};
     days.forEach(ds => WPS().forEach(wp => A.store.day(ds, wp).shifts.forEach(s => { if (s.staffId != null) (asn[s.staffId] = asn[s.staffId] || {})[ds] = wp; })));
     const pref = dayPrefs(ans);
-    const opts = cur => `<option value="">-</option>${WPS().map(w => `<option value="${w}"${w === cur ? ' selected' : ''}>${w}</option>`).join('')}`;
+    const opts = cur => `<option value="">-</option>${WPS().map(w => `<option value="${A.esc(w)}"${w === cur ? ' selected' : ''}>${A.esc(w)}</option>`).join('')}`;
     const rows = staff.map(s => `<tr><th class="tl-nc" scope="row">${A.esc(s.name)}</th>${days.map(ds => {
       const cur = (asn[s.id] || {})[ds] || '', p = (pref[s.id] || {})[ds] || '';
-      return `<td class="bx-c${p ? ' pf-' + PK[p] : ''}"><select class="bx-sel${cur ? ' as-' + A.themeKey(cur) : ''}" data-sid="${s.id}" data-d="${ds}" data-cur="${cur}" aria-label="${A.esc(s.name)} ${A.fmtShort(ds)}">${opts(cur)}</select></td>`;
+      return `<td class="bx-c${p ? ' pf-' + PK(p) : ''}"><select class="bx-sel${cur ? ' as-' + A.themeKey(cur) : ''}" data-sid="${s.id}" data-d="${ds}" data-cur="${cur}" aria-label="${A.esc(s.name)} ${A.fmtShort(ds)}">${opts(cur)}</select></td>`;
     }).join('')}</tr>`).join('');
-    t.top.innerHTML = legend(PREF_LEGEND.map(([k, l]) => [k, l, k === 'off' ? '-' : ''])) + '<p class="tl-note">연한 칸 희망, 진한 칸 배정</p>';
+    t.top.innerHTML = legend(prefLegend().map(([k, l]) => [k, l + (A.isHidden(l) ? ' 가림' : ''), k === 'off' ? '-' : ''])) + '<p class="tl-note">연한 칸 희망, 진한 칸 배정</p>';
     t.body.innerHTML = `<table class="tl-mx bx">${headRow(days)}<tbody>${rows}</tbody></table>`;
     t.body.addEventListener('change', async e => {
       const sel = e.target.closest && e.target.closest('select.bx-sel');
       if (!sel) return;
       const sid = Number(sel.dataset.sid), ds = sel.dataset.d, wp = sel.value, prev = sel.dataset.cur || '';
       sel.disabled = true;
-      const r = await A.api.rpc('admin_set_assignment', { p_admin_id: adminId(), p_date: ds, p_staff_id: sid, p_workplace: wp || null });
+      const r = await A.api.rpc('admin_set_assignment', { p_admin_id: adminId(), p_date: ds, p_staff_id: sid, p_workplace: wp || null, ...(A.storesLive ? { p_all: true } : {}) });
       sel.disabled = false;
       if (r === false) { sel.value = prev; return; }
       // 이 칸만 바꿔요 (표 전체를 다시 읽으면 스크롤·선택이 풀리고, 빠르게 두 번 고르면 순서가 엉켜요)
@@ -5656,10 +5837,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const answered = new Set(ans.map(a => a.staffId));
     const rows = A.store.staff().filter(s => answered.has(s.id));
     if (!rows.length) { t.body.innerHTML = none('제출한 사람이 없어요'); return; }
-    t.top.innerHTML = legend(PREF_LEGEND.slice(0, 4).map(([k, l]) => [k, l, SHORT[l]]));
+    t.top.innerHTML = legend(prefLegend().slice(0, -1).map(([k, l]) => [k, l + (A.isHidden(l) ? ' 가림' : ''), SHORT(l)]));
     t.body.innerHTML = `<table class="tl-mx mx">${headRow(days)}<tbody>${rows.map(s => `<tr><th class="tl-nc" scope="row">${A.esc(s.name)}</th>${days.map(ds => {
       const c = (pref[s.id] || {})[ds] || '', show = c && c !== '출근불가능';
-      return `<td class="mx-c${show ? ' pf-' + PK[c] : ''}"${show ? ` title="${A.esc(c)}"` : ''}>${show ? A.esc(SHORT[c] || c) : ''}</td>`;
+      return `<td class="mx-c${show ? ' pf-' + PK(c) : ''}"${show ? ` title="${A.esc(c)}"` : ''}>${show ? A.esc(SHORT(c)) : ''}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   }
 
@@ -5672,8 +5853,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const [y, m] = ym.split('-').map(Number);
     const days = monthDays(ym), first = new Date(y, m - 1, 1).getDay();
     const draw = () => {
-      t.top.innerHTML = `<div class="chips tl-chips" role="group" aria-label="매장">${A.FLOORS.map(([w, fl]) => { const th = A.THEMES[w];
-        return `<button class="chip${w === wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wp}" style="--c:${th.c};--cs:${th.cs};--ci:${th.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${w}</b><small>${fl}</small></span></button>`; }).join('')}</div>
+      t.top.innerHTML = `<div class="chips tl-chips" style="--n:${WPS().length}" role="group" aria-label="매장">${A.FLOORS.map(([w, fl]) => { const th = A.THEMES[w];
+        return `<button class="chip${w === wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wp}" style="--c:${th.c};--cs:${th.cs};--ci:${th.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${A.esc(w)}</b><small>${A.esc([fl, A.isHidden(w) ? '가림' : ''].filter(Boolean).join(' '))}</small></span></button>`; }).join('')}</div>
         <div class="tl-legend"><span><b>진한 이름</b> ${A.esc(wp)} 희망</span><span><span class="hc-any">흐린 이름</span> 상관없음</span></div>`;
       t.top.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { wp = b.dataset.w; draw(); });
       const by = {};
@@ -5852,7 +6033,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 // ── js/33-export.js ──
 // 출근표 이미지 (누구나: 관리자 메뉴 · 월간 보기): 배경 그림 위에 실제 일정을 캔버스로 그려 PNG 로 저장해요.
 // 관리자가 아니면 공개 전 달이 걸린 범위는 잠가요.
-// 범위는 2주(매장별) · 1주(3개 층) · 1일(3개 층, 쉬는 층은 휴무), 크기는 스토리 1080×1920 · 게시글 1080×1350 비율로 두 배 크게 저장해요.
+// 배경 그림이 있는 세 매장: 범위는 2주(매장별) · 1주(3개 층) · 1일(3개 층, 쉬는 층은 휴무), 크기는 스토리 1080×1920 · 게시글 1080×1350 비율로 두 배 크게 저장해요.
+// 그림이 없는 매장은 매장 색 바탕에 표를 직접 그려요 (2주 · 1주 · 1일 모두 그 매장만).
+// 가린 매장은 관리자에게도 고르는 칸에 없어요. 밖에 올리는 그림이라서요.
 // 배경은 assets/export-*.jpg, 칸과 패널 자리는 LAYOUT 표 (1080 기준 px) 에 있어요.
 {
   const A = window.App;
@@ -5868,9 +6051,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     '메이드': { ink: '#231318', sub: '#7d5563', ac: '#e0407f', ev: '#e0407f', off: '휴무', head: [217, 64, 121] },
     '마츠리': { ink: '#33140f', sub: '#8a4a3c', ac: '#d3261b', ev: '#d3261b', off: '휴무', head: [224, 69, 46] },
   };
-  const PANEL_INK = '#231318', PANEL_LINE = '#e3b7c3';
+  const DARK_INK = '#231f20', PANEL_INK = '#231318', PANEL_LINE = '#e3b7c3';
   // 1주 · 1일 그림은 세 층 모두 연한 메이드 톤이라 글자를 진하게 써요
-  const pale = wp => ({ ...TH[wp], ink: PANEL_INK, sub: TH['메이드'].sub, ev: TH[wp].ac });
+  const pale = wp => (TH[wp] ? { ...TH[wp], ink: PANEL_INK, sub: TH['메이드'].sub, ev: TH[wp].ac } : thOf(wp));
+  // 그림이 없는 매장: DB 의 매장 색으로
+  const thOf = wp => TH[wp] || { ink: '#231f20', sub: '#6f6a70', ac: A.THEMES[wp].c, ev: A.THEMES[wp].ci, off: '휴무' };
 
   // title: [x, y, w, h, 글자색] · x/y: 칸 경계 (2주) · week: 매장별 [칸 경계, 칸 위, 칸 아래, 요일 줄 위] (1주) · panels: 층 순서대로 [x, y, w, h] (1일) · labels: 층 이름판 [x, y, w, h]
   const LAYOUT = {
@@ -5886,7 +6071,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     'post-1d': { title: [313, 121, 455, 59, DARK], labels: [[430, 202, 219, 28], [430, 532, 219, 30], [430, 863, 219, 28]], panels: [[75, 252, 930, 256], [75, 584, 930, 256], [75, 913, 930, 249]], fs: 50 },
   };
 
-  const WPS = () => A.FLOORS.map(f => f[0]);
+  const WPS = () => A.openStores();
+  const ART = ['devil', 'maid', 'matsuri'];             // LAYOUT 의 week · panels · labels 순서
+  const arts = () => WPS().filter(wp => TH[wp]).map(wp => ({ wp, p: ART.indexOf(codeOf(wp)) }));
+  const plains = () => WPS().filter(wp => !TH[wp]);
   const codeOf = wp => A.FLOORS.find(f => f[0] === wp)[2];
   const addDays = (ds, n) => { const d = A.parse(ds); d.setDate(d.getDate() + n); return A.ymd(d); };
   const span = (from, n) => Array.from({ length: n }, (_, i) => addDays(from, i));
@@ -5895,9 +6083,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const isOpen = d => !d.closed && (d.shifts.length > 0 || d.slots.length > 0 || !!d.night);
   const nightOf = d => (d.night ? d.night.members.filter(m => !m.short) : []);
   // 아직 일정을 안 넣은 달은 쉬는 날이 아니라서 휴무 대신 비워 둬요
-  const hasMonth = ds => {
+  const hasMonth = (ds, wp) => {
+    const near = TH[wp] ? arts().map(a => a.wp) : [wp];
     const d = A.parse(ds), first = A.ymd(new Date(d.getFullYear(), d.getMonth(), 1)), n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    return span(first, n).some(x => WPS().some(w => { const i = A.store.day(x, w); return i.closed || isOpen(i); }));
+    return span(first, n).some(x => near.some(w => { const i = A.store.day(x, w); return i.closed || isOpen(i); }));
   };
 
   const rangeOf = o => {
@@ -5905,6 +6094,30 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const from = A.ymd(A.sundayOf(A.parse(o.ds)));
     return [from, addDays(from, o.scope === '2w' ? 13 : 6)];
   };
+  // 그림이 없는 매장의 자리표. 칸 경계는 야간이 있는 주면 8칸
+  function plainLayout(o) {
+    const story = o.fmt === 'story', [from, to] = rangeOf(o), days = span(from, Math.round((A.parse(to) - A.parse(from)) / 864e5) + 1);
+    const top = story ? 400 : 262, bot = story ? 1640 : 1150, title = story ? [90, 150, 900, 110, DARK_INK] : [90, 56, 900, 96, DARK_INK];
+    if (o.scope === '1d') return { title, panels: [[75, top - 30, 930, bot - top + 30]], fs: story ? 92 : 78, plain: true };
+    const n = days.some(ds => nightOf(A.store.day(ds, o.wp)).length) ? 8 : 7, x = Array.from({ length: n + 1 }, (_, i) => 54 + (972 / n) * i);
+    return { title, x, y: o.scope === '2w' ? [top, (top + bot) / 2, bot] : [top, bot], fs: o.scope === '2w' ? 36 : 40, plain: true };
+  }
+  function drawPlain(c, L, o, W, H) {
+    const t = A.THEMES[o.wp];
+    c.fillStyle = t.cs; c.fillRect(0, 0, W, H);
+    c.fillStyle = t.c; c.fillRect(0, 0, W, 18); c.fillRect(0, H - 18, W, 18);
+    const [, ty, , th] = L.title;
+    c.font = fontOf(F.body, 34); c.fillStyle = t.ci; c.fillText(o.wp, W / 2, ty + th + 26);
+    if (!L.x) { const [x, y, w, h] = L.panels[0]; c.fillStyle = '#fff'; roundRect(c, x, y, w, h, 18); c.fill(); return; }
+    const x0 = L.x[0], x1 = L.x[L.x.length - 1], y0 = L.y[0], y1 = L.y[L.y.length - 1];
+    c.fillStyle = '#fff'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+    c.fillStyle = t.c; c.fillRect(x0, y0 - 52, x1 - x0, 52);
+    c.fillStyle = '#fff'; c.font = fontOf(F.body, 27);
+    L.x.slice(0, -1).forEach((x, i) => c.fillText(i < 7 ? A.DAYS[i] : '야간', (x + L.x[i + 1]) / 2, y0 - 25));
+    c.fillStyle = t.c; c.globalAlpha = .28;
+    L.x.forEach(x => c.fillRect(x - .75, y0, 1.5, y1 - y0)); L.y.forEach(y => c.fillRect(x0, y - .75, x1 - x0, 1.5));
+    c.globalAlpha = 1;
+  }
   const keyOf = o => {
     if (o.scope === '2w') return `${o.fmt}-2w-${codeOf(o.wp)}`;
     return `${o.fmt}-${o.scope}`;
@@ -5937,6 +6150,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     return images.get(k);
   };
 
+  // 그림이 없는 매장의 로고 (DB 주소나 첫 글자). 밖의 그림은 crossOrigin 이라야 저장돼요. 안 되면 로고만 빠져요
+  const plainLogo = wp => new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = A.logo(wp); });
+
   // ── 칸 하나 = 줄 목록 ──
   const line = (kind, text) => ({ kind, text });
   const LINE_H = { date: 1.4, ev: 1, gl: .95, gn: 1.5 };
@@ -5952,7 +6168,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   };
   const dayLines = (ds, wp, dn) => {
     const d = A.store.day(ds, wp);
-    return [line('date', dn), ...(d.event ? [line('ev', d.event)] : []), ...(isOpen(d) ? people(d.shifts) : hasMonth(ds) ? [line('off', TH[wp].off)] : [])];
+    return [line('date', dn), ...(d.event ? [line('ev', d.event)] : []), ...(isOpen(d) ? people(d.shifts) : hasMonth(ds, wp) ? [line('off', thOf(wp).off)] : [])];
   };
   // 夜 칸: 그 주의 야간을 날짜마다 이어서 (금 · 토 이틀이면 두 묶음, 2026-11-25).
   // 이 칸이 길어져도 다른 칸 글자는 그대로 두고, 夜 칸만 따로 줄 간격을 좁히고(0.8배까지) 그래도 넘치면 글자를 줄여요(12까지)
@@ -6076,7 +6292,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const [px, py, pw, ph] = p, inX = px + 34, inW = pw - 68, name = fs0 * .64;
     whiten(c, p);
     let top = py + 22, h = ph - 44;
-    if (!isOpen(d)) { if (hasMonth(ds)) { c.font = fontOf(F.body, fs0 * .8); c.fillStyle = th.sub; c.fillText(th.off, px + pw / 2, py + ph / 2); } return; }
+    if (!isOpen(d)) { if (hasMonth(ds, wp)) { c.font = fontOf(F.body, fs0 * .8); c.fillStyle = th.sub; c.fillText(th.off, px + pw / 2, py + ph / 2); } return; }
     if (d.event) { c.font = fontOf(F.body, fs0 * .56); c.fillStyle = th.ev; c.fillText(d.event, px + pw / 2, top + fs0 * .4); top += fs0 * .8; h -= fs0 * .8; }
     if (!night.length) { nameDots(c, [inX, top, inW, h], d.shifts, th, name); return; }
     const colW = (inW - 44) / 2, labelH = fs0 * .86, listH = h - labelH;
@@ -6086,21 +6302,21 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       c.font = fontOf(F.body, fs0 * .56); c.fillStyle = th.ac; c.fillText(label, x + colW / 2, top + labelH / 2);
       nameDots(c, [x, top + labelH, colW, listH], list, th, fs);
     });
-    c.fillStyle = PANEL_LINE; c.fillRect(px + pw / 2 - 1, top + 6, 2, h - 12);
+    c.fillStyle = TH[wp] ? PANEL_LINE : A.THEMES[wp].c + '47'; c.fillRect(px + pw / 2 - 1, top + 6, 2, h - 12);
   }
 
   function drawTwoWeeks(c, L, o, from) {
-    const th = TH[o.wp], hasNight = L.x.length === 9, weeks = [0, 7].map(n => span(addDays(from, n), 7));
+    const th = thOf(o.wp), hasNight = L.x.length === 9, weeks = L.y.slice(1).map((_, n) => span(addDays(from, n * 7), 7));
     const first = (ds, i, r) => { const d = A.parse(ds); return d.getDate() === 1 || (r === 0 && i === 0) ? `${d.getMonth() + 1}/${d.getDate()}` : d.getDate(); };
     const grid = weeks.map((days, r) => days.map((ds, i) => dayLines(ds, o.wp, first(ds, i, r))));
     const nights = hasNight ? weeks.map(days => nightSets(days, o.wp)) : [];
-    const lh = 1.55, all = grid.flat(), h = Math.min(L.y[1] - L.y[0], L.y[2] - L.y[1]), fs = fitSize(all, h, L.fs, lh), sq = squeeze(all, h, fs, lh);
+    const lh = 1.55, all = grid.flat(), h = Math.min(...L.y.slice(1).map((y, i) => y - L.y[i])), fs = fitSize(all, h, L.fs, lh), sq = squeeze(all, h, fs, lh);
     grid.forEach((row, r) => row.forEach((ls, i) => drawCell(c, L.x[i], L.y[r], L.x[i + 1] - L.x[i], ls, th, fs, lh, sq)));
     nights.forEach((sets, r) => drawNight(c, L.x[7], L.y[r], L.x[8] - L.x[7], h, sets, th, fs, lh, sq));
   }
   function drawWeek(c, L, from) {
     const days = span(from, 7), lh = 1.32;
-    const floors = WPS().map((wp, p) => {
+    const floors = arts().map(({ wp, p }) => {
       const [x, y0, y1, hy] = L.week[p], cells = days.map(ds => dayLines(ds, wp, A.parse(ds).getDate()));
       whiten(c, [x[0], y0, x[x.length - 1] - x[0], y1 - y0]); headTint(c, x, hy, y0, TH[wp].head);
       return { wp, x, y0, h: y1 - y0, cells, night: x.length === 9 ? nightSets(days, wp) : [] };
@@ -6122,6 +6338,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const [cx, cy, d] = L.logo || [W / 2, b + free * .47, Math.round(Math.max(120, Math.min(220, free * .78)))];
     const k = d / Math.max(img.width, img.height), w = img.width * k, h = img.height * k;
     c.save();
+    if (L.plain) { const r = d * .34; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip(); c.drawImage(img, cx - r, cy - r, r * 2, r * 2); c.restore(); return; }
     c.shadowColor = 'rgba(40,10,20,.22)'; c.shadowBlur = 10; c.shadowOffsetY = 2;
     c.drawImage(img, cx - w / 2, cy - h / 2, w, h);
     c.restore();
@@ -6129,28 +6346,29 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
   // 옵션 { scope:'2w'|'1w'|'1d', fmt:'story'|'post', wp, ds, fonts? } → 캔버스. 일정은 미리 불러 둔 뒤 불러요
   async function render(o) {
-    const key = keyOf(o), L = LAYOUT[key], [W, H] = SIZE[o.fmt], title = titleOf(o), [from, to] = rangeOf(o);
+    const plain = !TH[o.wp], key = plain ? '' : keyOf(o), L = plain ? plainLayout(o) : LAYOUT[key], [W, H] = SIZE[o.fmt], title = titleOf(o), [from, to] = rangeOf(o);
     const days = span(from, Math.round((A.parse(to) - A.parse(from)) / 864e5) + 1);
-    const names = days.flatMap(ds => WPS().flatMap(w => { const d = A.store.day(ds, w); return [...d.shifts.map(s => s.name), ...nightOf(d).map(m => m.name), d.event || '']; })).join('');
+    const names = days.flatMap(ds => (plain ? [o.wp] : arts().map(a => a.wp)).flatMap(w => { const d = A.store.day(ds, w); return [...d.shifts.map(s => s.name), ...nightOf(d).map(m => m.name), d.event || '']; })).join('');
     const fonts = o.fonts || FONT;
-    const [img, logo] = await Promise.all([imageOf(key), logoOf(o.scope === '2w' ? codeOf(o.wp) : 'maid'), fontsFor(`${title}${names}층데빌메이드마츠리휴무폐업게스트주간야간0123456789/·`, fonts)]);
+    const [img, logo] = await Promise.all([plain ? null : imageOf(key), plain ? plainLogo(o.wp) : logoOf(o.scope === '2w' ? codeOf(o.wp) : 'maid'), fontsFor(`${title}${names}${plain ? o.wp + '일월화수목금토' : ''}층데빌메이드마츠리휴무폐업게스트주간야간0123456789/·`, fonts)]);
     F = fonts;
     const cv = document.createElement('canvas'); cv.width = W * SCALE; cv.height = H * SCALE;
     const c = cv.getContext('2d');
     c.scale(SCALE, SCALE); c.imageSmoothingQuality = 'high';
-    c.drawImage(img, 0, 0, W, H);
     c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (plain) drawPlain(c, L, o, W, H); else c.drawImage(img, 0, 0, W, H);
     const [tx, ty, tw, th, tc] = L.title;
     let tf = Math.min(54, Math.round(th * .62));
     do c.font = fontOf(F.title, tf); while (c.measureText(title).width > tw - 48 && --tf > 24);
     c.fillStyle = tc; c.fillText(title, tx + tw / 2, ty + th / 2, tw - 32);
     if (L.labels) {
       c.font = fontOf(F.body, L.labels[0][3] * .86);
-      WPS().forEach((wp, i) => { const [x, y, w, h] = L.labels[i]; c.fillStyle = TH[wp].ac; c.fillText(`${A.floorOf(wp)} ${wp}`, x + w / 2, y + h / 2, w - 12); });
+      arts().forEach(({ wp, p }) => { const [x, y, w, h] = L.labels[p]; c.fillStyle = TH[wp].ac; c.fillText(A.floorName(wp), x + w / 2, y + h / 2, w - 12); });
     }
-    if (o.scope === '2w') drawTwoWeeks(c, L, o, from);
+    if (o.scope === '2w' || (plain && L.x)) drawTwoWeeks(c, L, o, from);
     else if (o.scope === '1w') drawWeek(c, L, from);
-    else WPS().forEach((wp, i) => drawPanel(c, L.panels[i], wp, o.ds, L.fs));
+    else if (plain) drawPanel(c, L.panels[0], o.wp, o.ds, L.fs);
+    else arts().forEach(({ wp, p }) => drawPanel(c, L.panels[p], wp, o.ds, L.fs));
     if (logo) drawLogo(c, L, W, H, logo);
     return cv;
   }
@@ -6167,7 +6385,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   };
 
   const FILE_SCOPE = { '2w': '2주', '1w': '1주', '1d': '1일' }, FILE_FMT = { story: '스토리', post: '게시글' };
-  const fileName = o => { const [from] = rangeOf(o), d = A.parse(from); return `출근표_${FILE_SCOPE[o.scope]}${o.scope === '2w' ? `_${o.wp}` : ''}_${d.getMonth() + 1}월${d.getDate()}일_${FILE_FMT[o.fmt]}.png`; };
+  const fileName = o => { const [from] = rangeOf(o), d = A.parse(from); return `출근표_${FILE_SCOPE[o.scope]}${o.scope === '2w' || !TH[o.wp] ? `_${o.wp}` : ''}_${d.getMonth() + 1}월${d.getDate()}일_${FILE_FMT[o.fmt]}.png`; };
 
   // o: { wp, ds } 처음 보여 줄 매장과 날짜 (없으면 맨 위 층 · 오늘)
   function open(o = {}) {
@@ -6176,8 +6394,15 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const seg = (k, items) => `<div class="seg" role="group" data-k="${k}">${items.map(([v, l]) => `<button data-v="${v}" class="${st[k] === v ? 'on' : ''}" aria-pressed="${st[k] === v}">${l}</button>`).join('')}</div>`;
     const stepOf = () => (st.scope === '1d' ? 1 : 7);
     const rangeLabel = () => { const [a, b] = rangeOf(st); return st.scope === '1d' ? A.fmt(a) : `${A.fmtShort(a)} – ${A.fmtShort(b)}`; };
+    // 매장 고르기: 2주는 매장마다. 1주 · 1일은 세 매장이 한 장이고, 그림이 없는 매장은 따로
+    const chips = () => {
+      const each = st.scope === '2w' ? WPS() : plains().length ? [...(arts().length ? [arts()[0].wp] : []), ...plains()] : [];
+      if (each.length < (st.scope === '2w' ? 1 : 2)) return '';
+      const joined = w => st.scope !== '2w' && !!TH[w], on = w => w === st.wp || (joined(w) && !!TH[st.wp]);
+      return `<div class="chips cp-chips${each.length > 3 ? ' many' : ''}" style="--n:${each.length}" role="group" aria-label="매장">${each.map(w => { const t = A.THEMES[joined(w) ? '전체' : w]; return `<button class="chip${on(w) ? ' on' : ''}" data-w="${A.esc(w)}" aria-pressed="${on(w)}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}">${joined(w) ? '' : `<img src="${A.logo(w)}" alt="">`}<span class="ct"><b>${joined(w) ? arts().map(a => A.esc(a.wp)).join(' · ') : A.esc(w)}</b></span></button>`; }).join('')}</div>`;
+    };
     const controls = () => `${seg('scope', [['2w', '2주'], ['1w', '1주'], ['1d', '1일']])}${seg('fmt', [['story', '스토리'], ['post', '게시글']])}
-      ${st.scope === '2w' ? `<div class="chips cp-chips" role="group" aria-label="매장">${A.FLOORS.map(([w]) => { const t = A.THEMES[w]; return `<button class="chip${w === st.wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === st.wp}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${A.esc(w)}</b></span></button>`; }).join('')}</div>` : ''}
+      ${chips()}
       <div class="ex-date"><button class="ex-nav prev" data-step="-1" aria-label="이전">${A.ICON.chev}</button><b>${A.esc(rangeLabel())}</b><button class="ex-nav" data-step="1" aria-label="다음">${A.ICON.chev}</button></div>`;
     const draw = async () => {
       const el = s.el, ctl = el.querySelector('.ex-ctl'), box = el.querySelector('.ex-prev'), btn = el.querySelector('.sheet-a .primary'), me = ++seq;

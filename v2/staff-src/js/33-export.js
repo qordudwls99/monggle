@@ -1,6 +1,8 @@
 // 출근표 이미지 (누구나: 관리자 메뉴 · 월간 보기): 배경 그림 위에 실제 일정을 캔버스로 그려 PNG 로 저장해요.
 // 관리자가 아니면 공개 전 달이 걸린 범위는 잠가요.
-// 범위는 2주(매장별) · 1주(3개 층) · 1일(3개 층, 쉬는 층은 휴무), 크기는 스토리 1080×1920 · 게시글 1080×1350 비율로 두 배 크게 저장해요.
+// 배경 그림이 있는 세 매장: 범위는 2주(매장별) · 1주(3개 층) · 1일(3개 층, 쉬는 층은 휴무), 크기는 스토리 1080×1920 · 게시글 1080×1350 비율로 두 배 크게 저장해요.
+// 그림이 없는 매장은 매장 색 바탕에 표를 직접 그려요 (2주 · 1주 · 1일 모두 그 매장만).
+// 가린 매장은 관리자에게도 고르는 칸에 없어요. 밖에 올리는 그림이라서요.
 // 배경은 assets/export-*.jpg, 칸과 패널 자리는 LAYOUT 표 (1080 기준 px) 에 있어요.
 {
   const A = window.App;
@@ -16,9 +18,11 @@
     '메이드': { ink: '#231318', sub: '#7d5563', ac: '#e0407f', ev: '#e0407f', off: '휴무', head: [217, 64, 121] },
     '마츠리': { ink: '#33140f', sub: '#8a4a3c', ac: '#d3261b', ev: '#d3261b', off: '휴무', head: [224, 69, 46] },
   };
-  const PANEL_INK = '#231318', PANEL_LINE = '#e3b7c3';
+  const DARK_INK = '#231f20', PANEL_INK = '#231318', PANEL_LINE = '#e3b7c3';
   // 1주 · 1일 그림은 세 층 모두 연한 메이드 톤이라 글자를 진하게 써요
-  const pale = wp => ({ ...TH[wp], ink: PANEL_INK, sub: TH['메이드'].sub, ev: TH[wp].ac });
+  const pale = wp => (TH[wp] ? { ...TH[wp], ink: PANEL_INK, sub: TH['메이드'].sub, ev: TH[wp].ac } : thOf(wp));
+  // 그림이 없는 매장: DB 의 매장 색으로
+  const thOf = wp => TH[wp] || { ink: '#231f20', sub: '#6f6a70', ac: A.THEMES[wp].c, ev: A.THEMES[wp].ci, off: '휴무' };
 
   // title: [x, y, w, h, 글자색] · x/y: 칸 경계 (2주) · week: 매장별 [칸 경계, 칸 위, 칸 아래, 요일 줄 위] (1주) · panels: 층 순서대로 [x, y, w, h] (1일) · labels: 층 이름판 [x, y, w, h]
   const LAYOUT = {
@@ -34,7 +38,10 @@
     'post-1d': { title: [313, 121, 455, 59, DARK], labels: [[430, 202, 219, 28], [430, 532, 219, 30], [430, 863, 219, 28]], panels: [[75, 252, 930, 256], [75, 584, 930, 256], [75, 913, 930, 249]], fs: 50 },
   };
 
-  const WPS = () => A.FLOORS.map(f => f[0]);
+  const WPS = () => A.openStores();
+  const ART = ['devil', 'maid', 'matsuri'];             // LAYOUT 의 week · panels · labels 순서
+  const arts = () => WPS().filter(wp => TH[wp]).map(wp => ({ wp, p: ART.indexOf(codeOf(wp)) }));
+  const plains = () => WPS().filter(wp => !TH[wp]);
   const codeOf = wp => A.FLOORS.find(f => f[0] === wp)[2];
   const addDays = (ds, n) => { const d = A.parse(ds); d.setDate(d.getDate() + n); return A.ymd(d); };
   const span = (from, n) => Array.from({ length: n }, (_, i) => addDays(from, i));
@@ -43,9 +50,10 @@
   const isOpen = d => !d.closed && (d.shifts.length > 0 || d.slots.length > 0 || !!d.night);
   const nightOf = d => (d.night ? d.night.members.filter(m => !m.short) : []);
   // 아직 일정을 안 넣은 달은 쉬는 날이 아니라서 휴무 대신 비워 둬요
-  const hasMonth = ds => {
+  const hasMonth = (ds, wp) => {
+    const near = TH[wp] ? arts().map(a => a.wp) : [wp];
     const d = A.parse(ds), first = A.ymd(new Date(d.getFullYear(), d.getMonth(), 1)), n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    return span(first, n).some(x => WPS().some(w => { const i = A.store.day(x, w); return i.closed || isOpen(i); }));
+    return span(first, n).some(x => near.some(w => { const i = A.store.day(x, w); return i.closed || isOpen(i); }));
   };
 
   const rangeOf = o => {
@@ -53,6 +61,30 @@
     const from = A.ymd(A.sundayOf(A.parse(o.ds)));
     return [from, addDays(from, o.scope === '2w' ? 13 : 6)];
   };
+  // 그림이 없는 매장의 자리표. 칸 경계는 야간이 있는 주면 8칸
+  function plainLayout(o) {
+    const story = o.fmt === 'story', [from, to] = rangeOf(o), days = span(from, Math.round((A.parse(to) - A.parse(from)) / 864e5) + 1);
+    const top = story ? 400 : 262, bot = story ? 1640 : 1150, title = story ? [90, 150, 900, 110, DARK_INK] : [90, 56, 900, 96, DARK_INK];
+    if (o.scope === '1d') return { title, panels: [[75, top - 30, 930, bot - top + 30]], fs: story ? 92 : 78, plain: true };
+    const n = days.some(ds => nightOf(A.store.day(ds, o.wp)).length) ? 8 : 7, x = Array.from({ length: n + 1 }, (_, i) => 54 + (972 / n) * i);
+    return { title, x, y: o.scope === '2w' ? [top, (top + bot) / 2, bot] : [top, bot], fs: o.scope === '2w' ? 36 : 40, plain: true };
+  }
+  function drawPlain(c, L, o, W, H) {
+    const t = A.THEMES[o.wp];
+    c.fillStyle = t.cs; c.fillRect(0, 0, W, H);
+    c.fillStyle = t.c; c.fillRect(0, 0, W, 18); c.fillRect(0, H - 18, W, 18);
+    const [, ty, , th] = L.title;
+    c.font = fontOf(F.body, 34); c.fillStyle = t.ci; c.fillText(o.wp, W / 2, ty + th + 26);
+    if (!L.x) { const [x, y, w, h] = L.panels[0]; c.fillStyle = '#fff'; roundRect(c, x, y, w, h, 18); c.fill(); return; }
+    const x0 = L.x[0], x1 = L.x[L.x.length - 1], y0 = L.y[0], y1 = L.y[L.y.length - 1];
+    c.fillStyle = '#fff'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+    c.fillStyle = t.c; c.fillRect(x0, y0 - 52, x1 - x0, 52);
+    c.fillStyle = '#fff'; c.font = fontOf(F.body, 27);
+    L.x.slice(0, -1).forEach((x, i) => c.fillText(i < 7 ? A.DAYS[i] : '야간', (x + L.x[i + 1]) / 2, y0 - 25));
+    c.fillStyle = t.c; c.globalAlpha = .28;
+    L.x.forEach(x => c.fillRect(x - .75, y0, 1.5, y1 - y0)); L.y.forEach(y => c.fillRect(x0, y - .75, x1 - x0, 1.5));
+    c.globalAlpha = 1;
+  }
   const keyOf = o => {
     if (o.scope === '2w') return `${o.fmt}-2w-${codeOf(o.wp)}`;
     return `${o.fmt}-${o.scope}`;
@@ -85,6 +117,9 @@
     return images.get(k);
   };
 
+  // 그림이 없는 매장의 로고 (DB 주소나 첫 글자). 밖의 그림은 crossOrigin 이라야 저장돼요. 안 되면 로고만 빠져요
+  const plainLogo = wp => new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = A.logo(wp); });
+
   // ── 칸 하나 = 줄 목록 ──
   const line = (kind, text) => ({ kind, text });
   const LINE_H = { date: 1.4, ev: 1, gl: .95, gn: 1.5 };
@@ -100,7 +135,7 @@
   };
   const dayLines = (ds, wp, dn) => {
     const d = A.store.day(ds, wp);
-    return [line('date', dn), ...(d.event ? [line('ev', d.event)] : []), ...(isOpen(d) ? people(d.shifts) : hasMonth(ds) ? [line('off', TH[wp].off)] : [])];
+    return [line('date', dn), ...(d.event ? [line('ev', d.event)] : []), ...(isOpen(d) ? people(d.shifts) : hasMonth(ds, wp) ? [line('off', thOf(wp).off)] : [])];
   };
   // 夜 칸: 그 주의 야간을 날짜마다 이어서 (금 · 토 이틀이면 두 묶음, 2026-11-25).
   // 이 칸이 길어져도 다른 칸 글자는 그대로 두고, 夜 칸만 따로 줄 간격을 좁히고(0.8배까지) 그래도 넘치면 글자를 줄여요(12까지)
@@ -224,7 +259,7 @@
     const [px, py, pw, ph] = p, inX = px + 34, inW = pw - 68, name = fs0 * .64;
     whiten(c, p);
     let top = py + 22, h = ph - 44;
-    if (!isOpen(d)) { if (hasMonth(ds)) { c.font = fontOf(F.body, fs0 * .8); c.fillStyle = th.sub; c.fillText(th.off, px + pw / 2, py + ph / 2); } return; }
+    if (!isOpen(d)) { if (hasMonth(ds, wp)) { c.font = fontOf(F.body, fs0 * .8); c.fillStyle = th.sub; c.fillText(th.off, px + pw / 2, py + ph / 2); } return; }
     if (d.event) { c.font = fontOf(F.body, fs0 * .56); c.fillStyle = th.ev; c.fillText(d.event, px + pw / 2, top + fs0 * .4); top += fs0 * .8; h -= fs0 * .8; }
     if (!night.length) { nameDots(c, [inX, top, inW, h], d.shifts, th, name); return; }
     const colW = (inW - 44) / 2, labelH = fs0 * .86, listH = h - labelH;
@@ -234,21 +269,21 @@
       c.font = fontOf(F.body, fs0 * .56); c.fillStyle = th.ac; c.fillText(label, x + colW / 2, top + labelH / 2);
       nameDots(c, [x, top + labelH, colW, listH], list, th, fs);
     });
-    c.fillStyle = PANEL_LINE; c.fillRect(px + pw / 2 - 1, top + 6, 2, h - 12);
+    c.fillStyle = TH[wp] ? PANEL_LINE : A.THEMES[wp].c + '47'; c.fillRect(px + pw / 2 - 1, top + 6, 2, h - 12);
   }
 
   function drawTwoWeeks(c, L, o, from) {
-    const th = TH[o.wp], hasNight = L.x.length === 9, weeks = [0, 7].map(n => span(addDays(from, n), 7));
+    const th = thOf(o.wp), hasNight = L.x.length === 9, weeks = L.y.slice(1).map((_, n) => span(addDays(from, n * 7), 7));
     const first = (ds, i, r) => { const d = A.parse(ds); return d.getDate() === 1 || (r === 0 && i === 0) ? `${d.getMonth() + 1}/${d.getDate()}` : d.getDate(); };
     const grid = weeks.map((days, r) => days.map((ds, i) => dayLines(ds, o.wp, first(ds, i, r))));
     const nights = hasNight ? weeks.map(days => nightSets(days, o.wp)) : [];
-    const lh = 1.55, all = grid.flat(), h = Math.min(L.y[1] - L.y[0], L.y[2] - L.y[1]), fs = fitSize(all, h, L.fs, lh), sq = squeeze(all, h, fs, lh);
+    const lh = 1.55, all = grid.flat(), h = Math.min(...L.y.slice(1).map((y, i) => y - L.y[i])), fs = fitSize(all, h, L.fs, lh), sq = squeeze(all, h, fs, lh);
     grid.forEach((row, r) => row.forEach((ls, i) => drawCell(c, L.x[i], L.y[r], L.x[i + 1] - L.x[i], ls, th, fs, lh, sq)));
     nights.forEach((sets, r) => drawNight(c, L.x[7], L.y[r], L.x[8] - L.x[7], h, sets, th, fs, lh, sq));
   }
   function drawWeek(c, L, from) {
     const days = span(from, 7), lh = 1.32;
-    const floors = WPS().map((wp, p) => {
+    const floors = arts().map(({ wp, p }) => {
       const [x, y0, y1, hy] = L.week[p], cells = days.map(ds => dayLines(ds, wp, A.parse(ds).getDate()));
       whiten(c, [x[0], y0, x[x.length - 1] - x[0], y1 - y0]); headTint(c, x, hy, y0, TH[wp].head);
       return { wp, x, y0, h: y1 - y0, cells, night: x.length === 9 ? nightSets(days, wp) : [] };
@@ -270,6 +305,7 @@
     const [cx, cy, d] = L.logo || [W / 2, b + free * .47, Math.round(Math.max(120, Math.min(220, free * .78)))];
     const k = d / Math.max(img.width, img.height), w = img.width * k, h = img.height * k;
     c.save();
+    if (L.plain) { const r = d * .34; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip(); c.drawImage(img, cx - r, cy - r, r * 2, r * 2); c.restore(); return; }
     c.shadowColor = 'rgba(40,10,20,.22)'; c.shadowBlur = 10; c.shadowOffsetY = 2;
     c.drawImage(img, cx - w / 2, cy - h / 2, w, h);
     c.restore();
@@ -277,28 +313,29 @@
 
   // 옵션 { scope:'2w'|'1w'|'1d', fmt:'story'|'post', wp, ds, fonts? } → 캔버스. 일정은 미리 불러 둔 뒤 불러요
   async function render(o) {
-    const key = keyOf(o), L = LAYOUT[key], [W, H] = SIZE[o.fmt], title = titleOf(o), [from, to] = rangeOf(o);
+    const plain = !TH[o.wp], key = plain ? '' : keyOf(o), L = plain ? plainLayout(o) : LAYOUT[key], [W, H] = SIZE[o.fmt], title = titleOf(o), [from, to] = rangeOf(o);
     const days = span(from, Math.round((A.parse(to) - A.parse(from)) / 864e5) + 1);
-    const names = days.flatMap(ds => WPS().flatMap(w => { const d = A.store.day(ds, w); return [...d.shifts.map(s => s.name), ...nightOf(d).map(m => m.name), d.event || '']; })).join('');
+    const names = days.flatMap(ds => (plain ? [o.wp] : arts().map(a => a.wp)).flatMap(w => { const d = A.store.day(ds, w); return [...d.shifts.map(s => s.name), ...nightOf(d).map(m => m.name), d.event || '']; })).join('');
     const fonts = o.fonts || FONT;
-    const [img, logo] = await Promise.all([imageOf(key), logoOf(o.scope === '2w' ? codeOf(o.wp) : 'maid'), fontsFor(`${title}${names}층데빌메이드마츠리휴무폐업게스트주간야간0123456789/·`, fonts)]);
+    const [img, logo] = await Promise.all([plain ? null : imageOf(key), plain ? plainLogo(o.wp) : logoOf(o.scope === '2w' ? codeOf(o.wp) : 'maid'), fontsFor(`${title}${names}${plain ? o.wp + '일월화수목금토' : ''}층데빌메이드마츠리휴무폐업게스트주간야간0123456789/·`, fonts)]);
     F = fonts;
     const cv = document.createElement('canvas'); cv.width = W * SCALE; cv.height = H * SCALE;
     const c = cv.getContext('2d');
     c.scale(SCALE, SCALE); c.imageSmoothingQuality = 'high';
-    c.drawImage(img, 0, 0, W, H);
     c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (plain) drawPlain(c, L, o, W, H); else c.drawImage(img, 0, 0, W, H);
     const [tx, ty, tw, th, tc] = L.title;
     let tf = Math.min(54, Math.round(th * .62));
     do c.font = fontOf(F.title, tf); while (c.measureText(title).width > tw - 48 && --tf > 24);
     c.fillStyle = tc; c.fillText(title, tx + tw / 2, ty + th / 2, tw - 32);
     if (L.labels) {
       c.font = fontOf(F.body, L.labels[0][3] * .86);
-      WPS().forEach((wp, i) => { const [x, y, w, h] = L.labels[i]; c.fillStyle = TH[wp].ac; c.fillText(`${A.floorOf(wp)} ${wp}`, x + w / 2, y + h / 2, w - 12); });
+      arts().forEach(({ wp, p }) => { const [x, y, w, h] = L.labels[p]; c.fillStyle = TH[wp].ac; c.fillText(A.floorName(wp), x + w / 2, y + h / 2, w - 12); });
     }
-    if (o.scope === '2w') drawTwoWeeks(c, L, o, from);
+    if (o.scope === '2w' || (plain && L.x)) drawTwoWeeks(c, L, o, from);
     else if (o.scope === '1w') drawWeek(c, L, from);
-    else WPS().forEach((wp, i) => drawPanel(c, L.panels[i], wp, o.ds, L.fs));
+    else if (plain) drawPanel(c, L.panels[0], o.wp, o.ds, L.fs);
+    else arts().forEach(({ wp, p }) => drawPanel(c, L.panels[p], wp, o.ds, L.fs));
     if (logo) drawLogo(c, L, W, H, logo);
     return cv;
   }
@@ -315,7 +352,7 @@
   };
 
   const FILE_SCOPE = { '2w': '2주', '1w': '1주', '1d': '1일' }, FILE_FMT = { story: '스토리', post: '게시글' };
-  const fileName = o => { const [from] = rangeOf(o), d = A.parse(from); return `출근표_${FILE_SCOPE[o.scope]}${o.scope === '2w' ? `_${o.wp}` : ''}_${d.getMonth() + 1}월${d.getDate()}일_${FILE_FMT[o.fmt]}.png`; };
+  const fileName = o => { const [from] = rangeOf(o), d = A.parse(from); return `출근표_${FILE_SCOPE[o.scope]}${o.scope === '2w' || !TH[o.wp] ? `_${o.wp}` : ''}_${d.getMonth() + 1}월${d.getDate()}일_${FILE_FMT[o.fmt]}.png`; };
 
   // o: { wp, ds } 처음 보여 줄 매장과 날짜 (없으면 맨 위 층 · 오늘)
   function open(o = {}) {
@@ -324,8 +361,15 @@
     const seg = (k, items) => `<div class="seg" role="group" data-k="${k}">${items.map(([v, l]) => `<button data-v="${v}" class="${st[k] === v ? 'on' : ''}" aria-pressed="${st[k] === v}">${l}</button>`).join('')}</div>`;
     const stepOf = () => (st.scope === '1d' ? 1 : 7);
     const rangeLabel = () => { const [a, b] = rangeOf(st); return st.scope === '1d' ? A.fmt(a) : `${A.fmtShort(a)} – ${A.fmtShort(b)}`; };
+    // 매장 고르기: 2주는 매장마다. 1주 · 1일은 세 매장이 한 장이고, 그림이 없는 매장은 따로
+    const chips = () => {
+      const each = st.scope === '2w' ? WPS() : plains().length ? [...(arts().length ? [arts()[0].wp] : []), ...plains()] : [];
+      if (each.length < (st.scope === '2w' ? 1 : 2)) return '';
+      const joined = w => st.scope !== '2w' && !!TH[w], on = w => w === st.wp || (joined(w) && !!TH[st.wp]);
+      return `<div class="chips cp-chips${each.length > 3 ? ' many' : ''}" style="--n:${each.length}" role="group" aria-label="매장">${each.map(w => { const t = A.THEMES[joined(w) ? '전체' : w]; return `<button class="chip${on(w) ? ' on' : ''}" data-w="${A.esc(w)}" aria-pressed="${on(w)}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}">${joined(w) ? '' : `<img src="${A.logo(w)}" alt="">`}<span class="ct"><b>${joined(w) ? arts().map(a => A.esc(a.wp)).join(' · ') : A.esc(w)}</b></span></button>`; }).join('')}</div>`;
+    };
     const controls = () => `${seg('scope', [['2w', '2주'], ['1w', '1주'], ['1d', '1일']])}${seg('fmt', [['story', '스토리'], ['post', '게시글']])}
-      ${st.scope === '2w' ? `<div class="chips cp-chips" role="group" aria-label="매장">${A.FLOORS.map(([w]) => { const t = A.THEMES[w]; return `<button class="chip${w === st.wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === st.wp}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${A.esc(w)}</b></span></button>`; }).join('')}</div>` : ''}
+      ${chips()}
       <div class="ex-date"><button class="ex-nav prev" data-step="-1" aria-label="이전">${A.ICON.chev}</button><b>${A.esc(rangeLabel())}</b><button class="ex-nav" data-step="1" aria-label="다음">${A.ICON.chev}</button></div>`;
     const draw = async () => {
       const el = s.el, ctl = el.querySelector('.ex-ctl'), box = el.querySelector('.ex-prev'), btn = el.querySelector('.sheet-a .primary'), me = ++seq;
