@@ -344,3 +344,11 @@ The user asked for this: a person typed in by name (because they aren't in the s
 - **Images that leave the app** (한눈에, 출근표 이미지) never contain a hidden store, even for admins. Stores without background art get a plain table in their own colour; the three-store art is unchanged.
 - **Known limit:** `Prefer: count=planned` returns the planner's estimate, so someone who already knows a name could guess a rough row count. Left as is.
 - `staff_directory()` leaves out staff whose shifts are all in hidden stores. A new person with no shift yet is still listed by name.
+
+## Private reads (2026-12-30, `supabase-v2-private-reads.sql`, applied some days after the page that sends the token)
+- Unpublished months (shifts, closures, events, nights, night members, applications): admins only. Swaps, comments, applications and night questions: signed-in staff. `submission_answer_view`: admins only; staff read their own answers with `my_submission`.
+- `_req_staff()` is true for any live session token in `x-moe-token`. A missing or dead token reads as a guest and returns empty rows, never an error, so an empty list can also mean the header was not sent.
+- `store.loadStatus()` drops a cached month when it turns published, because a staff member may have cached it empty.
+- A guest can no longer step into an unpublished month that already has shifts: the page takes its last day from `shift_view`, which now ends at the last published month.
+- To undo, run `supabase-v2-stores.sql` again. After running that file for any other reason, run this one again.
+- The emergency page (`?ui=old`) and the dev harness do not send a real token: swaps, night questions and submissions are empty there.

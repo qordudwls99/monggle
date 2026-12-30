@@ -1,0 +1,133 @@
+-- v2 공개 전 달 · 제출 답 · 대타를 로그인 없이 읽지 못하게 (2026-12-30 작성)
+-- 지금까지는 화면에서만 가렸고, 공개 키로 API 를 부르면 누구나 읽을 수 있었어요.
+--
+-- 바뀌는 것 (표와 쓰는 함수는 그대로)
+--   1) 근무 · 휴무 · 이벤트 · 야간 · 야간 멤버 · 빈자리 신청 뷰: 공개 전 달은 관리자에게만
+--   2) 대타 · 대타 댓글 · 빈자리 신청 · 야간 문항 뷰: 로그인한 직원만
+--   3) 제출 답 뷰: 관리자만. 본인 답은 my_submission 으로 읽어요
+--   4) staff_day_shorts: 공개 전 달의 부족 표시는 관리자에게만
+-- 직원이 보는 화면은 그대로예요. 공개 전 달은 화면에서도 이미 숨겼고, 제출(본인 답 · 야간 문항)과 대타 게시판은 로그인해서 읽어요.
+--
+-- 먼저 있어야 하는 것
+--   supabase-v2-stores.sql (_req_admin, 매장 가리기). 없으면 멈춰요
+--   로그인한 직원이 x-moe-token 을 보내는 화면. 화면이 나가고 며칠 뒤에 넣어요. 옛 화면이 열린 채면 대타와 야간 문항이 비어 보여요
+--
+-- 적용: 파일 전체가 한 트랜잭션이에요. 여러 번 돌려도 같아요.
+-- 되돌리기: supabase-v2-stores.sql 을 다시 돌리면 이 파일이 막은 것만 풀려요 (매장 가리기는 남아요).
+--           거꾸로, 이 파일을 넣은 뒤에 그 파일을 다시 돌리면 이 파일도 다시 돌려야 해요.
+
+begin;
+set local lock_timeout = '5s';
+
+do $do$ begin
+  if to_regprocedure('public._req_admin()') is null then raise exception 'supabase-v2-stores.sql 을 먼저 넣어 주세요'; end if;
+end $do$;
+
+-- 로그인한 사람의 세션 토큰이 머리글에 있을 때만 true (관리자 포함)
+create or replace function public._req_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $function$
+  select exists (
+    select 1 from staff_sessions ss
+     where ss.token_hash = _token_hash(nullif(current_setting('request.headers', true), '')::json ->> 'x-moe-token'));
+$function$;
+revoke all on function public._req_staff() from public;
+grant execute on function public._req_staff() to anon, authenticated, service_role;   -- 뷰를 읽는 사람이 부르는 것이라 필요해요
+
+-- 줄이 없는 달은 공개된 달이에요
+
+create or replace view public.shift_view with (security_barrier = true) as
+  select sh.id, sh.work_date, sh.workplace, sh.start_time, sh.end_time, sh.status, sh.memo, sh.staff_id,
+         st.name as staff_name, sh.guest_name, coalesce(st.name, sh.guest_name) as display_name,
+         (sh.staff_id is null and sh.guest_name is not null and sh.show_guest) as is_guest,
+         st.instagram as staff_instagram, st.avatar_url as staff_avatar, sh.show_guest
+    from shifts sh left join staff st on st.id = sh.staff_id
+   where (select _req_admin()) or (sh.workplace not in (select s.name from stores s where s.hidden)
+         and to_char(sh.work_date, 'YYYY-MM') not in (select ym from schedule_status where not published));
+
+create or replace view public.closure_view with (security_barrier = true) as
+  select c.work_date, c.workplace from closures c
+   where (select _req_admin()) or (c.workplace not in (select s.name from stores s where s.hidden)
+         and to_char(c.work_date, 'YYYY-MM') not in (select ym from schedule_status where not published));
+
+create or replace view public.day_event_view with (security_barrier = true) as
+  select e.work_date, e.workplace, e.event from day_events e
+   where (select _req_admin()) or (e.workplace not in (select s.name from stores s where s.hidden)
+         and to_char(e.work_date, 'YYYY-MM') not in (select ym from schedule_status where not published));
+
+create or replace view public.night_view with (security_barrier = true) as
+  select n.work_date, n.workplace, n.hours from night_days n
+   where (select _req_admin()) or (n.workplace not in (select s.name from stores s where s.hidden)
+         and to_char(n.work_date, 'YYYY-MM') not in (select ym from schedule_status where not published));
+
+create or replace view public.night_member_view with (security_barrier = true) as
+  select nm.id, nm.work_date, nm.workplace, nm.staff_id, coalesce(st.name, nm.member_name) as member_name,
+         st.avatar_url as avatar, st.instagram, (nm.staff_id is null and nm.show_guest) as is_guest,
+         nm.show_guest, nm.start_time, nm.end_time
+    from night_members nm left join staff st on st.id = nm.staff_id
+   where (select _req_admin()) or (nm.workplace not in (select s.name from stores s where s.hidden)
+         and to_char(nm.work_date, 'YYYY-MM') not in (select ym from schedule_status where not published))
+   order by nm.id;
+
+create or replace view public.application_view with (security_barrier = true) as
+  select a.id, a.shift_id, a.applicant_id, st.name as applicant_name, sh.work_date, sh.workplace
+    from slot_applications a join staff st on st.id = a.applicant_id join shifts sh on sh.id = a.shift_id
+   where a.status = 'open' and ((select _req_admin()) or ((select _req_staff()) and sh.workplace not in (select s.name from stores s where s.hidden)
+         and to_char(sh.work_date, 'YYYY-MM') not in (select ym from schedule_status where not published)));
+
+create or replace view public.swap_view with (security_barrier = true) as
+  select sw.id, sw.shift_id, sw.status, sw.reason, sw.created_at, sw.requester_id, rq.name as requester_name,
+         sw.taker_id, tk.name as taker_name, sh.work_date, sh.workplace, sh.start_time, sh.end_time
+    from swap_requests sw join shifts sh on sh.id = sw.shift_id
+    join staff rq on rq.id = sw.requester_id left join staff tk on tk.id = sw.taker_id
+   where (select _req_admin()) or ((select _req_staff()) and sh.workplace not in (select s.name from stores s where s.hidden));
+
+create or replace view public.swap_comment_view with (security_barrier = true) as
+  select c.id, c.request_id, c.author_id, coalesce(st.name, '(삭제됨)') as author_name, st.avatar_url as avatar, c.body, c.created_at
+    from swap_comments c left join staff st on st.id = c.author_id
+   where (select _req_admin()) or ((select _req_staff()) and c.request_id not in (
+         select r.id from swap_requests r join shifts sh on sh.id = r.shift_id join stores s on s.name = sh.workplace where s.hidden))
+   order by c.created_at;
+
+create or replace view public.submission_night_view with (security_barrier = true) as
+  select q.id, q.ym, q.label, q.sort, q.workplace, q.work_date, q.hours from submission_night_q q
+   where (select _req_admin()) or ((select _req_staff()) and coalesce(q.workplace, '') not in (select s.name from stores s where s.hidden));
+
+create or replace view public.submission_answer_view with (security_barrier = true) as
+  select a.staff_id, s.name as staff_name, a.ym, a.qkey, a.choice
+    from submission_answers a join staff s on s.id = a.staff_id
+   where (select _req_admin());
+
+CREATE OR REPLACE FUNCTION public.staff_day_shorts(p_staff_id bigint, p_pin text, p_from date, p_to date)
+ RETURNS TABLE(work_date date, workplace text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v staff;
+begin
+  v := _verify(p_staff_id, p_pin);
+  if v.id is null then raise exception '로그인이 필요합니다'; end if;
+  return query select d.work_date, d.workplace from day_short d
+    where d.work_date between p_from and p_to
+      and (v.is_admin or (not _store_hidden(d.workplace)
+           and to_char(d.work_date, 'YYYY-MM') not in (select ym from schedule_status where not published))) order by d.work_date, d.workplace;
+end; $function$;
+
+-- 뷰는 읽기만 (create or replace 는 권한을 그대로 두지만 한 번 더 맞춰요)
+do $do$
+declare t text;
+begin
+  foreach t in array array['shift_view','closure_view','day_event_view','night_view','night_member_view','application_view',
+                           'swap_view','swap_comment_view','submission_night_view','submission_answer_view'] loop
+    execute format('revoke all on public.%I from public, anon, authenticated', t);
+    execute format('grant select on public.%I to anon, authenticated', t);
+  end loop;
+end $do$;
+
+notify pgrst, 'reload schema';
+commit;
