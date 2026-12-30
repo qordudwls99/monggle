@@ -119,10 +119,13 @@ const CASES = buildCases();
 // only: 이 함수나 뷰와 관련된 것만 (문지기를 뺀 시험용)
 async function suite(db, par = 4, only = null) {
   const mine = k => !only || (only === 'views' && k.startsWith('view:')) || k.startsWith(only + '|') || k.startsWith('view:' + only + '|') || k.startsWith('sp:');
-  // 여러 연결로 나눠서. 모두 되돌리는 호출이라 서로 섞이지 않아요
+  // 여러 연결로 나눠서. 같은 DB 에서 같이 돌면 서로 잠금을 기다리다 교착이 나니 연결마다 복사본을 써요
+  const dbs = Array.from({ length: par }, (_, i) => par === 1 ? db : `${db}_p${i}`);
+  if (par > 1) for (const d of dbs) { psql('postgres', `drop database if exists ${d} with (force);`); psql('postgres', `create database ${d} template ${db};`); }
   const parts = Array.from({ length: par }, (_, i) => CASES.filter(c => mine(c[0])).filter((_, k) => k % par === i));
-  const outs = await Promise.all(parts.map(p => psqlP(db, `select json_agg(json_build_object('k',c.k,'r',t_run(c.s,c.h,c.c))) from (values ${p.map(([k, r, s, h, q]) => `(${lit(k)},${lit(r)},${lit(s)},${lit(h)},${lit(q)}::text)`).join(',\n')}) c(k,r,s,h,c);`)));
+  const outs = await Promise.all(parts.map((p, i) => psqlP(dbs[i], `select json_agg(json_build_object('k',c.k,'r',t_run(c.s,c.h,c.c))) from (values ${p.map(([k, r, s, h, q]) => `(${lit(k)},${lit(r)},${lit(s)},${lit(h)},${lit(q)}::text)`).join(',\n')}) c(k,r,s,h,c);`)));
   const R = Object.fromEntries(outs.flatMap(o => JSON.parse(o)).map(x => [x.k, x.r]));
+  if (par > 1) for (const d of dbs) psql('postgres', `drop database if exists ${d} with (force);`);
   const F = []; let n = 0; const ok = (name, cond, x = '') => { n++; if (!cond) F.push(name + (x === '' ? '' : ' → ' + String(x).slice(0, 160))); };
   const fp0 = JSON.parse(psql(db, 'select t_fp()'));
   const MARK = { home: 'HMK', t2: 'TMK' };
