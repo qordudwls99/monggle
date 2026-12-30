@@ -56,14 +56,14 @@
 
   const unread = () => {
     const sn = seen();
-    const a = A.isAdmin() ? adminKeys.filter(k => !sn.has(k)).length : 0;
+    const a = A.anyAdmin() ? adminKeys.filter(k => !sn.has(k)).length : 0;
     const p = features.v2db ? personal.filter(n => !n.read_at).length : 0;
     return a + p;
   };
   function paint() {
     const btn = btnRef;
     if (!btn || !document.contains(btn)) return;
-    btn.hidden = !A.isAdmin() && !features.v2db;   // 직원은 개인 알림이 생긴 뒤에만 종을 보여요
+    btn.hidden = !A.anyAdmin() && !features.v2db;   // 직원은 개인 알림이 생긴 뒤에만 종을 보여요
     const n = unread();
     let b = btn.querySelector('.nbadge');
     if (n > 0) {
@@ -83,12 +83,12 @@
     const id = s.id;
     refreshing = (async () => {
       const [ap, sw, mine] = await Promise.all([
-        A.isAdmin() ? A.supa.from('application_view').select('id') : null,
-        A.isAdmin() ? A.supa.from('swap_view').select('id,work_date').eq('status', 'open').gte('work_date', A.today()) : null,
+        A.anyAdmin() ? A.supa.from('application_view').select('id,workplace') : null,
+        A.anyAdmin() ? A.supa.from('swap_view').select('id,work_date,workplace').eq('status', 'open').gte('work_date', A.today()) : null,
         features.v2db ? fetchMine(s) : null,
       ]);
       if (!A.session || A.session.id !== id) return;
-      if (ap && sw && !ap.error && !sw.error) adminKeys = [...(ap.data || []).map(a => 'ap:' + a.id), ...(sw.data || []).filter(x => new Date(x.work_date + 'T16:00:00') > Date.now()).map(x => 'sw:' + x.id)];   // 마감 지난 글 빼기
+      if (ap && sw && !ap.error && !sw.error) adminKeys = [...(ap.data || []).filter(a => A.canEdit(a.workplace)).map(a => 'ap:' + a.id), ...(sw.data || []).filter(x => A.canEdit(x.workplace) && new Date(x.work_date + 'T16:00:00') > Date.now()).map(x => 'sw:' + x.id)];   // 마감 지난 글 빼기
       if (mine && !mine.error) personal = Array.isArray(mine.data) ? mine.data : [];
     })().catch(() => {}).finally(() => { refreshing = null; paint(); });
     return refreshing;
@@ -108,7 +108,7 @@
 
   let data = { apps: [], open: [], done: [], ok: false };
   async function load() {
-    const s = A.session, admin = A.isAdmin();
+    const s = A.session, admin = A.anyAdmin();
     let [apR, open, done, mine] = await Promise.all([
       admin ? A.supa.from('application_view').select('*').order('work_date') : null,
       admin ? A.store.swaps({ status: 'open' }) : [],
@@ -116,15 +116,16 @@
       features.v2db ? fetchMine(s) : null,
     ]);
     if (apR && apR.error) A.toast('불러오지 못했어요. 당겨서 새로고침해 주세요', true);
-    const apps = (apR && apR.data || []).map(a => ({ id: a.id, shiftId: a.shift_id, staffId: a.applicant_id, name: a.applicant_name || '', date: a.work_date, wp: a.workplace }));
-    open = open.filter(x => new Date(x.date + 'T16:00:00') > Date.now());   // 마감(근무일 16:00) 지난 글은 게시판처럼 빼요
+    const apps = (apR && apR.data || []).filter(a => A.canEdit(a.workplace)).map(a => ({ id: a.id, shiftId: a.shift_id, staffId: a.applicant_id, name: a.applicant_name || '', date: a.work_date, wp: a.workplace }));
+    done = done.filter(x => A.canEdit(x.wp));                                // 관리하는 팀 것만
+    open = open.filter(x => A.canEdit(x.wp) && new Date(x.date + 'T16:00:00') > Date.now());   // 마감(근무일 16:00) 지난 글은 게시판처럼 빼요
     data = { apps, open, done, ok: true };
     if (admin && apR && !apR.error) adminKeys = [...apps.map(a => 'ap:' + a.id), ...open.map(x => 'sw:' + x.id)];
     if (mine && !mine.error) personal = Array.isArray(mine.data) ? mine.data : [];
     lastFetch = Date.now();
   }
   function bodyHtml() {
-    const sn = seen(), admin = A.isAdmin();
+    const sn = seen(), admin = A.anyAdmin();
     const head = (t, n) => `<div class="bl-h">${t}${n ? ` <b>${n}</b>` : ''}</div>`;
     let html = '';
     if (features.v2db && personal.length) {
@@ -147,6 +148,7 @@
     const o = {};
     if (l.date) o.date = l.date;
     if (l.workplace) o.wp = l.workplace;
+    if (l.team) o.team = l.team;
     if (l.tab === 'schedule') {
       if (l.date) o.view = 'day';
       else if (l.ym) { o.date = l.ym + '-01'; o.view = 'month'; }

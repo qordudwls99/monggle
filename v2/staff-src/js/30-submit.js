@@ -3,7 +3,8 @@
 {
   const A = window.App;
   const esc = A.esc;
-  const STORES = () => A.openStores();             // 가린 매장은 관리자가 낼 때도 빼요 (서버도 받지 않아요)
+  // 팀이 있으면 지금 보는 팀의 매장 모두 (가림은 손님에게만). 없으면 가린 매장을 빼요
+  const STORES = () => A.teamsLive ? A.FLOORS.map(f => f[0]) : A.openStores();
   const ANY = '상관없음', NO = '출근불가능';
   const N_OK = '가능', N_NO = '불가능';              // DB 값 (화면 글자는 가능 / 불가)
   let subYM = null;                                  // 고른 달 (처음엔 startYM)
@@ -99,7 +100,7 @@
     const keys = [...dates.map(d => 'd:' + d), ...nights.map(n => 'n:' + n.id)];
     const answers = keys.filter(q => map[q]).map(q => ({ qkey: q, choice: map[q] }));
     busy = true; btn.setAttribute('aria-busy', 'true');
-    const r = await A.api.rpc('submit_shift', { p_staff_id: s.id, p_ym: ym, p_answers: answers });
+    const r = await A.api.rpc('submit_shift', { p_staff_id: s.id, p_ym: ym, p_answers: answers, ...A.teamArg() });
     busy = false; btn.removeAttribute('aria-busy');
     if (r === false) return;
     delete editing[key]; delete picks[key];
@@ -152,8 +153,8 @@
         return;
       }
       const [allNights, saved] = await Promise.all([A.store.nightQuestions(ym), A.store.submission(ym)]);
-      const nights = allNights.filter(n => !A.isHidden(n.wp));
-      const dates = monthDates(ym), key = `${s.id}|${ym}`;
+      const nights = allNights.filter(n => A.teamsLive || !A.isHidden(n.wp));
+      const dates = monthDates(ym), key = `${s.id}|${A.teamId()}|${ym}`;
       if (Object.keys(saved).length && !editing[key]) { renderDone(el, ym, dates, nights, saved, key); return; }
       const map = picks[key] || (picks[key] = { ...saved });
       renderForm(el, ym, dates, nights, map, key);

@@ -177,7 +177,7 @@
     const myRow = (m, failed) => m || failed
       ? `<div class="menu-row ro" data-m="my"><span class="ac-l">메이트유<small>${failed ? '불러오지 못했어요' : esc([m.name || '연결됨', m.pp === true ? '파트너+' : ''].filter(Boolean).join(' · '))}</small></span></div>`
       : `<button class="menu-row" data-m="my"><span class="ac-l">메이트유<small>연결 안 됨</small></span>${A.ICON.chev}</button>`;
-    const html = `<div class="me-card"><span data-av>${A.avatar({ name: s.name, avatar: s.avatar }, 'me-av lg')}</span><div><b>${esc(s.name)}</b><span class="tag soft">${s.is_admin ? '관리자' : '직원'}</span></div></div>
+    const html = `<div class="me-card"><span data-av>${A.avatar({ name: s.name, avatar: s.avatar }, 'me-av lg')}</span><div><b>${esc(s.name)}</b><span class="tag soft">${A.isSuper() && A.teamsLive ? '종합 관리자' : A.isAdmin() ? '관리자' : '직원'}</span></div></div>
       <div class="menu-list">
         <button class="menu-row" data-m="photo"><span>프로필 사진 바꾸기</span>${A.ICON.chev}</button>
         <button class="menu-row" data-m="myphoto" hidden><span>메이트유 사진 쓰기</span><span data-myav></span></button>

@@ -712,6 +712,9 @@ const CONFIG = {
   SUPABASE_ANON_KEY: 'sb_publishable_ToHVeUEnJVmlHCcu_-QcnQ_ofP55Q_N',
 };
 
+// 팀마다 다른 손님 주소: moetable.com/<글자>. 그 팀 매장만 보여요. 주소가 없으면 본점
+const SLUG = (location.pathname.match(/^\/([a-z0-9][a-z0-9-]{1,19})\/?$/)||[])[1] || '';
+let BRAND = SLUG ? document.title : '모에 스케줄', monthDefault = true;
 const DAYS = ['일','월','화','수','목','금','토'];
 const $ = id => document.getElementById(id);
 const esc = s => (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -757,8 +760,10 @@ let minDate=null, maxDate=null;   // 손님이 볼 수 있는 범위 (직원 출
 let draftMonths=new Set();        // 아직 공개 안 된(작성중) 달 → 손님에게 숨김
 const ymOf = d => ymd(d).slice(0,7);
 async function loadDraftMonths(){
-  try{ const { data } = await supa.from('schedule_status_view').select('*').eq('published', false);
-    draftMonths = new Set((data||[]).map(r=>r.ym)); }catch(e){ draftMonths=new Set(); }
+  try{
+    const { data } = await supa.from('schedule_status_view').select('*'), pub = new Map((data||[]).map(r=>[r.ym, r.published!==false]));
+    draftMonths = { has: ym => !(pub.has(ym) ? pub.get(ym) : monthDefault) };   // 줄이 없는 달은 팀 기본값
+  }catch(e){ draftMonths = { has: () => !!SLUG }; }
 }
 
 function isConfigured(){
@@ -785,11 +790,14 @@ function clampSel(){
 }
 async function boot(){
   if(!isConfigured()){ $('setupScreen').style.display='block'; return; }
-  supa = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  supa = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, SLUG ? { global: { headers: { 'x-moe-team': SLUG } } } : undefined);
   $('mainApp').style.display='flex';
+  document.querySelector('.brand').textContent = BRAND;
   applyTheme(wpFilter);
-  renderChips();
+  if(SLUG){ FLOORS.length = 0; $('wpChips').style.display='none'; }   // 받기 전에 본점 매장이 비치지 않게
+  else renderChips();
   await Promise.all([loadStores(), loadBounds(), loadDraftMonths()]); clampSel();
+  if(SLUG && !FLOORS.length){ $('list').innerHTML = emptyBox('alert','불러오지 못했어요','당겨서 새로고침해 주세요'); }
   $('viewSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{
     viewMode=b.dataset.v; navDir=0;
     $('viewSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
@@ -953,7 +961,8 @@ const mix = (hex, to, k) => '#'+[1,3,5].map(i=>{ const v=parseInt(hex.slice(i,i+
 const letterLogo = (wp, c) => 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g,'%27');
 const logoOf = wp => { const t=themeFor(wp); return t.logo || (BUILT[wp] ? `/v2/assets/logo-${t.key}.jpg` : letterLogo(wp, t.c)); };
 async function loadStores(){
-  let r; try{ r = await supa.from('store_view').select('*').order('sort'); }catch(e){ return; }
+  let r, t; try{ [r, t] = await Promise.all([supa.from('store_view').select('*').order('sort'), SLUG ? supa.from('team_view').select('*').limit(1) : null]); }catch(e){ return; }
+  if(SLUG){ const tm = t && t.data && t.data[0]; monthDefault = !!(tm && tm.month_default_public); if(tm && tm.title){ BRAND = tm.title; document.querySelector('.brand').textContent = BRAND; } }
   const rows = ((r&&r.data)||[]).filter(s=>s.name && /^[a-z][a-z0-9-]*$/.test(s.code||'') && /^#[0-9a-f]{6}$/.test(s.color||''));
   if(r.error || !rows.length) return;
   FLOORS.splice(0, FLOORS.length, ...rows.map(s=>[s.name, s.floor||'']));
@@ -971,7 +980,9 @@ html[data-appearance="dark"] [data-theme="${k}"] .wt-c .ev,html[data-appearance=
   });
   let el=$('storeCss'); if(!el){ el=document.createElement('style'); el.id='storeCss'; document.head.appendChild(el); }
   el.textContent = css;
-  if(wpFilter!=='전체' && !THEMES[wpFilter]){ wpFilter='전체'; }
+  if(wpFilter!=='전체' && !FLOORS.some(f=>f[0]===wpFilter)){ wpFilter='전체'; }
+  if(FLOORS.length===1) wpFilter = FLOORS[0][0];                       // 매장이 하나면 고를 것이 없어요
+  $('wpChips').style.display = FLOORS.length===1 ? 'none' : '';
   applyTheme(wpFilter); renderChips();
 }
 const LU = (inner, sw=2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -1193,11 +1204,11 @@ function drawEvents(){
   $('ebN').textContent = wk.length;
   $('ebH').setAttribute('aria-expanded', evOpen); $('ebMore').textContent = evOpen ? '접기' : '모두 보기';
   chips.hidden = evOpen; $('ebAll').hidden = !evOpen;
-  chips.innerHTML = wk.map(g=>`<button class="eb-chip${g.d===cur?' cur':''}" data-d="${g.d}"><small>${dayLabel(g.d)} · ${relDay(g.d,today)}</small><b>${esc(g.t)}</b>${evSwatch(g.ws, g.ws.length===FLOORS.length?(FLOORS.every(f=>f[1])?'모든 층':'전 매장'):g.ws.join(' · '))}</button>`).join('');
+  chips.innerHTML = wk.map(g=>`<button class="eb-chip${g.d===cur?' cur':''}" data-d="${g.d}"><small>${dayLabel(g.d)} · ${relDay(g.d,today)}</small><b>${esc(g.t)}</b>${evSwatch(g.ws, FLOORS.length>1 && g.ws.length===FLOORS.length?(FLOORS.every(f=>f[1])?'모든 층':'전 매장'):g.ws.join(' · '))}</button>`).join('');
   chips.scrollLeft = keep;
   if(!evOpen){ return; }
   const row = (g, p) => { const d=new Date(g.d+'T00:00:00'), w=d.getDay();
-    return `<button class="eb-row${p?' past':''}" data-d="${g.d}"><span class="eb-d${w===6?' sat':w===0?' sun':''}"><small>${DAYS[w]}</small><b>${d.getDate()}</b></span><span class="eb-m"><b>${esc(g.t)}</b>${evSwatch(g.ws, g.ws.length===FLOORS.length?(FLOORS.every(f=>f[1])?'모든 층':'전 매장'):g.ws.map(floorName).join(' · '))}</span><span class="eb-rl">${relDay(g.d,today)}</span></button>`; };
+    return `<button class="eb-row${p?' past':''}" data-d="${g.d}"><span class="eb-d${w===6?' sat':w===0?' sun':''}"><small>${DAYS[w]}</small><b>${d.getDate()}</b></span><span class="eb-m"><b>${esc(g.t)}</b>${evSwatch(g.ws, FLOORS.length>1 && g.ws.length===FLOORS.length?(FLOORS.every(f=>f[1])?'모든 층':'전 매장'):g.ws.map(floorName).join(' · '))}</span><span class="eb-rl">${relDay(g.d,today)}</span></button>`; };
   let h = '', mm0 = '';
   up.forEach(g=>{ const mm=g.d.slice(5,7); if(mm!==mm0){ mm0=mm; h += `<div class="eb-mh">${+mm}월</div>`; } h += row(g, false); });
   if(past.length) h += `<button class="eb-fold" id="ebPast" aria-expanded="${evPastOpen}">지난 이벤트 ${past.length}개${ICON.chev}</button><div${evPastOpen?'':' hidden'}>${past.map(g=>row(g, true)).join('')}</div>`;
@@ -1512,7 +1523,7 @@ async function drawPerson(){
 
 // ── 근무자 달력 공유: 링크 복사 · 이미지 저장 · 다른 앱 (보내기만) ──
 let shareYm = '', shareFile = null, shareKey = '';
-const shareUrl = () => `https://www.moetable.com/v2/main.html?p=${encodeURIComponent(person.id)}&ym=${shareYm}`;
+const shareUrl = () => `https://www.moetable.com/${SLUG || 'v2/main.html'}?p=${encodeURIComponent(person.id)}&ym=${shareYm}`;
 function openShare(){
   if(!person || draftMonths.has(person.ym)) return;
   shareYm = person.ym;
@@ -1590,7 +1601,7 @@ function monthCanvas(name, ym, data){
     const ev = l.map(v=>data.memo[ds+'|'+v.wp]).find(Boolean);
     if(ev){ c.globalAlpha = .88; c.font = `700 21px ${F}`; c.fillText(fit(ev, CW-12), x+CW/2, yy+CH-14); c.globalAlpha = 1; }
   }
-  c.textAlign = 'right'; c.fillStyle = '#8f8a94'; c.font = `700 26px ${F}`; c.fillText('모에 스케줄', W-PAD, H-PAD+8);
+  c.textAlign = 'right'; c.fillStyle = '#8f8a94'; c.font = `700 26px ${F}`; c.fillText(BRAND, W-PAD, H-PAD+8);
   return cv;
 }
 

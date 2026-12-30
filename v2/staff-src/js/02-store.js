@@ -17,7 +17,7 @@
     }
     return out;
   };
-  const isAdmin = () => !!(A.session && A.session.is_admin);
+  const canEdit = wp => A.canEdit(wp);
   // 게스트 먼저, 그다음 이름 (가나다)
   const byGuestFirst = (a, b) => ((b.guest ? 1 : 0) - (a.guest ? 1 : 0)) || coll.compare(a.name || '', b.name || '');
   let lastFail = 0;
@@ -64,34 +64,42 @@
 
   // ── 상태(공개·제출) ──
   let statusMap = new Map(), statusP = null;
+  // 달의 공개 · 제출은 팀마다 (team_month_view). 팀이 없는 DB 는 예전처럼 하나 (schedule_status_view, 팀 0)
+  const mk = (team, ym) => `${team || 0}|${ym}`;
   function loadStatus({ cached = false } = {}) {
     if (cached && statusP) return statusP;
     const p = statusP = (async () => {
-      const { data, error } = await A.supa.from('schedule_status_view').select('*');
+      await loadStores();
+      const { data, error } = await A.supa.from(A.teamsLive ? 'team_month_view' : 'schedule_status_view').select('*');
       if (error) { if (statusP === p) statusP = null; failToast(); return false; }
-      const next = new Map((data || []).map(r => [r.ym, { published: r.published !== false, submit_open: !!r.submit_open }]));
+      const next = new Map((data || []).map(r => [mk(r.team_id, r.ym), { published: r.published !== false, submit_open: !!r.submit_open }]));
       // 공개 전에 읽어 둔 달은 비어 있을 수 있어요 (서버가 관리자에게만 줘요). 그 사이 공개됐으면 다시 읽어요
-      statusMap.forEach((v, ym) => { if (!v.published && (next.get(ym) || { published: true }).published) months.delete(ym); });
+      statusMap.forEach((v, k) => { if (!v.published && (next.get(k) || { published: true }).published) months.delete(k.split('|')[1]); });
       statusMap = next;
       return true;
     })();
     return p;
   }
-  // 줄이 없는 달 = 공개 + 제출 닫힘
-  const status = ym => ({ ...(statusMap.get(ym) || { published: true, submit_open: false }) });
-  const isDraft = ds => status(ymOf(ds)).published === false;
-  const openMonths = () => [...statusMap].filter(([, v]) => v.submit_open).map(([k]) => k).sort();
+  // 줄이 없는 달 = 팀 기본값 (본점팀은 공개, 새 팀은 공개 전) + 제출 닫힘. team 을 안 주면 지금 보는 팀
+  const status = (ym, team = A.teamId()) => ({ ...(statusMap.get(mk(team, ym)) || { published: A.monthDefault(team), submit_open: false }) });
+  // wp 를 주면 그 매장의 팀으로 (내 근무 · 대타처럼 두 팀이 섞이는 곳)
+  const isDraft = (ds, wp) => status(ymOf(ds), typeof wp === 'string' ? A.teamOf(wp) : undefined).published === false;
+  const openMonths = () => [...statusMap].filter(([k, v]) => v.submit_open && k.startsWith(mk(A.teamId(), ''))).map(([k]) => k.split('|')[1]).sort();
 
   // ── 직원 목록 (관리자는 admin_staff_directory, 실패하면 공개 목록) ──
   // maxAge: 받은 지 이만큼(ms) 지났으면 다시 받아요. 메이트유로 새로 가입한 직원이 열어 둔 화면에도 뜨게 (2026-11-19)
+  // staff() 는 지금 보는 팀 사람만 (고르기 · 관리 목록). everyone() 은 내가 볼 수 있는 모두
   let staff = [], dirP = null, dirAt = 0;
+  const inTeam = s => !A.teamsLive || !Array.isArray(s.teams) || s.teams.some(t => t.id === A.teamId());
+  const roleIn = (s, team = A.teamId()) => { const t = (s.teams || []).find(x => x.id === team); return t ? t.role : null; };
   function directory({ fresh = false, maxAge = 0 } = {}) {
     if (fresh || (maxAge && dirAt && Date.now() - dirAt > maxAge)) dirP = null;
     if (dirP) return dirP;
     const p = dirP = (async () => {
+      await loadStores();
       const s = A.session;
       let r = null;
-      if (s && s.is_admin) r = await A.api.direct('admin_staff_directory', { p_admin_id: s.id, p_pin: s.pin });
+      if (s && A.anyAdmin()) r = await A.api.direct('admin_staff_directory', { p_admin_id: s.id, p_pin: s.pin });
       if (!r || r.error) r = await A.api.direct('staff_directory');
       if (r.error) { if (dirP === p) dirP = null; failToast(); return staff; }
       staff = (r.data || []).map(x => ({ ...x }))
@@ -104,21 +112,25 @@
 
   // 관리자가 열어 둔 화면으로 돌아왔을 때 1분이 지났으면 직원 목록을 다시 받아요
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && A.session && A.session.is_admin && dirAt && Date.now() - dirAt > 60000) directory({ fresh: true });
+    if (document.visibilityState === 'visible' && A.session && A.anyAdmin() && dirAt && Date.now() - dirAt > 60000) directory({ fresh: true });
   });
 
-  // ── 매장 목록 (store_view) ── 가린 매장은 관리자에게만 와요. 관리자인지 바뀌면 다시 읽어요
+  // ── 팀과 매장 (team_view, store_view) ── 내 팀 것만 와요. 로그인한 사람이 바뀌면 다시 읽어요
   let storesP = null, storesKey = null;
   function loadStores() {
-    const s = A.session, key = s && s.is_admin ? s.pin : '';
+    const s = A.session, key = s ? s.pin : '';
     if (storesP && storesKey === key) return storesP;
     storesKey = key;
     const p = storesP = (async () => {
-      let r; try { r = await A.supa.from('store_view').select('*').order('sort'); } catch (e) { r = { error: e }; }
+      let r, t; try { [r, t] = await Promise.all([A.supa.from('store_view').select('*').order('sort'), A.supa.from('team_view').select('*').order('id')]); } catch (e) { r = { error: e }; }
+      const missing = x => !!(x && x.error) && /42P01|PGRST205/.test(String(x.error.code || ''));
       if (storesP !== p) return storesP;
+      if (!r.error && t && !t.error) { A.setTeams(t.data || []); A.setStores(r.data || [], true); return true; }   // 팀이 없는 사람은 둘 다 비어요
+      if (!r.error && !missing(t)) { storesP = null; return false; }
+      A.setTeams(null);
       if (r.error || !(r.data || []).length) {
         // 뷰가 아직 없는 DB 면 원래 세 매장. 잠깐 못 읽은 것이면 지금 목록을 그대로 두고 다음에 다시 읽어요
-        if (!r.error || /42P01|PGRST205/.test(String(r.error.code || ''))) A.setStores(null); else storesP = null;
+        if (!r.error || missing(r)) A.setStores(null); else storesP = null;
         return false;
       }
       A.setStores(r.data, true);
@@ -186,9 +198,9 @@
   // 바로 읽기 (ensure 뒤). 관리자가 아니면 공개 전 달은 비워서 줘요 (draft:true 만 남김).
   function day(ds, wp) {
     const key = ds + '|' + wp, e = months.get(ymOf(ds)), d = e && e.data;
-    const draft = isDraft(ds);
+    const draft = isDraft(ds, wp);
     const blank = { ds, wp, closed: false, event: null, shifts: [], slots: [], night: null, draft, short: false };
-    if (!d || (draft && !isAdmin())) return blank;
+    if (!d || (draft && !canEdit(wp))) return blank;
     if (d.closed.has(key)) return { ...blank, closed: true };
     const all = d.shifts.get(key) || [];
     const shifts = all.filter(s => !s.empty).sort(byGuestFirst);
@@ -247,14 +259,14 @@
     return [
       ...(sh.data || []).map(r => ({ ...toShift(r), night: false })),
       ...(nm.data || []).map(r => ({ ...toNight(r), night: true })),
-    ].filter(x => !isDraft(x.date))
+    ].filter(x => !isDraft(x.date, x.wp))
       .sort((a, b) => a.date.localeCompare(b.date) || ((a.night ? 1 : 0) - (b.night ? 1 : 0)) || String(a.start || '').localeCompare(String(b.start || '')));
   }
   // 내 제출: {qkey: choice} ('d:YYYY-MM-DD' → '메이드'…, 'n:<id>' → '가능'|'불가능')
   async function submission(ym) {
     const s = A.session;
     if (!s) return {};
-    const r = await A.api.direct('my_submission', { p_staff_id: s.id, p_pin: s.pin, p_ym: ym });
+    const r = await A.api.direct('my_submission', { p_staff_id: s.id, p_pin: s.pin, p_ym: ym, ...A.teamArg() });
     const map = {};
     if (r.error) { if (A.session) A.toast(r.text, true); return map; }
     (Array.isArray(r.data) ? r.data : []).forEach(a => { if (a && a.qkey) map[a.qkey] = a.choice; });
@@ -264,18 +276,27 @@
   async function nightQuestions(ym) {
     const { data, error } = await A.supa.from('submission_night_view').select('*').eq('ym', ym);
     if (error) { failToast(); return []; }
-    return (data || []).map(n => ({ id: n.id, ym: n.ym, label: n.label || '', sort: n.sort, wp: n.workplace, date: n.work_date, hours: n.hours || '' }))
+    return (data || []).filter(n => A.inCurrent(n.workplace)).map(n => ({ id: n.id, ym: n.ym, label: n.label || '', sort: n.sort, wp: n.workplace, date: n.work_date, hours: n.hours || '' }))
       .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.sort - b.sort) || (a.id - b.id));
   }
   // 모두의 제출 답 (관리자 화면용; 뷰는 공개)
   async function answers(ym) {
     const { data, error } = await A.supa.from('submission_answer_view').select('*').eq('ym', ym);
     if (error) { failToast(); return []; }
-    return (data || []).map(a => ({ staffId: a.staff_id, staffName: a.staff_name || '', ym: a.ym, qkey: a.qkey, choice: a.choice }));
+    return (data || []).filter(a => !A.teamsLive || a.team_id === A.teamId()).map(a => ({ staffId: a.staff_id, staffName: a.staff_name || '', ym: a.ym, qkey: a.qkey, choice: a.choice }));
+  }
+
+  // 같은 날 다른 팀 근무가 있는 사람 (관리자만). 어디인지는 서버도 주지 않아요. 달 단위로 1분 기억
+  const busyC = {};
+  async function busy(ds) {
+    if (!A.teamsLive || !A.isAdmin()) return new Set();
+    const ym = ymOf(ds), k = `${A.teamId()}|${ym}`, s = A.session;
+    if (!busyC[k] || Date.now() - busyC[k].at > 60000) busyC[k] = { at: Date.now(), p: A.api.direct('admin_busy', { p_admin_id: s.id, p_pin: s.pin, p_team: A.teamId(), p_from: `${ym}-01`, p_to: monthEnd(ym) }).then(r => r.error ? [] : r.data || []) };
+    return new Set((await busyC[k].p).filter(x => x.work_date === ds).map(x => Number(x.staff_id)));
   }
 
   A.store = {
-    ensure, day, isDraft, status, loadStatus, loadStores, openMonths, directory, staff: () => staff,
+    ensure, day, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff, roleIn, busy,
     invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers,
   };
 }

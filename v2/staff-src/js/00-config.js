@@ -13,11 +13,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   A.MATEYOU_ON = true;    // 메이트유로 로그인 버튼
   A.MATEYOU_APP = true;   // 휴대폰에서 메이트유 앱(mateyou://)으로 열기. 앱 업데이트(EAS Update)가 나간 걸 사장님이 확인 (2026-11-09)
   // 로그인한 사람이 뷰를 읽을 때 세션 토큰을 머리글에 실어요. 서버가 누구인지 보고 줄 것을 정해요 (supabase-v2-stores.sql).
-  // 토큰이 죽었거나 틀리면 손님으로 읽혀요 (오류 없음). rpc 와 엣지 함수에는 붙이지 않아요
+  // 토큰이 죽었거나 틀리면 손님으로 읽혀요 (오류 없음). rpc 는 staff_directory(내 팀 이름표)만, 엣지 함수에는 붙이지 않아요
   const REST = CONFIG.SUPABASE_URL + '/rest/v1/';
   const fetchAs = (input, init = {}) => {
     const s = A.session, url = String((input && input.url) || input);
-    if (s && String(s.pin || '').startsWith('tk_') && url.startsWith(REST) && !url.startsWith(REST + 'rpc/')) {
+    if (s && String(s.pin || '').startsWith('tk_') && url.startsWith(REST) && (!url.startsWith(REST + 'rpc/') || url.startsWith(REST + 'rpc/staff_directory'))) {
       const headers = new Headers(init.headers || (input && input.headers));
       headers.set('x-moe-token', s.pin);
       init = { ...init, headers };

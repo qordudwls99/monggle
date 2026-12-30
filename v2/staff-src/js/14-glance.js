@@ -47,9 +47,10 @@
     return { from, to, cols, days, cellN, slotN, locked: total > 0 && hidden === total };
   }
 
-  // 저장 이미지는 단톡방에 올리는 그림이라 관리자가 만들어도 가린 매장은 빼요
+  // 저장 이미지는 단톡방에 올리는 그림이라 관리자가 만들어도 가린 매장은 빼요.
+  // 팀이 있으면 지금 보는 팀 매장뿐이고 그 팀 직원은 가린 매장도 보니 그대로 둬요 (열기 전에 근무표를 돌릴 수 있게)
   function publicOnly(m) {
-    const keep = m.cols.map(c => !A.isHidden(c[0])), pick = l => l.filter((_, i) => keep[i]);
+    const keep = m.cols.map(c => A.teamsLive || !A.isHidden(c[0])), pick = l => l.filter((_, i) => keep[i]);
     return { ...m, cols: pick(m.cols), days: m.days.map(d => ({ ...d, cells: pick(d.cells) })).filter(d => d.cells.some(c => c && !c.hide)) };
   }
 
