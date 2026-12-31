@@ -945,6 +945,7 @@ const THEMES = {
 const BUILT = {...THEMES};
 const FLOORS = [['데빌','3층'],['메이드','2층'],['마츠리','1층']];   // [이름, 층]. 위에서부터
 let NIGHT = new Set(['데빌']);                                        // 야간이 있는 매장
+let WEEKLY = new Set();                                              // 요일표를 쓰는 매장: 여는 날에 근무가 없으면 휴무가 아니에요
 const floorOf = wp => (FLOORS.find(f=>f[0]===wp)||[])[1]||'';
 const floorName = wp => `${floorOf(wp)} ${wp}`.trim();
 const themeFor = wp => THEMES[wp] || THEMES['전체'];                   // 화면을 연 뒤에 생긴 매장이어도 멈추지 않게
@@ -967,7 +968,8 @@ const paletteVars = p => `--acc:${p.c};--acc-on:${p.on};--acc-ink:${p.ci};--acc-
 const letterLogo = (wp, c) => 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c}"/><text x="30" y="31" fill="${inkOn(c)}" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g,'%27');
 const logoOf = wp => { const t=themeFor(wp); return t.logo || (BUILT[wp] ? `/v2/assets/logo-${t.key}.jpg` : letterLogo(wp, t.c)); };
 async function loadStores(){
-  let r; try{ r = await supa.from('store_view').select('*').order('sort'); }catch(e){ return; }
+  let r, wk; try{ [r, wk] = await Promise.all([supa.from('store_view').select('*').order('sort'), supa.from('week_store_view').select('*')]); }catch(e){ return; }
+  WEEKLY = new Set(((wk&&wk.data)||[]).map(x=>x.workplace));
   const rows = ((r&&r.data)||[]).filter(s=>s.name && /^[a-z][a-z0-9-]*$/.test(s.code||'') && /^#[0-9a-f]{6}$/.test(s.color||''));
   if(r.error || !rows.length) return;
   FLOORS.splice(0, FLOORS.length, ...rows.map(s=>[s.name, s.floor||'']));
@@ -1028,8 +1030,11 @@ async function fetchRange(from,to){
   return data||[];
 }
 async function fetchClosures(from,to){
-  const { data } = await supa.from('closure_view').select('*').gte('work_date',from).lte('work_date',to);
-  return new Set((data||[]).map(c=>c.work_date+'|'+c.workplace));
+  // 하루 휴무와 쉬는 요일 (rest_day_view 가 없는 DB 면 하루 휴무만)
+  const r = await Promise.all(['closure_view','rest_day_view'].map(v=>supa.from(v).select('*').gte('work_date',from).lte('work_date',to)));
+  const keys = r.map(x=>(x.data||[]).map(c=>c.work_date+'|'+c.workplace)), all = new Set(keys.flat());
+  all.rest = new Set(keys[1].filter(k=>!keys[0].includes(k)));   // 쉬는 요일이라 닫은 날
+  return all;
 }
 async function fetchNight(from,to){
   const { data } = await supa.from('night_view').select('*').gte('work_date',from).lte('work_date',to);
@@ -1142,7 +1147,7 @@ function buildDay(){
     const mem = nightHrs ? [...(nmem[ds+'|'+wp]||[])].sort(byGuestFirst) : [];
     const memo = rows.find(r=>r.memo)?.memo;
     const guests = named.filter(s=>s.is_guest).length + mem.filter(m=>m.is_guest).length;
-    total += named.length+(isClosed?1:0)+(nightHrs?1:0);
+    total += named.length+(isClosed && !(all && closed.rest.has(ds+'|'+wp))?1:0)+(nightHrs?1:0);   // 한 매장이 쉬는 요일이라고 전 매장 휴무는 아니에요
     if(all && (isClosed || (!named.length && !nightHrs))) return;   // 전체: 쉬는 층은 숨김
     shown++;
     let inner='';
@@ -1272,7 +1277,7 @@ function dayInfo(dayShifts, closed, night, ds, wp, nmem){
   const memo = isClosed ? null : dayShifts.find(r=>r.workplace===wp && r.memo)?.memo;
   const hasNight = !isClosed && !!night[ds+'|'+wp];
   const nightList = hasNight ? [...((nmem||{})[ds+'|'+wp]||[])].sort(byGuestFirst) : [];
-  return { filled, memo, night: hasNight, nightList, any: filled.length>0 || hasNight, guests: filled.filter(s=>s.is_guest).length };
+  return { shut: isClosed || !WEEKLY.has(wp), filled, memo, night: hasNight, nightList, any: filled.length>0 || hasNight, guests: filled.filter(s=>s.is_guest).length };
 }
 // 주간·월간용: 기간 안의 야간 멤버
 async function fetchNightMembersRange(from,to){
@@ -1304,13 +1309,13 @@ async function renderWeek(){
     const draft = draftMonths.has(ymOf(day));
     const dayShifts = draft ? [] : shifts.filter(s=>s.work_date===ds);
     const per = Object.fromEntries(groups.map(wp=>[wp, dayInfo(dayShifts, closed, night, ds, wp, nmem)]));
-    return { day, ds, draft, per, off: !draft && groups.every(wp=>!per[wp].any) };
+    return { day, ds, draft, per, off: !draft && groups.every(wp=>!per[wp].any && per[wp].shut) };
   });
   const head = days.map(x=>`<button class="wt-h${dowCls(x.day)}${x.ds===todayStr?' today':''}" data-goday="${x.ds}"><span class="dow">${DAYS[x.day.getDay()]}</span><span class="dn">${x.day.getDate()}</span>${x.draft?'<span class="st">미공개</span>':x.off?'<span class="st">휴무</span>':''}</button>`).join('');
   const bands = groups.map(wp=>{ const t=themeFor(wp);
     const cells = days.map(x=>{ const p=x.per[wp];
       const names = cellBody(p, 'n', 11.5, 46);
-      return `<button class="wt-c${x.off||x.draft?' off':''}" data-goday="${x.ds}">${p.memo?`<span class="ev"${fitName(p.memo, 10, 42)}>${esc(p.memo)}</span>`:''}${names || (x.off||x.draft?'':'<span class="no">휴무</span>')}</button>`; }).join('');
+      return `<button class="wt-c${x.off||x.draft?' off':''}" data-goday="${x.ds}">${p.memo?`<span class="ev"${fitName(p.memo, 10, 42)}>${esc(p.memo)}</span>`:''}${names || (x.off||x.draft?'':`<span class="no">${p.shut?'휴무':'없음'}</span>`)}</button>`; }).join('');
     return `<div class="wt-band" data-theme="${t.key}"><div class="wt-label"><i></i>${esc(floorName(wp))}</div><div class="wt-row">${cells}</div></div>`; }).join('');
   $('list').innerHTML = `<div class="wt"><div class="wt-row wt-head">${head}</div>${bands}</div>`;
   animList(); goDay($('list'));
@@ -1346,12 +1351,13 @@ async function renderMonth(){
   const todayStr = ymd(now);
   const all = wpFilter==='전체';
   const groups = all ? FLOORS.map(f=>f[0]) : [wpFilter];
-  const byDay = {};
+  const byDay = {}, shut = {};   // shut: 보는 매장이 모두 닫은 날
   for(let d=1; d<=last.getDate(); d++){
     const ds=ymd(new Date(y,m,d)), dayShifts=shifts.filter(s=>s.work_date===ds);
-    byDay[ds] = groups.map(wp=>({wp, ...dayInfo(dayShifts, closed, night, ds, wp, nmem)})).filter(x=>x.any);
+    const list = groups.map(wp=>({wp, ...dayInfo(dayShifts, closed, night, ds, wp, nmem)}));
+    byDay[ds] = list.filter(x=>x.any); shut[ds] = list.every(x=>x.shut);
   }
-  monthData = { byDay, all };
+  monthData = { byDay, all, shut };
   // 선택 날짜: 이번 달이면 오늘, 아니면 고른 날(근무 있으면) → 첫 근무일
   let sel = thisMonth ? todayStr : ymd(selectedDate);
   if(!byDay[sel] || (!thisMonth && !byDay[sel].length)) sel = Object.keys(byDay).find(k=>byDay[k].length) || ymd(first);
@@ -1363,7 +1369,7 @@ async function renderMonth(){
     const day=new Date(y,m,d), ds=ymd(day), info=byDay[ds];
     const out = (minDate&&ds<minDate)||(maxDate&&ds>maxDate);
     const bars = info.map(x=>monthBar(x, all, barW)).join('');
-    cells += `<button class="mc${dowCls(day)}${ds===todayStr?' today':''}${ds===sel?' sel':''}" data-sel="${ds}"${out?' disabled':''}><span class="mn">${d}</span>${bars || (out?'':'<span class="moff">휴무</span>')}</button>`;
+    cells += `<button class="mc${dowCls(day)}${ds===todayStr?' today':''}${ds===sel?' sel':''}" data-sel="${ds}"${out?' disabled':''}><span class="mn">${d}</span>${bars || (out||!shut[ds]?'':'<span class="moff">휴무</span>')}</button>`;
   }
   const legend = all ? `<div class="mlegend">${FLOORS.map(([wp])=>`<span data-theme="${themeFor(wp).key}"><i></i>${esc(floorName(wp))}</span>`).join('')}</div>` : '';
   $('list').innerHTML = `${legend}<div class="mdow">${['일','월','화','수','목','금','토'].map((x,i)=>`<span class="${i===0?'sun':i===6?'sat':''}">${x}</span>`).join('')}</div><div class="mgrid">${cells}</div>`;
@@ -1384,7 +1390,7 @@ function openMonthDetail(ds){
       ? `<div class="dl"><em>주간</em><div class="dnm">${line(x.filled)||'<span class="no">없음</span>'}</div></div><div class="dl"><em>${ICON.moon}야간</em><div class="dnm">${line(x.nightList)||'<span class="no">미정</span>'}</div></div>`
       : `<div class="dl"><div class="dnm">${line(x.filled)}</div></div>`;
     return `<div class="dfl" data-theme="${t.key}"><div class="dfh"><i></i>${esc(floorName(x.wp))}${x.memo?`<span class="dev">${esc(x.memo)}</span>`:''}<span class="dcnt">${x.filled.length+(x.night?x.nightList.length:0)}명</span></div>${rows}</div>`; }).join('')
-    : `<div class="none">전 매장 휴무</div>`;
+    : `<div class="none">${monthData.shut[ds]?'전 매장 휴무':'등록된 근무가 없어요'}</div>`;
   $('dTitle').textContent = `${d.getMonth()+1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})`;
   $('dBody').innerHTML = body;
   $('dGo').innerHTML = `출근표 보기 ${ICON.chev}`;

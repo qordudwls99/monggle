@@ -114,8 +114,9 @@
     if (storesP && storesKey === key) return storesP;
     storesKey = key;
     const p = storesP = (async () => {
-      let r; try { r = await A.supa.from('store_view').select('*').order('sort'); } catch (e) { r = { error: e }; }
+      let r, wk; try { [r, wk] = await Promise.all([A.supa.from('store_view').select('*').order('sort'), A.supa.from('week_store_view').select('*')]); } catch (e) { r = { error: e }; }
       if (storesP !== p) return storesP;
+      A.weekStores = new Set((wk && Array.isArray(wk.data) ? wk.data : []).map(x => x.workplace));   // 요일표를 쓰는 매장
       if (r.error || !(r.data || []).length) {
         // 뷰가 아직 없는 DB 면 원래 세 매장. 잠깐 못 읽은 것이면 지금 목록을 그대로 두고 다음에 다시 읽어요
         if (!r.error || /42P01|PGRST205/.test(String(r.error.code || ''))) A.setStores(null); else storesP = null;
@@ -130,6 +131,16 @@
   // ── 달 단위 스케줄 ──
   const months = new Map();   // ym -> {p, data}
   const NIGHT_HOURS = '주간 16:00~23:00 · 야간 23:00~익일 05:00';   // 운영 기본값 (11-views.js DEFAULT_HOURS 와 같아요)
+  async function restRows(from, to) {
+    let r; try { r = await A.supa.from('rest_day_view').select('*').gte('work_date', from).lte('work_date', to); } catch (e) { r = { error: e }; }
+    return r.error ? [] : r.data || [];
+  }
+  // 그 달의 쉬는 요일: 'YYYY-MM-DD|매장' (희망 제출 · 야간 일정처럼 공개 전 달을 다루는 화면용)
+  const restDays = async ym => new Set((await restRows(`${ym}-01`, monthEnd(ym))).map(r => r.work_date + '|' + r.workplace));
+  // 셈한 빈자리: DB 에는 없는 줄이에요. 직원이 신청하면 그때 생겨요 (apply_open_slot)
+  const openSlot = (ds, wp, i) => ({ id: `v|${ds}|${wp}|${i}`, date: ds, wp, name: '', staffId: null, empty: true, virtual: true, guest: false, start: '', end: '', status: 'confirmed', applicants: [] });
+  const openNight = (ds, wp, i) => ({ id: `vn|${ds}|${wp}|${i}`, date: ds, wp, name: '부족', staffId: null, short: true, virtual: true, guest: false });
+  const fill = (n, f) => Array.from({ length: Math.max(0, n) }, (_, i) => f(i));
   async function loadMonth(ym) {
     const from = `${ym}-01`, to = monthEnd(ym);
     const range = v => A.supa.from(v).select('*').gte('work_date', from).lte('work_date', to);
@@ -141,13 +152,17 @@
     const bad = res.find(r => r.error);
     if (bad) throw bad.error;
     const [sh, cl, ni, ev, nm, ap] = res.map(r => r.data || []);
-    const d = { shifts: new Map(), closed: new Set(), nights: new Map(), nightAuto: new Set(), events: new Map(), members: new Map(), apps: new Map(), shorts: new Set() };
+    const d = { shifts: new Map(), closed: new Set(), nights: new Map(), nightAuto: new Set(), events: new Map(), members: new Map(), apps: new Map(), shorts: new Set(), rest: new Set(), plans: new Map() };
     // 부족 상태 (supabase-v2-day-short.sql): 로그인한 직원만 읽어요. 함수가 아직 없으면 A.dayShort 가 꺼진 채라 버튼도 숨겨요
     const s = A.session;
     if (s && String(s.pin || '').startsWith('tk_')) {
       let r; try { r = await A.supa.rpc('staff_day_shorts', { p_staff_id: s.id, p_pin: s.pin, p_from: from, p_to: to }); } catch (e) { r = { error: e }; }
       if (!r.error) { A.dayShort = true; (r.data || []).forEach(x => d.shorts.add(x.work_date + '|' + x.workplace)); }
     }
+    // 쉬는 요일과 요일별 기본 인원 (supabase-v2-store-week.sql). 없는 DB 면 빈 채로 둬요
+    const [rs, pl] = await Promise.all([restRows(from, to), s && String(s.pin || '').startsWith('tk_') ? A.supa.rpc('staff_day_plan', { p_staff_id: s.id, p_pin: s.pin, p_from: from, p_to: to }).then(r => r, () => ({})) : {}]);
+    rs.forEach(r => d.rest.add(r.work_date + '|' + r.workplace));
+    (!pl.error && Array.isArray(pl.data) ? pl.data : []).forEach(r => d.plans.set(r.work_date + '|' + r.workplace, r));
     const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
     const key = r => r.work_date + '|' + r.workplace;
     sh.forEach(r => push(d.shifts, key(r), toShift(r)));
@@ -190,15 +205,26 @@
     const blank = { ds, wp, closed: false, event: null, shifts: [], slots: [], night: null, draft, short: false };
     if (!d || (draft && !isAdmin())) return blank;
     if (d.closed.has(key)) return { ...blank, closed: true };
+    if (d.rest.has(key)) return { ...blank, closed: true, rest: true };
+    const plan = d.plans.get(key) || {}, dayNeed = plan.day_need ?? null, nightNeed = plan.night_need ?? null, live = ds >= A.today();
     const all = d.shifts.get(key) || [];
     const shifts = all.filter(s => !s.empty).sort(byGuestFirst);
-    const slots = all.filter(s => s.empty).map(s => ({ ...s, applicants: (d.apps.get(s.id) || []).slice() }));
-    const hours = d.nights.get(key);
+    let slots = all.filter(s => s.empty).map(s => ({ ...s, applicants: (d.apps.get(s.id) || []).slice() }));
+    // 기본 인원보다 모자란 만큼 빈자리. 손으로 올린 빈자리는 먼저 세고, 신청 때문에 생긴 줄(auto_ids)은 모자란 수 안에서만 세요
+    if (dayNeed != null) {
+      const made = new Set(plan.auto_ids || []), hand = slots.filter(s => !made.has(s.id)), gap = live ? Math.max(0, dayNeed - shifts.length - hand.length) : 0;
+      const auto = slots.filter(s => made.has(s.id)).sort((a, b) => b.applicants.length - a.applicants.length).slice(0, gap);
+      slots = [...hand, ...auto, ...fill(gap - auto.length, i => openSlot(ds, wp, i))];
+    }
+    // 야간 인원이 있는 날은 아직 안 열었어도 야간이 있는 날로 봐요 (야간 문항이 있는 날과 같아요)
+    const byPlan = !d.nights.has(key) && live && nightNeed > 0, hours = byPlan ? NIGHT_HOURS : d.nights.get(key);
+    const members = (d.members.get(key) || []).slice().sort((a, b) => ((a.short ? 1 : 0) - (b.short ? 1 : 0)) || byGuestFirst(a, b));
     const night = hours ? {
-      hours, auto: d.nightAuto.has(key),
-      members: (d.members.get(key) || []).slice().sort((a, b) => ((a.short ? 1 : 0) - (b.short ? 1 : 0)) || byGuestFirst(a, b)),
+      hours, auto: byPlan || d.nightAuto.has(key),
+      members: nightNeed != null && live ? [...members, ...fill(nightNeed - members.length, i => openNight(ds, wp, i))] : members,
     } : null;
-    return { ds, wp, closed: false, event: d.events.get(key) || null, shifts, slots, night, draft, short: d.shorts.has(key) };
+    return { ds, wp, closed: false, event: d.events.get(key) || null, shifts, slots, night, draft, short: d.shorts.has(key),
+      dayNeed, nightNeed, dayBase: plan.day_base ?? null, nightBase: plan.night_base ?? null };
   }
   function invalidate(from, to = from) {
     if (from > to) [from, to] = [to, from];
@@ -276,6 +302,6 @@
 
   A.store = {
     ensure, day, isDraft, status, loadStatus, loadStores, openMonths, directory, staff: () => staff,
-    invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers,
+    invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers, restDays,
   };
 }
