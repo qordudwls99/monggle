@@ -12,20 +12,22 @@
     const team = A.teamOf(wp); if (A.teamsLive) A.useTeam(team);
     const ym = A.ymOf(ds), days = D.daysOf(ym);
     if (!await A.store.ensure(days[0], days[days.length - 1])) return null;
-    const [ans, busy, nq] = await Promise.all([D.allAnswers(ym), A.store.busy(ds), k === 'n' ? A.store.nightQuestions(ym) : []]);
+    const [ans, busy, nq] = await Promise.all([D.allAnswers(ym), A.store.busy(ds), k === 'n' ? A.store.nightQuestions(ym) : [], A.store.ensureLook(ds)]);
     const cnt = {}, here = {}, wps = D.storesOf(team);
     days.forEach(d => wps.forEach(w => { const i = A.store.day(d, w), add = (id, tag) => { if (id == null) return; (cnt[id] = cnt[id] || new Set()).add(d); if (d === ds) (here[id] = here[id] || []).push(tag); }; i.shifts.forEach(s => add(s.staffId, [w, 'd'])); if (i.night) i.night.members.forEach(m => add(m.staffId, [w, 'n'])); }));
     const q = nq.find(n => n.date === ds && n.wp === wp), pref = {};
     ans.forEach(a => { if (A.teamsLive && a.team_id !== team) return; if (k === 'd' && a.qkey === 'd:' + ds) pref[a.staff_id] = a.choice; if (k === 'n' && q && a.qkey === 'n:' + q.id) pref[a.staff_id] = a.choice; });
     const inHere = id => (here[id] || []).some(x => x[0] === wp && x[1] === k);
-    return A.store.staff().filter(p => !inHere(p.id)).map(p => { const c = pref[p.id], other = (here[p.id] || []).map(x => D.kindName(...x));
-      return { id: Number(p.id), name: p.name, p, days: (cnt[p.id] || new Set()).size, other, busy: busy.has(Number(p.id)), grp: k === 'n' ? (c === '가능' ? 0 : c === '불가능' ? 3 : 2) : c === wp ? 0 : c === '상관없음' ? 1 : c === '출근불가능' ? 3 : 2 }; })
-      .sort((a, b) => a.grp - b.grp || (a.other.length + a.busy) - (b.other.length + b.busy) || a.days - b.days || coll.compare(a.name, b.name));
+    return A.store.staff().filter(p => !inHere(p.id)).map(p => { const c = pref[p.id], at = k === 'd' ? A.twice.where(ds, p.id, wp, busy) : [], other = (here[p.id] || []).filter(x => k === 'n' || x[1] === 'n').map(x => D.kindName(...x));   // at: 이름 옆에 적는, 그날 이미 있는 매장
+      return { id: Number(p.id), name: p.name, p, days: (cnt[p.id] || new Set()).size, at, other, busy: busy.has(Number(p.id)), grp: k === 'n' ? (c === '가능' ? 0 : c === '불가능' ? 3 : 2) : c === wp ? 0 : c === '상관없음' ? 1 : c === '출근불가능' ? 3 : 2 }; })
+      .sort((a, b) => a.grp - b.grp || (a.other.length + a.at.length + a.busy) - (b.other.length + b.at.length + b.busy) || a.days - b.days || coll.compare(a.name, b.name));
   }
 
   const reread = ds => { A.store.invalidate(ds, ds); return A.store.ensure(ds, ds); };
   // ── 넣기 ── 성공하면 되돌리는 함수, 실패하면 false, 그 사이 자리가 찼으면 'full', 그 사람이 이미 들어가 있으면 'in'. 화면을 연 뒤 남이 채웠을 수 있어서 넣기 바로 앞에 그날을 다시 읽어요
-  async function putIn(ds, wp, k, id, room) {
+  let putMsg = '';                                                             // 방금 넣은 일의 말 (옮겼는지, 남은 것이 있는지)
+  async function putIn(ds, wp, k, id, room, name) {
+    putMsg = `${name}님을 넣었어요`;
     if (!await reread(ds)) return false;
     const aid = me().id, i = A.store.day(ds, wp), v = D.vacs(ds, wp).find(x => x.k === k); if ((k === 'n' ? (i.night ? i.night.members : []) : i.shifts).some(x => Number(x.staffId) === id)) return 'in';
     if (room && !(v && v.n)) return 'full';
@@ -37,32 +39,35 @@
       return async () => { if (!await reread(ds)) return false; const n = A.store.day(ds, wp).night, m = n && n.members.find(x => Number(x.staffId) === id); if (!m || await A.api.rpc('admin_remove_night_member', { p_admin_id: aid, p_id: Number(m.id) }) === false) return false; if (short) await A.api.rpc('admin_add_night_member', { p_admin_id: aid, p_date: ds, p_workplace: wp, p_staff_id: null, p_name: '부족' }, { quiet: true }); };
     }
     let real = i.slots.find(s => !s.virtual && !(s.applicants || []).length), gone = false;
-    // 남은 자리가 신청이 걸린 자리뿐이면 그 신청을 거절하고 그 자리에 넣어요
-    if (!real && i.slots.length && !i.slots.some(s => s.virtual)) {
+    // 남은 자리가 신청이 걸린 자리뿐이면 그 신청을 거절하고 그 자리에 넣어요. 본인이 신청한 자리면 옮기기가 그 신청을 받아요
+    const before = async () => {
+      if (real || !i.slots.length || i.slots.some(s => s.virtual)) return;
       real = i.slots[0]; gone = true; const l = real.applicants;
       if (!await A.confirm({ title: `${l.map(x => x.name + '님').join(', ')} 신청을 거절하고 넣을까요?`, ok: '넣기' })) return false;
+      if (!await reread(ds)) return false; if (!A.store.day(ds, wp).slots.some(s => String(s.id) === String(real.id))) return A.twice.stale();   // 묻는 사이 남이 채웠어요
       for (const x of l) { if (await A.api.rpc('admin_reject_application', { p_admin_id: aid, p_app_id: Number(x.appId) }) === false) return false; decided(x.appId); }
-    }
-    const r = real ? await A.api.rpc('admin_update_shift', { p_admin_id: aid, p_shift_id: Number(real.id), p_start: real.start, p_end: real.end, p_assignee: id, p_guest: null })
-      : await A.api.rpc('admin_add_shift', { p_admin_id: aid, p_work_date: ds, p_workplace: wp, p_start: '', p_end: '', p_assignee: id, p_memo: null, p_guest: null });
-    if (r === false) return false;
+    };
+    const x = await A.twice.put({ ds, wp, id, name, fresh: true, slot: real ? real.id : null, timed: true, before, write: (st, en) => real ? A.api.rpc('admin_update_shift', { p_admin_id: aid, p_shift_id: Number(real.id), p_start: st || real.start, p_end: en || real.end, p_assignee: id, p_guest: null })
+      : A.api.rpc('admin_add_shift', { p_admin_id: aid, p_work_date: ds, p_workplace: wp, p_start: st, p_end: en, p_assignee: id, p_memo: null, p_guest: null }) });
+    if (!x) return false; if (x.moved || x.half) putMsg = A.twice.said(x, name, wp);
+    if (x.moved) return gone || !x.undo ? null : x.undo;
     if (gone) return null;                                                      // 거절한 신청은 되살릴 수 없어서 되돌리기가 없어요
     return async () => { if (!await reread(ds)) return false; const s = A.store.day(ds, wp).shifts.find(x => Number(x.staffId) === id); if (!s) return false;
-      return (real ? await A.api.rpc('admin_update_shift', { p_admin_id: aid, p_shift_id: Number(s.id), p_start: s.start, p_end: s.end, p_assignee: null, p_guest: null })
+      return (real ? await A.api.rpc('admin_update_shift', { p_admin_id: aid, p_shift_id: Number(s.id), p_start: real.start, p_end: real.end, p_assignee: null, p_guest: null })
         : await A.api.rpc('admin_delete_shift', { p_admin_id: aid, p_shift_id: Number(s.id) })) !== false; };
   }
   let acting = false;
   const lock = async fn => { if (acting) return; acting = true; try { return await fn(); } finally { acting = false; } };
   const decided = id => { if (A.features && A.features.v2db) A.api.notify({ event: 'application_decided', app_id: Number(id) }); };
   async function answer(a, ds, wp, ok) {
-    const r = await A.api.rpc(ok ? 'admin_approve_application' : 'admin_reject_application', { p_admin_id: me().id, p_app_id: Number(a.appId) });
-    if (r === false) return false;
-    decided(a.appId); await refresh(ds); return true;
+    const write = async () => { if (await A.api.rpc(ok ? 'admin_approve_application' : 'admin_reject_application', { p_admin_id: me().id, p_app_id: Number(a.appId) }) === false) return false; decided(a.appId); };
+    const x = await (ok ? A.twice.put({ ds, wp, id: a.staffId, name: a.name, slot: a.slot && a.slot.id, write }) : write()); if (x === false) return false;
+    await refresh(ds); return !ok ? '거절했어요' : x.left || x.half ? A.twice.said(x, a.name, wp) : `${a.name}님을 넣었어요`;                 // 보여 줄 말
   }
 
   const failPane = (box, api) => { box.innerHTML = D.failBox(); box.querySelector('[data-again]').onclick = () => api.redraw(); };
   // ── 빈자리 채우기 칸 ──
-  const personRow = (c, btn, extra = '') => `<div class="lrow ad-c"><span class="ad-av">${A.avatar(c.p || { name: c.name })}</span><span class="lm"><span class="lt">${A.nm(c.name)}</span><span class="ls">${[`이달 ${c.days}일`, ...c.other, c.busy ? '다른 근무' : ''].filter(Boolean).map(esc).join(', ')}${extra}</span></span>${btn}</div>`;
+  const personRow = (c, btn, extra = '') => `<div class="lrow ad-c"><span class="ad-av">${A.avatar(c.p || { name: c.name })}</span><span class="lm"><span class="lt">${A.nm(c.name)}${(c.at || []).map(t => `<small class="ad-at">${esc(t)}</small>`).join('')}</span><span class="ls">${[`이달 ${c.days}일`, ...c.other, c.busy && !(c.at || []).length ? '다른 근무' : ''].filter(Boolean).map(esc).join(', ')}${extra}</span></span>${btn}</div>`;
   D.fill = async (ds, wp, k) => {
     const key = `fill|${ds}|${wp}|${k}`, title = `${A.fmtShort(ds)} ${D.kindName(wp, k)}`;
     let list = null, q = '', all = false;
@@ -87,7 +92,7 @@
       const allB = box.querySelector('[data-all]'); if (allB) allB.onclick = () => { all = true; api.redraw(); };
       box.querySelectorAll('[data-put]').forEach(b => b.onclick = () => lock(async () => {
         const id = +b.dataset.put, name = byId.get(id).name; b.setAttribute('aria-busy', 'true');
-        const undo = await putIn(ds, wp, k, id, !!(v && v.n)); if (undo === false) { b.removeAttribute('aria-busy'); return; }
+        const undo = await putIn(ds, wp, k, id, !!(v && v.n), name); if (undo === false) { b.removeAttribute('aria-busy'); return; }
         if (undo === 'full' || undo === 'in') { list = null; await A.render({ keep: true }); if (!D.wide()) api.redraw(); A.toast(undo === 'in' ? `${name}님은 이미 들어가 있어요` : '다른 사람이 먼저 들어갔어요', true); return; }
         const last = !v || v.n <= 1;
         await reread(ds); list = null;
@@ -95,14 +100,14 @@
         await A.render({ keep: true });
         if (!last && !D.wide()) api.redraw();
         if (last && D.wide()) nextVac();
-        D.say(`${name}님을 넣었어요`, undo && (async () => { const ok = await undo(); await refresh(ds); if (ok) A.toast('되돌렸어요'); else A.toast('되돌리지 못했어요', true); D.repane(); }));
+        D.say(putMsg, undo && (async () => { const ok = await undo(); await refresh(ds); if (ok) A.toast('되돌렸어요'); else A.toast('되돌리지 못했어요', true); D.repane(); }));
       }));
       box.querySelectorAll('[data-ok],[data-no]').forEach(b => b.onclick = () => lock(async () => {
         const ok = 'ok' in b.dataset, a = apps.find(x => String(x.appId) === (b.dataset.ok || b.dataset.no)); b.setAttribute('aria-busy', 'true');
         if (!ok && !await A.confirm({ title: `${a.name}님 신청을 거절할까요?`, ok: '거절하기', danger: true })) { b.removeAttribute('aria-busy'); return; }
-        list = null; if (!await answer(a, ds, wp, ok)) { api.redraw(); return; }
+        list = null; const msg = await answer(a, ds, wp, ok); if (!msg) { api.redraw(); return; }
         const left = D.vacs(ds, wp).find(x => x.k === k); if (ok && !(left && left.n) && !D.wide()) api.close(); else if (!D.wide()) api.redraw();
-        A.toast(ok ? `${a.name}님을 넣었어요` : '거절했어요');
+        A.toast(msg);
       }));
     });
   };
@@ -118,7 +123,7 @@
     const key = 'swap|' + x.id; mark(key);
     D.panel(key, `${A.fmtShort(x.date)} ${x.wp} 대타`, async (box, api) => {
       if (!list) { box.innerHTML = '<div class="tl-load"><span class="spin"></span></div>'; const [l, cm] = await Promise.all([pool(x.date, x.wp, 'd'), A.store.comments([x.id])]); if (!l) { failPane(box, api); return; } list = l.filter(c => c.id !== Number(x.requesterId)); list.cm = cm[x.id] || []; }
-      const rows = (q ? list.filter(c => A.nameHit(c.name, q)) : list.filter(c => c.grp < 2 && !c.other.length)).slice(0, 14);
+      const rows = (q ? list.filter(c => A.nameHit(c.name, q)) : list.filter(c => c.grp < 2 && !c.other.length && !c.at.length)).slice(0, 14);
       box.innerHTML = `<div class="ad-swh">${A.avatar(x.requesterName)}<div><b>${A.esc(x.requesterName)}님</b>${x.reason ? `<span>${esc(x.reason)}</span>` : ''}</div></div>
         ${list.cm.length ? `<div class="ad-cms">${list.cm.map(c => `<p><b>${A.nm(c.authorName)}</b> ${esc(c.body)}</p>`).join('')}</div>` : ''}
         <h3 class="ad-gh">대신 넣기</h3><input class="fld ad-find" type="search" placeholder="이름, 초성 검색" aria-label="이름 찾기" autocomplete="off" value="${esc(q)}">
@@ -129,11 +134,28 @@
       box.querySelector('[data-del]').onclick = () => lock(async () => { if (!await A.confirm({ title: '이 대타 글을 지울까요?', text: `근무는 ${x.requesterName}님에게 그대로 남아요.`, ok: '지우기', danger: true })) return; if (await A.api.rpc('cancel_sub', { p_staff_id: me().id, p_request_id: x.id }) === false) return; api.close(); await refresh(x.date); A.toast('대타 글을 지웠어요'); });
       box.querySelectorAll('[data-put]').forEach(b => b.onclick = () => lock(async () => {
         const c = list.find(y => y.id === +b.dataset.put); b.setAttribute('aria-busy', 'true');
-        if (!await A.confirm({ title: `${x.requesterName}님 대신 ${c.name}님을 넣을까요?`, ok: '넣기' })) { b.removeAttribute('aria-busy'); return; }
-        if (await A.api.rpc('cancel_sub', { p_staff_id: me().id, p_request_id: x.id }) === false) { b.removeAttribute('aria-busy'); return; }
-        if (await A.api.rpc('admin_update_shift', { p_admin_id: me().id, p_shift_id: Number(x.shiftId), p_start: x.start, p_end: x.end, p_assignee: c.id, p_guest: null }) === false) { await refresh(x.date); return; }
-        api.close(); await refresh(x.date); A.toast(`${c.name}님으로 바꿨어요`);
+        let shut = false;
+        const done = await A.twice.put({ ds: x.date, wp: x.wp, id: c.id, name: c.name, start: x.start, end: x.end, except: x.shiftId, timed: true, after: true, write: async (st, en, plain) => {
+          if (plain && !await A.confirm({ title: `${x.requesterName}님 대신 ${c.name}님을 넣을까요?`, ok: '넣기' })) return false;
+          if (await A.api.rpc('cancel_sub', { p_staff_id: me().id, p_request_id: x.id }) === false) return false; shut = true;
+          return A.api.rpc('admin_update_shift', { p_admin_id: me().id, p_shift_id: Number(x.shiftId), p_start: st, p_end: en, p_assignee: c.id, p_guest: null }); } });
+        if (!done) { b.removeAttribute('aria-busy'); if (shut) await refresh(x.date); return; }
+        api.close(); await refresh(x.date); A.toast(done.left || done.half ? A.twice.said(done, c.name, x.wp) : `${c.name}님으로 바꿨어요`);
       }));
+    });
+  };
+
+  // ── 같은 날 두 매장 칸: 한 매장만 남기거나 시간을 나눠 적어요 ──
+  D.twicePane = (ds, id, name) => {
+    const key = `twice|${id}|${ds}`; mark(key);
+    D.panel(key, `${A.fmtShort(ds)} ${name}님`, async (box, api) => {
+      const [ok] = await Promise.all([A.store.ensure(ds, ds), A.store.ensureLook(ds)]); if (!ok) { failPane(box, api); return; }
+      const l = A.twice.places(ds, id), mine = l.filter(p => p.edit), fin = async (msg, undo) => { api.close(); await refresh(ds); D.say(msg, undo && (async () => { const ok = await undo(); await refresh(ds); if (ok) A.toast('되돌렸어요'); else A.toast('되돌리지 못했어요', true); })); };
+      box.innerHTML = `${l.map((p, i) => `<div class="lrow ad-ac"><img class="ad-lg" src="${A.logo(p.wp)}" alt=""><span class="lm"><span class="lt">${esc(A.storeName(p.wp))}</span>${p.start ? `<span class="ls">${esc(p.start)}${p.end ? `~${esc(p.end)}` : ''}</span>` : ''}</span>${!p.edit ? '' : mine.length > 1 ? `<button class="btn sm hit" data-only="${i}" aria-label="${esc(p.wp)}만 남기기">여기만 남기기</button>` : `<button class="btn sm hit" data-out aria-label="${esc(p.wp)}에서 빼기">빼기</button>`}</div>`).join('')}
+        <div class="ad-foot"><button class="btn sm hit" data-div>시간 나눠 적기</button></div>`;
+      box.querySelectorAll('[data-only]').forEach(b => b.onclick = () => lock(async () => { const w = l[+b.dataset.only].wp; b.setAttribute('aria-busy', 'true'); const r = await A.twice.keep(ds, id, w, l); if (!r) { b.removeAttribute('aria-busy'); return; } await fin(r.left ? `${r.left}에서는 빼지 못했어요` : `${A.storeName(w)}만 남겼어요`, r.undo); }));
+      const o = box.querySelector('[data-out]'); if (o) o.onclick = () => lock(async () => { o.setAttribute('aria-busy', 'true'); const r = await A.twice.keep(ds, id, null, l); if (!r) { o.removeAttribute('aria-busy'); return; } await fin(`${name}님을 뺐어요`, r.undo); });
+      box.querySelector('[data-div]').onclick = () => lock(async () => { if (await A.twice.divide(ds, id, name)) await fin('시간을 적었어요'); });
     });
   };
 
@@ -169,6 +191,7 @@
     const later = o.apps.filter(a => a.v.ds !== A.today()), m = +o.ym.slice(5);
     const line = (key, title, sub, right, attr) => `<button class="lrow ad-ln" data-key="${key}" ${attr}><span class="lm"><span class="lt">${title}</span>${sub ? `<span class="ls">${sub}</span>` : ''}</span>${right}${I.chev}</button>`;
     const left = sec('today', '오늘', A.fmt(A.today()), o.today.map(vacRow).join('') || '<p class="ad-ok">빈자리 없음</p>')
+      + sec('twice', '같은 날 두 매장', o.twice.length ? `${o.twice.length}건` : '', o.twice.map(x => `<button class="lrow ad-ap" data-key="twice|${x.key}" data-two>${dateBox(x.ds)}<span class="lm"><span class="lt">${A.nm(x.name)}</span><span class="ls">${A.ymOf(x.ds) === A.ymOf(A.today()) ? '' : `${+x.ds.slice(5, 7)}월 `}${esc([...new Set(x.l.map(p => A.storeName(p.wp)))].join(', '))}</span></span>${I.chev}</button>`).join(''))
       + sec('week', '이번 주 빈자리', o.laterN ? `${o.laterN}자리` : '', Object.keys(byDay).sort().map(ds => `<div class="ad-day">${dateBox(ds)}<div class="ad-pills">${byDay[ds].map(pill).join('')}</div></div>`).join(''))
       + sec('reply', '신청과 대타', later.length + o.swaps.length ? `${later.length + o.swaps.length}건` : '', [...later.map(a => [a.v.ds, `<div class="lrow ad-ap">${dateBox(a.v.ds)}<span class="lm"><span class="lt">${A.esc(a.name)}님 신청</span><span class="ls">${esc(D.kindName(a.v.wp, a.v.k))}</span></span><span class="la"><button class="btn sm hit ghost" data-app="${a.appId}" data-y="0">거절</button><button class="btn sm hit" data-app="${a.appId}" data-y="1">수락</button></span></div>`]),
         ...o.swaps.map(x => [x.date, `<button class="lrow ad-ap" data-key="swap|${x.id}" data-swap="${x.id}">${dateBox(x.date)}<span class="lm"><span class="lt">${A.esc(x.requesterName)}님 대타</span><span class="ls">${esc(x.wp)}${x.reason ? `, ${esc(x.reason)}` : ''}</span></span>${I.chev}</button>`])].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join(''));
@@ -182,8 +205,9 @@
   }
   function bind(root, o) {
     root.querySelectorAll('[data-vac]').forEach(b => b.onclick = () => openVac(b.closest('[data-key]')));
-    root.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => lock(async () => { const a = o.apps.find(x => String(x.appId) === b.dataset.quick); b.setAttribute('aria-busy', 'true'); if (await answer(a, a.v.ds, a.v.wp, true)) A.toast(`${a.name}님을 넣었어요`); else b.removeAttribute('aria-busy'); }));
-    root.querySelectorAll('[data-app]').forEach(b => b.onclick = () => lock(async () => { const a = o.apps.find(x => String(x.appId) === b.dataset.app), ok = b.dataset.y === '1'; b.setAttribute('aria-busy', 'true'); if (!ok && !await A.confirm({ title: `${a.name}님 신청을 거절할까요?`, ok: '거절하기', danger: true })) { b.removeAttribute('aria-busy'); return; } if (await answer(a, a.v.ds, a.v.wp, ok)) A.toast(ok ? `${a.name}님을 넣었어요` : '거절했어요'); else b.removeAttribute('aria-busy'); }));
+    root.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => lock(async () => { const a = o.apps.find(x => String(x.appId) === b.dataset.quick); b.setAttribute('aria-busy', 'true'); const msg = await answer(a, a.v.ds, a.v.wp, true); if (msg) A.toast(msg); else b.removeAttribute('aria-busy'); }));
+    root.querySelectorAll('[data-app]').forEach(b => b.onclick = () => lock(async () => { const a = o.apps.find(x => String(x.appId) === b.dataset.app), ok = b.dataset.y === '1'; b.setAttribute('aria-busy', 'true'); if (!ok && !await A.confirm({ title: `${a.name}님 신청을 거절할까요?`, ok: '거절하기', danger: true })) { b.removeAttribute('aria-busy'); return; } const msg = await answer(a, a.v.ds, a.v.wp, ok); if (msg) A.toast(msg); else b.removeAttribute('aria-busy'); }));
+    root.querySelectorAll('[data-two]').forEach(b => b.onclick = () => { const x = o.twice.find(y => 'twice|' + y.key === b.dataset.key); D.twicePane(x.ds, x.id, x.name); });
     root.querySelectorAll('[data-swap]').forEach(b => b.onclick = () => D.swapPane(o.swaps.find(x => String(x.id) === b.dataset.swap)));
     root.querySelectorAll('[data-miss]').forEach(b => b.onclick = () => D.missPane(o));
     root.querySelectorAll('[data-nights]').forEach(b => b.onclick = () => D.nightsPane(o));
@@ -213,11 +237,12 @@
   const jumpTo = (o, to) => { D.jump = to === 'sched' ? null : to; D.go(to === 'sched' ? 'sched' : 'todo', { team: o.id, sel: null, ...(to === 'sched' ? { ym: o.ym } : {}) }); };
   // 팀이 셋을 넘으면 한 팀이 두 줄. 다섯 팀까지 한 화면에 들어와요
   function teamLine(o) {
-    const more = [o.top.go !== 'week' && o.laterN ? `이번 주 ${o.laterN}` : '', o.top.go !== 'reply' && o.apps.length + o.swaps.length ? `신청과 대타 ${o.apps.length + o.swaps.length}` : '', `${o.stage.m}월 ${o.stage.text}`].filter(Boolean);
+    const more = [o.top.go !== 'twice' && o.twice.length ? `같은 날 두 매장 ${o.twice.length}` : '', o.top.go !== 'week' && o.laterN ? `이번 주 ${o.laterN}` : '', o.top.go !== 'reply' && o.apps.length + o.swaps.length ? `신청과 대타 ${o.apps.length + o.swaps.length}` : '', `${o.stage.m}월 ${o.stage.text}`].filter(Boolean);
     return `<div class="ad-tl1${o.top.red ? ' red' : ''}"><button class="ad-hit" data-t="${o.id}" data-j="${o.top.go}" aria-label="${esc(o.team.name)} ${esc(o.top.text)} ${o.top.n}"></button>${logos({ ...o, wps: o.wps.slice(0, 3) })}<span class="lm"><b>${A.nm(o.team.name)}</b><span class="h">${esc(o.top.text)} ${o.top.n}</span><small>${more.map(x => `<span>${esc(x)}</span>`).join('')}</small></span><button class="more ad-up" data-tset="${o.id}" aria-label="${esc(o.team.name)} 설정">${I.more}</button></div>`;
   }
   function teamCard(o) {
     const rows = [
+      o.top.go !== 'twice' && o.twice.length ? ['twice', '같은 날 두 매장', o.twice.length] : null,
       o.top.go !== 'week' && o.laterN ? ['week', '이번 주 빈자리', o.laterN] : null,
       o.top.go !== 'reply' && o.apps.length + o.swaps.length ? ['reply', '신청과 대타', o.apps.length + o.swaps.length] : null,
       o.top.go !== 'acct' && o.locked.length ? ['acct', '잠긴 계정', o.locked.length] : null].filter(Boolean);
@@ -230,7 +255,7 @@
   // 넓은 화면: 팀은 줄, 할 일은 칸. 칸을 누르면 오른쪽에서 바로 끝내요
   function teamTable() {
     const cell = (o, j, n, red) => n ? `<button class="ad-tc${red ? ' red' : ''}" data-brief="${o.id}" data-j="${j}">${n}</button>` : '<span class="ad-tc none">0</span>';
-    return `<table class="ad-tb"><thead><tr><th>팀</th><th class="r">오늘 빈자리</th><th class="r">이번 주</th><th class="r">신청과 대타</th><th class="r">잠긴 계정</th><th>다음 달</th><th></th></tr></thead><tbody>${sums.map(o => `<tr data-key="brief|${o.id}"><td><button class="ad-tn" data-brief="${o.id}">${logos(o)}<b>${A.nm(o.team.name)}</b></button></td><td class="r">${cell(o, 'today', o.todayN, true)}</td><td class="r">${cell(o, 'week', o.laterN)}</td><td class="r">${cell(o, 'reply', o.apps.length + o.swaps.length)}</td><td class="r">${cell(o, 'acct', o.locked.length)}</td><td><button class="ad-tst" data-t="${o.id}" data-j="sched">${stageBar(o)}<span>${o.stage.m}월 ${esc(o.stage.text)}</span>${o.stage.note ? `<em>${esc(o.stage.note)}</em>` : ''}</button></td><td class="r"><button class="more" data-tset="${o.id}" aria-label="${esc(o.team.name)} 설정">${I.more}</button></td></tr>`).join('')}</tbody></table>`;
+    return `<table class="ad-tb"><thead><tr><th>팀</th><th class="r">오늘 빈자리</th><th class="r">이번 주</th><th class="r">신청과 대타</th><th class="r">잠긴 계정</th><th>다음 달</th><th></th></tr></thead><tbody>${sums.map(o => `<tr data-key="brief|${o.id}"><td><button class="ad-tn" data-brief="${o.id}">${logos(o)}<b>${A.nm(o.team.name)}${o.twice.length ? `<small>두 매장 ${o.twice.length}</small>` : ''}</b></button></td><td class="r">${cell(o, 'today', o.todayN, true)}</td><td class="r">${cell(o, 'week', o.laterN)}</td><td class="r">${cell(o, 'reply', o.apps.length + o.swaps.length)}</td><td class="r">${cell(o, 'acct', o.locked.length)}</td><td><button class="ad-tst" data-t="${o.id}" data-j="sched">${stageBar(o)}<span>${o.stage.m}월 ${esc(o.stage.text)}</span>${o.stage.note ? `<em>${esc(o.stage.note)}</em>` : ''}</button></td><td class="r"><button class="more" data-tset="${o.id}" aria-label="${esc(o.team.name)} 설정">${I.more}</button></td></tr>`).join('')}</tbody></table>`;
   }
   // 매장마다 오늘부터 이레. 칸을 누르면 오른쪽에 그날 나오는 사람과 채울 사람
   function weekTable() {

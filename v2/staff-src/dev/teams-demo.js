@@ -100,6 +100,10 @@
     swapFor(TODAY, '메이드', '병원 예약', 3); swapFor('2027-03-20', '데빌', '가족 행사', 20, [[12, '시간 바꿀 수 있어요?']]); swapFor('2027-03-23', '마츠리', '', 40); swapFor('2027-03-20', '별빛', '시험', 6);
     events.push({ work_date: '2027-03-20', workplace: '메이드', event: '봄 소풍' }, { work_date: '2027-04-03', workplace: '데빌', event: '벚꽃 밤' }, { work_date: '2027-04-10', workplace: '별빛', event: '첫 돌' });
     addShift('2027-03-20', '메이드', null, { guest_name: '손님하나' });
+    // &two=1 같은 날 두 매장: 겹친 날 둘, 시간을 나눠 적은 날 하나, 두 팀에서 일하는 사람이 다른 팀과 겹친 날 하나
+    if (q.get('two') === '1') { const put = (ds, a, b, st = ['', '']) => { const s = shifts.find(x => x.work_date === ds && x.workplace === a && x.staff_id && x.status === 'confirmed' && !shifts.some(y => y !== x && y.work_date === ds && y.staff_id === x.staff_id)); if (s) { s.start_time = st[0]; addShift(ds, b, s.staff_id, { start_time: st[1] }); } };
+      put('2027-03-23', '메이드', '마츠리'); put('2027-03-27', '데빌', '메이드'); put('2027-03-26', '메이드', '마츠리', ['13:00', '18:00']);
+      const ds = '2027-03-24'; [...shifts].filter(x => x.work_date === ds && x.staff_id === both.id).forEach(x => shifts.splice(shifts.indexOf(x), 1)); addShift(ds, '메이드', both.id); addShift(ds, '별빛', both.id); }
     const say = (sid, t, text, minsAgo) => log.push({ id: next(), at: new Date(Date.now() - minsAgo * 6e4).toISOString(), staff_id: sid, team_id: t, text });
     say(2, 1, '3월 20일 데빌 야간에 ' + nameOf(18) + '님 넣음', 1600); say(3, 1, '4월 희망 받기 시작', 9000); say(2, 1, nameOf(30) + '님 이름 바꿈', 3000);
     say(staff.find(s => s.name === '은별').id, 2, '4월 희망 마감', 1500); say(staff.find(s => s.name === '새벽').id, 2, '4월 3일 별빛에 토리님 넣음', 95);

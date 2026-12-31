@@ -191,7 +191,8 @@
   // ── 희망자 넣기 (운영 1614-1666): 이 매장을 고른 사람(상관없음은 그날 아직 아무 데도 없을 때만) + 이름 검색 ──
   function openHopes(ds, wp) {
     const ym = A.ymOf(ds);
-    let open = true, placed = {}, busy = false;
+    let open = true, placed = {}, busy = false, away = null;
+    const at = id => A.twice.where(ds, id, wp, away).map(t => `<span class="tag soft">${A.esc(t)}</span>`).join('');   // 그날 이미 있는 다른 매장
     const sheetEl = () => s.el;
     const reload = async () => {
       A.store.invalidate(ds);
@@ -204,21 +205,21 @@
       const q = el.querySelector('[data-hq]').value.trim().toLowerCase(), box = el.querySelector('.hp-res');
       if (!q) { box.innerHTML = ''; return; }
       const hits = A.store.staff().filter(x => String(x.name || '').toLowerCase().includes(q) && !(placed[x.id] && placed[x.id].has(wp))).slice(0, 10);
-      box.innerHTML = hits.length ? hits.map(x => `<div class="lrow">${A.avatar(x.name, 'av', avUrl(x))}<span class="lm"><span class="lt">${A.nm(x.name)}</span></span><span class="la"><button class="btn sm" data-add="${x.id}">넣기</button></span></div>`).join('')
+      box.innerHTML = hits.length ? hits.map(x => `<div class="lrow">${A.avatar(x.name, 'av', avUrl(x))}<span class="lm"><span class="lt">${A.nm(x.name)}</span></span>${at(x.id)}<span class="la"><button class="btn sm" data-add="${x.id}">넣기</button></span></div>`).join('')
         : '<p class="tl-none">검색 결과가 없어요</p>';
       box.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
         if (busy) return;
         const x = A.store.staff().find(v => String(v.id) === b.dataset.add);
         busy = true; b.setAttribute('aria-busy', 'true');
-        const r = await assign([Number(b.dataset.add)]);
+        const name = x ? x.name : '', r = await A.twice.put({ ds, wp, id: Number(b.dataset.add), name, write: () => assign([Number(b.dataset.add)]) });
         busy = false; b.removeAttribute('aria-busy');
-        if (r === false) return;
+        if (!r) return;
         await reload();
-        A.toast(`${x ? x.name : ''}님을 넣었어요`);
+        A.twice.tell(ds, r, A.twice.said(r, name, wp));
       });
     };
     const draw = async () => {
-      const [ok, ans] = await Promise.all([A.store.ensure(ds, ds), A.store.answers(ym)]);
+      const [ok, ans, bz] = await Promise.all([A.store.ensure(ds, ds), A.store.answers(ym), A.store.busy(ds), A.store.ensureLook(ds)]); away = bz;
       if (!open || !document.contains(sheetEl())) return;
       const el = sheetEl(), list = el.querySelector('.hp-list');
       if (!ok) { list.innerHTML = '<p class="tl-none">불러오지 못했어요</p>'; return; }
@@ -232,7 +233,7 @@
       });
       cands.sort((x, y) => ((x.any ? 1 : 0) - (y.any ? 1 : 0)) || coll.compare(x.name || '', y.name || ''));
       const av = id => avUrl(A.store.staff().find(v => String(v.id) === String(id)));
-      list.innerHTML = cands.length ? `<div class="pick-list">${cands.map(c => `<label class="lrow hp-row"><input type="checkbox" value="${c.id}"${was.has(String(c.id)) ? ' checked' : ''}>${A.avatar(c.name, 'av', av(c.id))}<span class="lm"><span class="lt">${A.nm(c.name)}</span></span>${c.any ? '<span class="tag soft">상관없음</span>' : ''}</label>`).join('')}</div>`
+      list.innerHTML = cands.length ? `<div class="pick-list">${cands.map(c => `<label class="lrow hp-row"><input type="checkbox" value="${c.id}"${was.has(String(c.id)) ? ' checked' : ''}>${A.avatar(c.name, 'av', av(c.id))}<span class="lm"><span class="lt">${A.nm(c.name)}</span></span>${at(c.id)}${c.any ? '<span class="tag soft">상관없음</span>' : ''}</label>`).join('')}</div>`
         : `<p class="tl-none">${A.esc(wp)}${A.josa(wp, '을', '를')} 고른 사람이 없어요</p>`;
       drawSearch();
     };

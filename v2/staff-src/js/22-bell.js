@@ -190,13 +190,12 @@
     btns.forEach(b => { b.disabled = true; });
     try {
       if (!ok && !await A.confirm({ title: `${a.name}님 신청을 거절할까요?`, text: features.v2db ? `${a.name}님에게 거절 알림이 가요.` : `${when(a.date, a.wp)} 빈 자리 신청이에요.`, ok: '거절하기', danger: true })) return;
-      const r = await A.api.rpc(ok ? 'admin_approve_application' : 'admin_reject_application', { p_admin_id: s.id, p_app_id: id });
-      if (r === false) return;
-      if (features.v2db) A.api.notify({ event: 'application_decided', app_id: id });   // 신청자에게 (v2 DB 가 있을 때만)
+      const write = async () => { if (await A.api.rpc(ok ? 'admin_approve_application' : 'admin_reject_application', { p_admin_id: s.id, p_app_id: id }) === false) return false; if (features.v2db) A.api.notify({ event: 'application_decided', app_id: id }); };   // 신청자에게 (v2 DB 가 있을 때만)
+      const x = await (ok ? A.twice.put({ ds: a.date, wp: a.wp, id: a.staffId, name: a.name, slot: a.shiftId, write }) : write()); if (x === false) return;
       markSeen(['ap:' + id]);
       A.store.invalidate(a.date, a.date);
       await A.render({ keep: true });
-      A.toast(ok ? '신청을 수락했어요' : '신청을 거절했어요');
+      A.toast(x && (x.left || x.half) ? A.twice.said(x, a.name, a.wp) : ok ? '신청을 수락했어요' : '신청을 거절했어요');
       await load();
       draw(el, close); paint();
     } finally { deciding = false; btns.forEach(b => { if (document.contains(b)) b.disabled = false; }); }

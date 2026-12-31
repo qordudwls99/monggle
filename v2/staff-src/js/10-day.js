@@ -165,13 +165,13 @@
   // 이 매장을 고른 사람(이 매장에 아직 없을 때) + 상관없음(그날 아무 데도 없을 때). 운영 희망자 넣기와 같은 기준
   const ansCache = {};
   async function hopeData(ds) {
-    const ym = `${A.teamId()}|${A.ymOf(ds)}`, c = ansCache[ym], busy = await A.store.busy(ds);
+    const ym = `${A.teamId()}|${A.ymOf(ds)}`, c = ansCache[ym], [busy] = await Promise.all([A.store.busy(ds), A.store.ensureLook(ds)]);
     if (!c || Date.now() - c.at > 60000) { const [list, nq] = await Promise.all([A.store.answers(A.ymOf(ds)), A.store.nightQuestions(A.ymOf(ds))]); ansCache[ym] = { at: Date.now(), list, nq }; }
     const placed = {};
     A.FLOORS.forEach(([w]) => A.store.day(ds, w).shifts.forEach(x => { if (x.staffId != null) (placed[x.staffId] = placed[x.staffId] || new Set()).add(w); }));
     const day = ansCache[ym].list.filter(a => a.qkey === 'd:' + ds), byName = (a, b) => String(a.staffName).localeCompare(String(b.staffName), 'ko');
     // 다른 매장에 이미 있으면 칩에 그 매장을 작게 적어서 겹치는 걸 알 수 있게
-    const elsewhere = (a, w) => [...(placed[a.staffId] || [])].filter(x => x !== w).map(A.storeName).concat(busy.has(Number(a.staffId)) ? ['다른 근무'] : []).join('·');
+    const elsewhere = (a, w) => A.twice.where(ds, a.staffId, w, busy).join('·');
     // 야간 희망: 그날 그 매장 야간 일정에 '가능'이라고 낸 사람 중 아직 야간에 없는 사람 (2026-11-25 사장님 "희망에 왜 야간은 없냐")
     const nightOf = w => {
       const q = ansCache[ym].nq.find(n => n.date === ds && n.wp === w);
@@ -233,9 +233,9 @@
     hoping = true; b.disabled = true; b.setAttribute('aria-busy', 'true');
     try {
       const wp = b.dataset.hwp, name = b.dataset.hn;
-      const r = await rpc('admin_assign_from_submission', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_staff_ids: [Number(b.dataset.hope)] });
-      if (r === false) { b.disabled = false; b.removeAttribute('aria-busy'); return; }
-      await done(ds, r === 0 ? `${name}님은 이미 ${A.storeName(wp)}에 있어요` : `${name}님을 ${A.storeName(wp)}에 넣었어요`);
+      const x = await A.twice.put({ ds, wp, id: Number(b.dataset.hope), name, write: () => rpc('admin_assign_from_submission', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_staff_ids: [Number(b.dataset.hope)] }) });
+      if (!x) { b.disabled = false; b.removeAttribute('aria-busy'); return; }
+      await done(ds); A.twice.tell(ds, x, x.r === 0 ? `${name}님은 이미 ${A.storeName(wp)}에 있어요` : A.twice.said(x, name, wp));
     } finally { hoping = false; }
   }
 
@@ -332,12 +332,15 @@
   async function approve(s, a) {
     if (deciding) return;
     const others = s.applicants.length - 1;
-    if (!await A.confirm({ title: `${a.name}님 신청을 수락할까요?`, text: `${where(s.date, s.wp)}${others ? `\n다른 신청 ${others}개는 거절돼요.` : ''}`, ok: '수락' })) return;
     deciding = true;
     try {
-      if (await rpc('admin_approve_application', { p_admin_id: adminId(), p_app_id: Number(a.appId) }) === false) return;
-      if (v2db()) A.api.notify({ event: 'application_decided', app_id: Number(a.appId) });   // 신청자들에게 (v2 DB 가 있을 때만)
-      await done(s.date, `${a.name}님을 넣었어요`);   // 다시 그릴 때까지 막아 둬요
+      const x = await A.twice.put({ ds: s.date, wp: s.wp, id: a.staffId, name: a.name, slot: s.id, start: s.start, end: s.end, write: async (st, en, plain) => {
+        if (plain && !await A.confirm({ title: `${a.name}님 신청을 수락할까요?`, text: `${where(s.date, s.wp)}${others ? `\n다른 신청 ${others}개는 거절돼요.` : ''}`, ok: '수락' })) return false;
+        if (await rpc('admin_approve_application', { p_admin_id: adminId(), p_app_id: Number(a.appId) }) === false) return false;
+        if (v2db()) A.api.notify({ event: 'application_decided', app_id: Number(a.appId) });   // 신청자들에게 (v2 DB 가 있을 때만)
+      } });
+      if (!x) return;
+      await done(s.date); A.twice.tell(s.date, { ...x, undo: null }, A.twice.said(x, a.name, s.wp));   // 다시 그릴 때까지 막아 둬요
     } finally { deciding = false; }
   }
   async function reject(s, a) {
@@ -412,8 +415,9 @@
       onOpen: (el, close) => {
         el.querySelector('[data-edit]').onclick = () => { close(); A.editShift(s); };
         el.querySelectorAll('[data-mv]').forEach(x => x.onclick = async () => { close(); const to = x.dataset.mv;
-          if (await rpc('admin_move_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id), p_workplace: to }) === false) return;
-          await done(ds, s.empty ? `빈 자리를 ${A.storeName(to)}${A.ro(to)} 옮겼어요` : `${label}님을 ${A.storeName(to)}${A.ro(to)} 옮겼어요`); });
+          const write = () => rpc('admin_move_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id), p_workplace: to });
+          const x = await (s.staffId == null ? write() : A.twice.put({ ds, wp: to, id: s.staffId, name: s.name, start: s.start, end: s.end, except: s.id, after: true, write })); if (x === false) return;
+          await done(ds, x && x.left ? A.twice.said(x, s.name, to) : s.empty ? `빈 자리를 ${A.storeName(to)}${A.ro(to)} 옮겼어요` : `${label}님을 ${A.storeName(to)}${A.ro(to)} 옮겼어요`); });
         const f = el.querySelector('[data-flip]');
         if (f) f.onclick = async () => { close();
           if (!await A.night.ensureOn(ds, wp)) return;
@@ -506,7 +510,7 @@
 
   // ── 근무 시트 (관리자): 직원 / 게스트 / 빈 자리, 시작·끝, 지우기 (운영 2223-2267, 2305-2310) ──
   async function shiftSheet(s, ds, wp) {
-    const [, away] = await Promise.all([A.store.directory({ maxAge: 30000 }), A.store.busy(ds)]);   // 방금 가입한 직원도 고를 수 있게
+    const [, away] = await Promise.all([A.store.directory({ maxAge: 30000 }), A.store.busy(ds), A.store.ensureLook(ds)]);   // 방금 가입한 직원도 고를 수 있게
     const staff = A.store.staff().slice(); if (s && s.staffId != null && !staff.some(x => x.id === s.staffId)) staff.push({ id: s.staffId, name: s.name });   // 그만둔 사람의 지난 근무도 고칠 수 있게
     const edit = !!s;
     let kind = !s ? 'staff' : s.staffId != null ? 'staff' : s.gname ? 'guest' : 'open';
@@ -514,7 +518,7 @@
     const conv = edit && s.gname && A.guest && A.guest.convert ? `<div class="menu-list"><button class="menu-row" data-conv>직원으로 바꾸기${I.chev}</button></div>` : '';
     const html = `<p class="sheet-p">${esc(where(ds, wp))}</p>
       <div class="seg" role="radiogroup" aria-label="누가 들어가나요">${KINDS.map(([k, l]) => `<button data-k="${k}" role="radio" aria-checked="${kind === k}" class="${kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      ${A.staffPick({ staff, sel: s ? s.staffId : null, attr: 'data-f="staff"', wrap: 'data-p="staff"', note: x => away.has(Number(x.id)) ? '다른 근무' : '' })}
+      ${A.staffPick({ staff, sel: s ? s.staffId : null, attr: 'data-f="staff"', wrap: 'data-p="staff"', note: x => A.twice.where(ds, x.id, wp, away).join(', ') })}
       <label class="fld-l" data-p="guest">게스트 이름<input class="fld" data-f="guest" maxlength="30" autocomplete="off" value="${esc(s && s.gname ? s.name : '')}" placeholder="예: 하루"></label>
       ${A.guestLabel ? `<label class="chk-row" data-p="guest"><input type="checkbox" data-f="showGuest"${s && s.gname && s.showGuest === false ? '' : ' checked'}><span class="lm"><span class="lt">손님 페이지에 '게스트'로 표시</span></span></label>` : ''}
       <div class="fld-row"><label class="fld-l">시작 (선택)<input class="fld" data-f="start" maxlength="10" autocomplete="off" value="${esc(s ? s.start : '')}" placeholder="예: 18:00"></label><label class="fld-l">끝 (선택)<input class="fld" data-f="end" maxlength="10" autocomplete="off" value="${esc(s ? s.end : '')}" placeholder="예: 23:00"></label></div>
@@ -530,9 +534,11 @@
       const start = f('start').value.trim(), end = f('end').value.trim();
       busy = true; err.hidden = true;
       const btn = el.querySelector('.sheet-a .primary'); if (btn) btn.setAttribute('aria-busy', 'true');
-      const r = edit
-        ? await rpc('admin_update_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id), p_start: start, p_end: end, p_assignee: assignee, p_guest: guest })
-        : await rpc('admin_add_shift', { p_admin_id: adminId(), p_work_date: ds, p_workplace: wp, p_start: start, p_end: end, p_assignee: assignee, p_memo: null, p_guest: guest });
+      const write = (st, en) => edit
+        ? rpc('admin_update_shift', { p_admin_id: adminId(), p_shift_id: Number(s.id), p_start: st, p_end: en, p_assignee: assignee, p_guest: guest })
+        : rpc('admin_add_shift', { p_admin_id: adminId(), p_work_date: ds, p_workplace: wp, p_start: st, p_end: en, p_assignee: assignee, p_memo: null, p_guest: guest });
+      const who = assignee && (!edit || assignee !== Number(s.staffId)) ? (staff.find(x => Number(x.id) === assignee) || {}).name : null;   // 새로 들어가는 사람
+      const r = who ? await A.twice.put({ ds, wp, id: assignee, name: who, start, end, except: edit ? s.id : null, timed: true, after: edit, write }) : await write(start, end);
       // 게스트 표시: 넣을 때 끄거나, 고칠 때 바꿨으면 이름 기준으로 따로 저장 (새 줄은 켜짐으로 시작)
       const lb = kind === 'guest' && A.guestLabel ? f('showGuest') : null, want = lb ? lb.checked : true;
       const was = edit && s.gname ? s.showGuest !== false : true;
@@ -540,6 +546,7 @@
       busy = false; if (btn) btn.removeAttribute('aria-busy');
       if (r === false) return;
       close();
+      if (r && (r.moved || r.half)) { await done(ds); A.twice.tell(ds, r, A.twice.said(r, who, wp)); return; }
       await done(ds, (edit ? '근무를 고쳤어요' : kind === 'open' ? '빈 자리를 만들었어요' : '근무를 넣었어요') + (lb && !want && lr !== false ? ' · 게스트 표시 없이' : ''));
     };
     const del = async c => { c();
