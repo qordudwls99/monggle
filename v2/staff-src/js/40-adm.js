@@ -140,7 +140,7 @@
       // 확정 안 한 야간: 가능하다고 낸 사람이 있는데 아직 아무도 안 넣은 날
       const nights = nq.filter(n => wps.includes(n.workplace) && A.canEdit(n.workplace)).map(n => { const yes = (A.ymOf(n.work_date) === ym ? ans : ans0).filter(a => a.qkey === 'n:' + n.id && a.choice === '가능'), i = A.store.day(n.work_date, n.workplace); return { id: n.id, date: n.work_date, wp: n.workplace, hours: n.hours, label: n.label, yes, set: !!(i.night && i.night.members.some(m => !m.short)) }; }).filter(n => !n.set && n.yes.length).sort((a, b) => a.date.localeCompare(b.date));
       const open = sw.filter(x => wps.includes(x.wp) && new Date(x.date + 'T16:00:00') > Date.now());
-      const locked = people.filter(p => p.locked);
+      const locked = people.filter(p => p.locked && !A.store.resting(p, id));   // 쉬는 중인 사람은 직원에서 이름을 치면 풀 수 있어요
       const o = { id, team: t, wps, today: week.filter(v => v.ds === today), week, later: week.filter(v => v.ds !== today), apps: week.flatMap(v => v.apps.map(a => ({ ...a, v }))), swaps: open, twice: two.filter(x => x.l.some(p => p.edit && wps.includes(p.wp))), ym, st, until, sent: ask.done.length, total: ask.all.length, missing: ask.missing, rest: ask.rest, block: ask.block, lack, put, nights, locked, waiting: wait };
       o.todayN = o.today.reduce((a, v) => a + (v.n || 1), 0); o.laterN = o.later.reduce((a, v) => a + (v.n || 1), 0);
       o.stage = stageOf(o); o.top = topOf(o); return o;

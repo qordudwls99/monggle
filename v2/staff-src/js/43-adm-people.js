@@ -10,7 +10,10 @@
   const hasInfo = () => everyone().some(s => s.joined_at), fresh = s => s.joined_at && Date.now() - Date.parse(s.joined_at) < 7 * 864e5 ? `${X.dayText(s.joined_at)} 가입` : '';
   const teamsOf = s => A.teams().filter(t => A.store.roleIn(s, t.id)).map(t => t.name).join(', ') || '팀 없음';
   const subOn = () => !D.isAll() && A.teamsLive && A.store.hasSubmits(), subText = s => A.store.resting(s) ? '쉬는 중' : A.store.submits(s) ? '켜짐' : '꺼짐';
-  const TABS = [['all', '전체', () => true], ['need', '확인 필요', s => X.need(s)], ['nomy', '메이트유 미연결', s => s.mateyou === false], ['admin', '관리자', s => !!role(s)], ['nosub', '제출 꺼짐', s => subOn() && !A.store.submits(s)], ['rest', '쉬는 중', s => subOn() && A.store.resting(s)], ['none', '팀 없음', s => D.isAll() && A.teamsLive && !(s.teams || []).length && !s.is_admin], ['gone', '퇴사', () => false]];
+  // 숨긴 사람: 쉬는 중과, 뺀 사람(모든 팀에서 보면 퇴사). 전체와 수에서는 빼고 이 탭에 모아요. 이름을 치면 어느 탭에서나 나와요
+  const hid = s => D.isAll() ? !!(s.teams || []).length && s.teams.every(t => A.store.resting(s, t.id)) : A.store.resting(s);
+  let out = [];                                                                 // 뺀 사람 (팀 화면에서만)
+  const TABS = [['all', '전체', () => true], ['need', '확인 필요', s => X.need(s)], ['nomy', '메이트유 미연결', s => s.mateyou === false], ['admin', '관리자', s => !!role(s)], ['nosub', '제출 꺼짐', s => subOn() && !A.store.submits(s)], ['none', '팀 없음', s => D.isAll() && A.teamsLive && !(s.teams || []).length && !s.is_admin], ['hid', '숨긴 사람', hid]];
   let from = {};                                                                // 퇴사한 사람이 있던 팀: 번호 → [팀 번호]
   async function days() {                                                       // 이번 달 근무일 (팀 화면에서만)
     load = {}; if (D.isAll()) return; const ym = A.ymOf(A.today()), l = D.daysOf(ym); if (!await A.store.ensure(l[0], l[l.length - 1])) { load = null; return; }   // 못 읽은 것은 「근무 없음」이 아니에요
@@ -19,33 +22,36 @@
   const n = s => !load ? '' : load[s.id] ? load[s.id].size : 0;
   const everyone = () => D.isAll() ? A.store.everyone() : A.store.staff();
   function list() {
-    const f = TABS.find(t => t[0] === tab)[2], l = (tab === 'gone' ? A.store.gone() : everyone().filter(f)).filter(s => A.nameHit(s.name, q)), name = (a, b) => coll.compare(String(a.name), String(b.name));
+    const f = TABS.find(t => t[0] === tab)[2], l = everyone().filter(s => f(s) && (q || tab === 'hid' || !hid(s)) && A.nameHit(s.name, q)), name = (a, b) => coll.compare(String(a.name), String(b.name));
     return l.sort(by === 'join' ? (a, b) => String(b.joined_at || '').localeCompare(String(a.joined_at || '')) || name(a, b) : by === 'days' ? (a, b) => n(b) - n(a) || name(a, b) : by === 'team' ? (a, b) => coll.compare(teamsOf(a), teamsOf(b)) || name(a, b) : name);
   }
   function tableHtml(l) {
-    const all = D.isAll(), th = (k, t, c = '') => `<th class="${c}"${by === k ? ' aria-sort="ascending"' : ''}><button data-by="${k}">${t}${by === k ? I.down : ''}</button></th>`;
-    return `<table class="ad-tb ppl"><thead><tr><th class="ck"><input type="checkbox" data-all aria-label="모두 고르기"${l.length && l.every(s => picked.has(s.id)) ? ' checked' : ''}></th>${th('name', '이름')}${all ? th('team', '팀') : ''}<th>역할</th>${subOn() ? '<th>근무 제출</th>' : ''}<th>메이트유</th><th>로그인</th>${hasInfo() ? th('join', '가입일') : ''}${all ? '' : th('days', '이달 근무', 'r')}</tr></thead><tbody>${l.map(s => `<tr data-key="st|${s.id}" data-st="${s.id}"><td class="ck"><input type="checkbox" data-ck="${s.id}" aria-label="${esc(s.name)}님 고르기"${picked.has(s.id) ? ' checked' : ''}></td><td><button class="ad-pn1">${A.avatar(s)}<b>${A.nm(s.name)}</b></button></td>${all ? `<td>${esc(teamsOf(s))}</td>` : ''}<td>${role(s) || '직원'}</td>${subOn() ? `<td>${subText(s) === '켜짐' ? '켜짐' : `<span class="dim">${subText(s)}</span>`}</td>` : ''}<td>${s.mateyou === true ? '연결' : s.mateyou === false ? '<span class="dim">미연결</span>' : ''}</td><td>${login(s) ? `<span class="${s.locked || s.pp_off ? 'red' : ''}">${login(s)}</span>${s.locked ? `<button class="btn sm hit" data-ul="${s.id}">풀기</button>` : ''}` : ''}</td>${hasInfo() ? `<td>${X.dayText(s.joined_at)}</td>` : ''}${all ? '' : `<td class="r">${n(s) ? n(s) + '일' : '-'}</td>`}</tr>`).join('')}</tbody></table>`;
+    const all = D.isAll(), rest = tab === 'hid', lg = l.some(login), dn = !all && !rest, so = subOn() && !rest, th = (k, t, c = '') => `<th class="${c}"${by === k ? ' aria-sort="ascending"' : ''}><button data-by="${k}">${t}${by === k ? I.down : ''}</button></th>`;
+    return `<table class="ad-tb ppl"><thead><tr><th class="ck"><input type="checkbox" data-all aria-label="모두 고르기"${l.length && l.every(s => picked.has(s.id)) ? ' checked' : ''}></th>${th('name', '이름')}${all ? th('team', '팀') : ''}<th>역할</th>${so ? '<th>근무 제출</th>' : ''}<th>메이트유</th>${lg ? '<th>로그인</th>' : ''}${hasInfo() ? th('join', '가입일') : ''}${dn ? th('days', '이달 근무', 'r') : ''}</tr></thead><tbody>${l.map(s => `<tr data-key="st|${s.id}" data-st="${s.id}"><td class="ck"><input type="checkbox" data-ck="${s.id}" aria-label="${esc(s.name)}님 고르기"${picked.has(s.id) ? ' checked' : ''}></td><td><button class="ad-pn1">${A.avatar(s)}<b>${A.nm(s.name)}</b>${all && tab !== 'hid' && hid(s) ? '<small class="dim">쉬는 중</small>' : ''}</button></td>${all ? `<td>${esc(teamsOf(s))}</td>` : ''}<td>${role(s) || '직원'}</td>${so ? `<td>${subText(s) === '켜짐' ? '켜짐' : `<span class="dim">${subText(s)}</span>`}</td>` : ''}<td>${s.mateyou === true ? '연결' : s.mateyou === false ? '<span class="dim">미연결</span>' : ''}</td>${lg ? `<td>${login(s) ? `<span class="${s.locked || s.pp_off ? 'red' : ''}">${login(s)}</span>${s.locked ? `<button class="btn sm hit" data-ul="${s.id}">풀기</button>` : ''}` : ''}</td>` : ''}${hasInfo() ? `<td>${X.dayText(s.joined_at)}</td>` : ''}${dn ? `<td class="r">${n(s) ? n(s) + '일' : ''}</td>` : ''}</tr>`).join('')}</tbody></table>`;
   }
   const goneHtml = l => l.map(s => `<div class="lrow ad-ac ad-gn"><button class="ad-hit" data-gone="${s.id}" aria-label="${esc(s.name)}님"></button>${A.avatar(s)}<span class="lm"><span class="lt">${A.nm(s.name)}</span><span class="ls">${(from[s.id] || []).map(t => esc((A.teamRow(t) || {}).name || '')).join(', ')}</span></span><button class="btn sm hit ad-up" data-re="${s.id}" aria-label="${esc(s.name)}님을 다시 넣기">다시 넣기</button></div>`).join('');
-  const rowsHtml = l => l.map(s => `<div class="lrow ad-pr${picked.has(s.id) ? ' on' : ''}">${picking ? `<input type="checkbox" data-ck="${s.id}" aria-label="${esc(s.name)}님 고르기"${picked.has(s.id) ? ' checked' : ''}>` : ''}<button class="ad-hit" data-st="${s.id}" aria-label="${esc(s.name)}님"></button>${A.avatar(s)}<span class="lm"><span class="lt">${A.nm(s.name)}</span><span class="ls">${[D.isAll() ? esc(teamsOf(s)) : '', role(s), subOn() && subText(s) !== '켜짐' ? (A.store.resting(s) ? '쉬는 중' : '제출 꺼짐') : '', s.mateyou === false ? '메이트유 미연결' : ''].filter(Boolean).join(', ') || (n(s) ? `이달 ${n(s)}일` : load ? '이달 근무 없음' : '')}${fresh(s) ? `, ${fresh(s)}` : ''}</span></span>${s.locked ? `<button class="btn sm hit ad-up" data-ul="${s.id}" aria-label="${esc(s.name)}님 잠금 풀기">잠금 풀기</button>` : login(s) ? `<span class="tag soft">${login(s)}</span>` : ''}</div>`).join('');
+  const rowsHtml = l => l.map(s => `<div class="lrow ad-pr${picked.has(s.id) ? ' on' : ''}">${picking ? `<input type="checkbox" data-ck="${s.id}" aria-label="${esc(s.name)}님 고르기"${picked.has(s.id) ? ' checked' : ''}>` : ''}<button class="ad-hit" data-st="${s.id}" aria-label="${esc(s.name)}님"></button>${A.avatar(s)}<span class="lm"><span class="lt">${A.nm(s.name)}</span><span class="ls">${[D.isAll() ? esc(teamsOf(s)) : '', role(s), D.isAll() && tab !== 'hid' && hid(s) ? '쉬는 중' : '', subOn() && tab !== 'hid' && subText(s) !== '켜짐' ? (A.store.resting(s) ? '쉬는 중' : '제출 꺼짐') : '', s.mateyou === false ? '메이트유 미연결' : ''].filter(Boolean).join(', ') || (n(s) ? `이달 ${n(s)}일` : load && tab !== 'hid' ? '이달 근무 없음' : '')}${fresh(s) ? `, ${fresh(s)}` : ''}</span></span>${s.locked ? `<button class="btn sm hit ad-up" data-ul="${s.id}" aria-label="${esc(s.name)}님 잠금 풀기">잠금 풀기</button>` : login(s) ? `<span class="tag soft">${login(s)}</span>` : ''}</div>`).join('');
   let picking = false;
   D.pages.people = {
     async render(box) {
       const s = me(); await A.store.directory({ fresh: true }); await days();
       const wait = A.teamsLive ? await A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [];
-      const w = D.wide(), ev = everyone(), cnt = Object.fromEntries(TABS.map(([k, , f]) => [k, k === 'gone' ? (D.isAll() ? A.store.gone().length : 0) : ev.filter(f).length])); if (!cnt[tab]) tab = 'all';
-      if (cnt.gone) { from = {}; (await Promise.all(A.teams().map(t => A.api.direct('admin_removed', { p_admin_id: s.id, p_pin: s.pin, p_team: t.id }).then(r => (r.data || []).forEach(x => (from[x.id] = from[x.id] || []).push(t.id)))))); }
-      const linked = ev.filter(x => x.mateyou === true).length, known = ev.filter(x => typeof x.mateyou === 'boolean').length;
+      const w = D.wide(), ev = everyone(), on = ev.filter(x => !hid(x)); out = !D.isAll() && A.teamPick ? await A.teamPick.removedList() : [];
+      const gone = D.isAll() ? A.store.gone() : [], cnt = Object.fromEntries(TABS.map(([k, , f]) => [k, k === 'hid' ? ev.filter(hid).length + gone.length + out.length : on.filter(f).length])); if (!cnt[tab]) tab = 'all';
+      if (gone.length) { from = {}; (await Promise.all(A.teams().map(t => A.api.direct('admin_removed', { p_admin_id: s.id, p_pin: s.pin, p_team: t.id }).then(r => (r.data || []).forEach(x => (from[x.id] = from[x.id] || []).push(t.id)))))); }
+      const linked = on.filter(x => x.mateyou === true).length, known = on.filter(x => typeof x.mateyou === 'boolean').length;
       const btns = `${D.isAll() ? '' : `<button class="btn${w ? '' : ' sm hit'}" data-add>${I.plus}직원 추가</button>`}<button class="btn${w ? '' : ' sm hit'} icon" data-menu aria-label="더 보기">${I.more}</button>`;
-      box.innerHTML = `<div class="ad-sc" data-keep="ppl"><header class="ad-h"><h1>직원 <span>${ev.length}</span></h1>${known ? `<span class="ad-h-d">메이트유 연결 ${Math.floor(linked * 100 / known)}%</span>` : '<span class="ad-h-d"></span>'}${btns}</header>
+      box.innerHTML = `<div class="ad-sc" data-keep="ppl"><header class="ad-h"><h1>직원 <span>${on.length}</span></h1>${known ? `<span class="ad-h-d">메이트유 연결 ${Math.floor(linked * 100 / known)}%</span>` : '<span class="ad-h-d"></span>'}${btns}</header>
         ${wait.length && !D.isAll() ? `<section class="ad-s"><div class="ad-sh"><h2>팀 없음</h2><span>${wait.length}명</span></div>${wait.map(p => `<div class="lrow ad-ac">${A.avatar(p.name)}<span class="lm"><span class="lt">${A.nm(p.name)}</span></span><button class="btn sm hit" data-join="${p.id}">팀에 넣기</button></div>`).join('')}</section>` : ''}
         <div class="ad-ut" role="tablist">${TABS.filter(([k]) => k === 'all' || cnt[k]).map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-tab="${k}">${l} <span>${cnt[k]}</span></button>`).join('')}</div>
         <div class="ad-fl2"><input class="fld" type="search" data-q placeholder="이름, 초성 검색" aria-label="직원 이름 찾기" autocomplete="off" value="${esc(q)}">${w ? '' : `<button class="btn sm hit" data-pick>${picking ? '고르기 끝' : '여럿 고르기'}</button>`}</div><div data-body></div></div><div class="ad-sel" hidden></div>`;
       const body = box.querySelector('[data-body]'), bar = box.querySelector('.ad-sel');
       const draw = () => {
-        const l = list(), CUT = 40, cut = !more && !q && l.length > CUT + 5; body.innerHTML = (tab === 'gone' ? goneHtml(cut ? l.slice(0, CUT) : l) : w ? tableHtml(cut ? l.slice(0, CUT) : l) : rowsHtml(cut ? l.slice(0, CUT) : l)) + (cut ? `<button class="btn ad-more" data-more>나머지 ${l.length - CUT}명</button>` : '') || '<p class="tl-none">검색 결과가 없어요</p>';
-        if (!l.length) body.innerHTML = '<p class="tl-none">검색 결과가 없어요</p>';
-        const pb = box.querySelector('[data-pick]'); if (pb) pb.hidden = tab === 'gone';
+        const l = list(), CUT = 40, cut = !more && !q && l.length > CUT + 5; body.innerHTML = !l.length ? '' : (tab === 'hid' ? `<h3 class="ad-gh">쉬는 중 <span>${l.length}</span></h3>` : '') + (w ? tableHtml(cut ? l.slice(0, CUT) : l) : rowsHtml(cut ? l.slice(0, CUT) : l)) + (cut ? `<button class="btn ad-more" data-more>나머지 ${l.length - CUT}명</button>` : '');
+        // 뺀 사람과 퇴사: 숨긴 사람 탭에서, 또는 이름을 쳤을 때
+        const see = p => (tab === 'hid' || (tab === 'all' && q)) && A.nameHit(p.name, q), g = gone.filter(see), o = out.filter(see);
+        if (g.length) body.insertAdjacentHTML('beforeend', `<h3 class="ad-gh">퇴사 <span>${g.length}</span></h3>${goneHtml(g)}`); if (o.length) A.teamPick.removed(body, o);
+        if (!l.length && !g.length && !o.length) body.innerHTML = '<p class="tl-none">검색 결과가 없어요</p>';
         const gp = id => A.store.gone().find(x => String(x.id) === id);
         body.querySelectorAll('[data-gone]').forEach(b => b.onclick = () => { const p = gp(b.dataset.gone); X.openGone(p, from[p.id] || []); });
         body.querySelectorAll('[data-re]').forEach(b => b.onclick = () => X.withBusy(b, () => { const p = gp(b.dataset.re); return X.rejoin(p, from[p.id] || []); }));
@@ -59,8 +65,8 @@
       };
       const selBar = () => { const l = everyone().filter(p => picked.has(p.id)); bar.hidden = !l.length; if (!l.length) return;
         const un = l.some(p => p.locked) ? [['unlock', '잠금 풀기']] : [];
-        const acts = D.isAll() ? [['team', '팀에 넣기'], ...un] : [...(D.has.notice ? [['note', '알림 보내기']] : []), ...(subOn() && l.some(p => A.store.submits(p)) ? [['suboff', '제출 끄기']] : []), ...(subOn() && l.some(p => !A.store.submits(p)) ? [['subon', '제출 켜기']] : []), ...un, ...(A.isSuper() ? [['team', '다른 팀에 넣기']] : []), ['out', '팀에서 빼기']];
-        bar.innerHTML = `<b>${l.length}명</b><div>${acts.map(([k, t]) => `<button class="btn sm hit${k === 'out' ? ' danger' : ''}" data-b="${k}">${t}</button>`).join('')}</div><button class="sheet-x" data-clear aria-label="고르기 풀기">${I.x}</button>`;
+        const acts = D.isAll() ? [['team', '팀에 넣기'], ...un] : [...(D.has.notice ? [['note', '알림 보내기']] : []), ...(subOn() && l.some(p => A.store.submits(p)) ? [['suboff', '제출 끄기']] : []), ...(subOn() && l.some(p => !A.store.submits(p)) ? [['subon', '제출 켜기']] : []), ...un, ...(A.isSuper() ? [['team', '다른 팀에 넣기']] : []), ...(A.isSuper() && l.every(hid) ? [] : [['out', '팀에서 빼기']])]; if (A.isSuper() && A.teamsLive && l.every(hid)) acts.push(['leave', '퇴사 처리']);
+        bar.innerHTML = `<b>${l.length}명</b><div>${acts.map(([k, t]) => `<button class="btn sm hit${k === 'out' || k === 'leave' ? ' danger' : ''}" data-b="${k}">${t}</button>`).join('')}</div><button class="sheet-x" data-clear aria-label="고르기 풀기">${I.x}</button>`;
         bar.querySelector('[data-clear]').onclick = () => { picked.clear(); draw(); selBar(); }; bar.querySelectorAll('[data-b]').forEach(b => b.onclick = () => bulk(b.dataset.b, l)); };
       box.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; more = false; box.querySelectorAll('[data-tab]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); }); draw(); });
       box.querySelector('[data-q]').oninput = e => { q = e.target.value.trim(); draw(); };
@@ -71,7 +77,6 @@
         const items = [...(!D.isAll() && no && A.features && A.features.v2db ? [[`메이트유 미연결 ${no}명에게 알림`, () => remindLink(no)]] : []), ...(!D.isAll() && D.has.notice ? [['직원 공지', () => notice(null)]] : []), ...(!D.isAll() && A.teamsLive && A.isSuper() && A.teams().length > 1 ? [['다른 팀 직원 넣기', () => X.openPull()]] : []), ...(A.isSuper() && np ? [[`PIN 없는 직원 ${np}명 임시 PIN`, () => X.bulkPin()]] : []), ['엑셀로 받기', excel]];
         A.sheet({ title: '직원', html: `<div class="menu-list">${items.map(([l], i) => `<button class="menu-row" data-i="${i}">${esc(l)}${I.chev}</button>`).join('')}</div>`, onOpen: (el, close) => el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { close(); items[+b.dataset.i][1](); }) }); };
       draw(); selBar();
-      if (A.teamPick && !D.isAll()) await A.teamPick.removed(box.querySelector('.ad-sc'));   // 「뺀 사람」 (27-teampick.js)
     },
   };
   async function remindLink(no) {
@@ -91,6 +96,7 @@
     if (k === 'subon' || k === 'suboff') { if (await X.setSubmits(A.teamId(), l, k === 'subon') !== false) { picked.clear(); await A.render({ keep: true }); } return; }
     if (k === 'unlock') { const x = l.filter(p => p.locked); if (!await A.confirm({ title: `${x.length}명의 잠금을 풀까요?`, ok: '잠금 풀기' })) return; await each(x, p => A.api.rpc('admin_unlock_staff', { p_admin_id: me().id, p_target_id: Number(p.id) }, { quiet: true })); return; }
     if (k === 'out') { await outTeam(l); return; }
+    if (k === 'leave') { await outMany(l); return; }
     const ts = A.teams().filter(t => D.isAll() || t.id !== A.teamId());
     A.sheet({ title: '어느 팀에 넣을까요?', html: `<div class="menu-list">${ts.map(t => `<button class="menu-row" data-t="${t.id}">${A.nm(t.name)}${I.chev}</button>`).join('')}</div>`, onOpen: (el, close) => el.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => {
       close(); const t = ts.find(x => String(x.id) === b.dataset.t), x = l.filter(p => !A.store.roleIn(p, t.id)); if (!x.length) { A.toast('이미 모두 그 팀이에요'); return; }
