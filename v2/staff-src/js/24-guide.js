@@ -21,7 +21,7 @@
       { el: () => inScreen('.sched-date'), t: '날짜 이동', d: '' },
     ],
     submit: [
-      { el: () => inScreen('.sb-d'), t: '날짜마다 하나씩 선택', d: '' },
+      { el: () => inScreen('.sb-d') || inScreen('.pd-w'), t: '날짜마다 하나씩 선택', d: '' },
       { el: () => { const r = inScreen('.sb-d'); return r ? [...r.querySelectorAll('.sb-c.any, .sb-c.no')] : null; }, t: '상관없음 · 불가', d: '어디든 되면 상관없음, 안 되면 불가' },
       { el: () => document.getElementById('sbGo'), t: '제출하기', d: '마감 전까지 수정 가능' },
     ],
@@ -106,7 +106,7 @@
   function want() {
     const s = A.session; if (!s || s.pin_temp) return null;   // 임시 PIN 이면 PIN 바꾸기부터
     const done = seen();
-    if (A.state.tab === 'submit' && !done.includes('submit') && document.getElementById('sbGo') && inScreen('.sb-d')) return 'submit';
+    if (A.state.tab === 'submit' && !done.includes('submit') && document.getElementById('sbGo') && (inScreen('.sb-d') || inScreen('.pd-w'))) return 'submit';
     if (!done.includes('pointer')) return 'pointer';
     return null;
   }

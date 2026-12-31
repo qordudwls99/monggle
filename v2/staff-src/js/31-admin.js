@@ -72,6 +72,13 @@
   }
   async function setStage(btn, ym, what, more = '') {
     const s = me(), m = monOf(ym);
+    if (A.unit.isP(ym)) {                                                       // 주 단위 팀의 기간 (supabase-v2-periods.sql)
+      const n = A.unit.name(ym, undefined, true), [title, text, ok, set, said] = { close: ['제출을 마감할까요?', '마감 후에는 직원이 수정할 수 없어요.', '마감하기', { open: false }, '제출을 마감했어요'], open: [`${n} 제출을 열까요?`, '', '열기', { open: true }, '제출을 열었어요'],
+        publish: [`${n} 스케줄을 공개할까요?`, `${more}직원과 손님에게 공개돼요.`, '공개하기', { published: true }, '스케줄을 공개했어요'], unpublish: [`${n} 스케줄을 비공개로 돌릴까요?`, '직원과 손님에게 보이지 않아요.', '비공개로 돌리기', { published: false }, '비공개로 돌렸어요'] }[what];
+      if (!await A.confirm({ title, text, ok })) return;
+      await withBusy(btn, async () => { if (await A.api.rpc('admin_set_period', { p_admin_id: s.id, p_team: A.teamId(), p_starts: ym, p_set: set }) === false) return; if (what === 'publish' && A.features && A.features.v2db) A.api.notify({ event: 'published', from: ym, ...tm() }); await after(said); });
+      return;
+    }
     if (what === 'close') {
       if (!await A.confirm({ title: '제출을 마감할까요?', text: '마감 후에는 직원이 수정할 수 없어요.', ok: '마감하기' })) return;
       await withBusy(btn, async () => {
@@ -117,6 +124,10 @@
 
   // ── 2. 야간 일정 (화면 이름, 2026-11-09 사장님: 야간 문항 → 야간 가능 조사 → 야간 일정). 코드·DB 이름은 night_q 그대로 ──
   const nightLabel = (wp, ds, h) => { const d = A.parse(ds); return `${d.getMonth() + 1}/${d.getDate()}(${A.DAYS[d.getDay()]}) ${wp} 야간${h ? ' ' + h : ''}`; };   // 운영 1405
+  const remind = async (ym, team) => {                                         // 미제출에게 알림. 보낸 수를 돌려줘요
+    const per = A.unit.isP(ym), n = await A.api.rpc(per ? 'admin_remind_period' : 'admin_remind_submission', { p_admin_id: me().id, ...(per ? { p_starts: ym } : { p_ym: ym }), ...(A.teamsLive ? { p_team: team } : {}) }); if (n === false) return false;
+    A.api.notify({ event: 'remind_submission', ...(per ? { from: ym } : { ym }), ...(A.teamsLive ? { team } : {}) }); return n;
+  };
   const addNightQ = (ym, wp, ds, h, quiet) => A.api.rpc('admin_add_night_q',
     { p_admin_id: me().id, p_ym: ym, p_workplace: wp, p_work_date: ds, p_hours: h || null, p_label: nightLabel(wp, ds, h) }, { quiet });
   // night_q id → { yes: 가능 이름들, no: 불가능 수 }
@@ -164,7 +175,7 @@
   }
   // 요일로 추가 (2026-11-21 사장님: 토요일 데빌만 되던 것을 매장 · 요일을 골라서). 이미 있는 날은 빼고 넣어요
   async function openNightDow(ym, nights) {
-    const rest = await A.store.restDays(ym), days = daysOf(ym), dows = new Set([6]);
+    const rest = await A.store.restDays(ym), days = A.unit.days(ym), dows = new Set([6]);
     let busy = false;
     const md = ds => { const d = A.parse(ds); return `${d.getMonth() + 1}/${d.getDate()}`; };
     A.sheet({
@@ -199,7 +210,7 @@
         const btn = el.querySelector('.sheet-a .primary');
         busy = true; btn.setAttribute('aria-busy', 'true');
         let cnt = 0, bad = 0;
-        for (const ds of t) { if (await addNightQ(ym, wp, ds, h, true) === false) { bad++; if (!A.session) break; } else cnt++; }
+        for (const ds of t) { if (await addNightQ(A.ymOf(ds), wp, ds, h, true) === false) { bad++; if (!A.session) break; } else cnt++; }
         busy = false; btn.removeAttribute('aria-busy');
         if (!A.session) return;
         close();
@@ -247,7 +258,7 @@
     });
   }
   function openNightAdd(ym) {
-    const days = daysOf(ym), sat = days.find(ds => A.parse(ds).getDay() === 6) || days[0];
+    const days = A.unit.days(ym), sat = days.find(ds => A.parse(ds).getDay() === 6) || days[0];
     let busy = false;
     A.sheet({
       title: '날짜 추가',
@@ -257,10 +268,10 @@
       actions: [{ label: '취소' }, { label: '추가', kind: 'primary', onClick: async (close, el) => {
         if (busy) return;
         const wp = el.querySelector('[data-wp]').value, ds = el.querySelector('[data-ds]').value, h = el.querySelector('[data-h]').value.trim(), err = el.querySelector('.sheet-err');
-        const bad = !ds ? '날짜를 골라 주세요' : A.ymOf(ds) !== ym ? '이 달 안의 날짜를 골라 주세요' : '';
+        const bad = !ds ? '날짜를 골라 주세요' : !days.includes(ds) ? (A.unit.isP(ym) ? '이 기간 안의 날짜를 골라 주세요' : '이 달 안의 날짜를 골라 주세요') : '';
         if (bad) { err.hidden = false; err.textContent = bad; return; }
         busy = true;
-        const r = await addNightQ(ym, wp, ds, h, false);
+        const r = await addNightQ(A.ymOf(ds), wp, ds, h, false);
         busy = false;
         if (r === false) return;
         close();
@@ -750,6 +761,7 @@
   // 화면은 40-adm.js 부터가 그려요. 여기는 창과 쓰기만
   A.adminActs = {
     setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, quit, setSubmits, OUT, openGone, rejoin, del, setMember, applyRoles, act, need, loginTag, dateOf, dayText, roleTag, after, withBusy, v2db,
+    remind,
     setMonth: ym => { admYM = ym; },
   };
 }

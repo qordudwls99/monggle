@@ -113,12 +113,39 @@
   let statusMap = new Map(), statusP = null;
   // 달의 공개 · 제출은 팀마다 (team_month_view). 팀이 없는 DB 는 예전처럼 하나 (schedule_status_view, 팀 0)
   const mk = (team, ym) => `${team || 0}|${ym}`;
+  // ── 제출 단위 (supabase-v2-periods.sql) ── 팀마다 한 달이거나 N주. 열쇠 하나로 다뤄요: '2027-02' 는 그 달, '2027-01-15' 는 그날 시작하는 기간
+  // 규칙이 없는 팀은 목록이 비어서 모든 셈이 달 그대로예요. 없는 DB 여도 같아요
+  let periods = new Map(), unitLive = false;                                    // 팀 → [{starts, ends, opens, due, published, submit_open, sent}] 첫날 순
+  const plus = (ds, n) => { const d = A.parse(ds); d.setDate(d.getDate() + n); return ymd(d); };
+  const isP = k => String(k).length === 10, listOf = (team = A.teamId()) => periods.get(team) || [], periodOf = (k, team) => listOf(team).find(p => p.starts === k) || null;
+  const periodAt = (ds, team) => listOf(team).find(p => p.starts <= ds && ds <= p.ends) || null;
+  const range = (a, b) => { const out = []; for (let d = a; d <= b; d = plus(d, 1)) out.push(d); return out; };
+  // 달이면 기간이 아닌 날만 (첫 기간이 달의 가운데에서 시작하면 그 앞쪽이 남아요)
+  const unitDays = (k, team) => { if (isP(k)) { const p = periodOf(k, team); return range(k, p ? p.ends : plus(k, 13)); } const all = range(k + '-01', monthEnd(k)); return listOf(team).length ? all.filter(d => !periodAt(d, team)) : all; };
+  const sl = ds => `${+ds.slice(5, 7)}/${+ds.slice(8)}`, md = ds => `${+ds.slice(5, 7)}월 ${+ds.slice(8)}일`, whole = (k, team) => !isP(k) && unitDays(k, team).length === +monthEnd(k).slice(8);
+  const spanName = (a, b, long) => long ? `${md(a)} ~ ${b.slice(0, 7) === a.slice(0, 7) ? `${+b.slice(8)}일` : md(b)}` : `${sl(a)}~${sl(b)}`;
+  const unitName = (k, team, long) => { if (whole(k, team)) return `${+k.slice(5)}월`; const d = unitDays(k, team); return d.length ? spanName(d[0], d[d.length - 1], long) : `${+k.slice(5)}월`; };
+  const unitOf = (ds, team) => { const p = periodAt(ds, team); if (p) return p.starts; const l = listOf(team), z = l[l.length - 1]; return z && ds > z.ends && z.ends > plus(A.today(), 69) ? null : ymOf(ds); };   // 14주 뒤까지만 받아 와요. 그 뒤는 아직 몰라요
+  const unitShift = (k, n, team) => { const d = unitDays(k, team), to = unitOf(n > 0 ? plus(d.length ? d[d.length - 1] : monthEnd(k), 1) : plus(d.length ? d[0] : k + '-01', -1), team); return to || k; };
+  // 다음에 준비할 것: 달은 다음 달, 기간은 다음 기간. 첫 기간 앞에 남은 며칠은 아무도 받지 않는 날이라 건너뛰어요
+  const unitNext = team => { if (!listOf(team).length) return A.ymShift(ymOf(A.today()), 1); let k = unitShift(unitOf(A.today(), team) || ymOf(A.today()), 1, team); if (!isP(k) && !whole(k, team)) k = unitShift(k, 1, team); return k; };
+  const ymsOf = k => isP(k) ? monthsIn(k, unitDays(k).pop()) : [k];
+  // 시작했는데 아직 공개하지 않은 기간
+  const unitLate = team => { const p = periodAt(A.today(), team); return p && !p.published ? p : null; };
+  A.unit = { isP, list: listOf, at: periodAt, of: periodOf, days: unitDays, name: unitName, span: spanName, shift: unitShift, next: unitNext, late: unitLate, yms: ymsOf, md, plus, live: () => unitLive };
+  // 답과 야간 문항은 달로 읽어 와요. 그 단위의 것만
+  const inUnit = (k, nq, team) => { const ds = new Set(unitDays(k, team)), ids = new Set(nq.filter(n => ds.has(n.date || n.work_date)).map(n => 'n:' + n.id)); return q => q[0] === 'd' ? ds.has(q.slice(2)) : ids.has(q); };
   function loadStatus({ cached = false } = {}) {
     if (cached && statusP) return statusP;
     const p = statusP = (async () => {
       await loadStores();
       const { data, error } = await A.supa.from(A.teamsLive ? 'team_month_view' : 'schedule_status_view').select('*');
       if (error) { if (statusP === p) statusP = null; failToast(); return false; }
+      const pv = A.teamsLive ? await A.supa.from('submit_period_view').select('*').then(x => x, e => ({ error: e })) : { data: [] }, gone = pv.error && /42P01|PGRST205/.test(String(pv.error.code || ''));
+      if (pv.error && !gone) { if (statusP === p) statusP = null; failToast(); return false; }   // 잠깐 못 읽은 것을 한 달 팀으로 보지 않게
+      const pm = new Map(); (pv.data || []).slice().sort((a, b) => a.starts.localeCompare(b.starts)).forEach(r => pm.set(r.team_id, [...(pm.get(r.team_id) || []), { ...r, sent: r.my_sent_at }]));
+      pm.forEach((l, t) => l.forEach(r => { if (r.published && !(periodOf(r.starts, t) || {}).published) { months.delete(ymOf(r.starts)); months.delete(ymOf(r.ends)); } }));   // 공개되기 전에 읽어 둔 달
+      periods = pm; unitLive = A.teamsLive && !gone;
       const next = new Map((data || []).map(r => [mk(r.team_id, r.ym), { published: r.published !== false, submit_open: !!r.submit_open }]));
       // 공개 전에 읽어 둔 달은 비어 있을 수 있어요 (서버가 관리자에게만 줘요). 그 사이 공개됐으면 다시 읽어요
       statusMap.forEach((v, k) => { if (!v.published && (next.get(k) || { published: true }).published) months.delete(k.split('|')[1]); });
@@ -128,9 +155,9 @@
     return p;
   }
   // 줄이 없는 달 = 팀 기본값 (본점팀은 공개, 새 팀은 공개 전) + 제출 닫힘. team 을 안 주면 지금 보는 팀
-  const status = (ym, team = A.teamId()) => ({ ...(statusMap.get(mk(team, ym)) || { published: A.monthDefault(team), submit_open: false }) });
+  const status = (ym, team = A.teamId()) => { if (isP(ym)) { const p = periodOf(ym, team) || {}; return { published: !!p.published, submit_open: !!p.submit_open, until: p.due || null }; } return { ...(statusMap.get(mk(team, ym)) || { published: A.monthDefault(team), submit_open: false }) }; };
   // wp 를 주면 그 매장의 팀으로 (내 근무 · 대타처럼 두 팀이 섞이는 곳)
-  const isDraft = (ds, wp) => status(ymOf(ds), typeof wp === 'string' ? A.teamOf(wp) : undefined).published === false;
+  const isDraft = (ds, wp) => { const t = typeof wp === 'string' ? A.teamOf(wp) : A.teamId(), p = periodAt(ds, t); return (p ? p.published : status(ymOf(ds), t).published) === false; };
   const openMonths = () => [...statusMap].filter(([k, v]) => v.submit_open && k.startsWith(mk(A.teamId(), ''))).map(([k]) => k.split('|')[1]).sort();
 
   // ── 직원 목록 (관리자는 admin_staff_directory, 실패하면 공개 목록) ──
@@ -212,16 +239,16 @@
   const lookMonths = new Map();   // '팀|ym' -> {p, data}
   async function loadLook(ym, wps) {
     const range = (v, cols, more = '') => guestRead(v, `select=${cols}&work_date=gte.${ym}-01&work_date=lte.${monthEnd(ym)}&workplace=in.(${encodeURIComponent(wps.map(w => `"${w}"`).join(','))})${more}`);
-    const [sh, cl, rs, ni, ev, nm, tm] = await Promise.all([
+    const [sh, cl, rs, ni, ev, nm, tm, pd] = await Promise.all([
       range('shift_view', 'work_date,workplace,staff_id,display_name,guest_name,is_guest,staff_instagram,staff_avatar', '&or=(staff_id.not.is.null,guest_name.not.is.null)'),
       range('closure_view', 'work_date,workplace'), range('rest_day_view', 'work_date,workplace'), range('night_view', 'work_date,workplace,hours'), range('day_event_view', 'work_date,workplace,event'),
       range('night_member_view', 'work_date,workplace,staff_id,member_name,is_guest,instagram,avatar', `&or=(staff_id.not.is.null,member_name.neq.${encodeURIComponent('부족')})`),
-      guestRead('team_month_view', `select=team_id,published&ym=eq.${ym}`),
+      guestRead('team_month_view', `select=team_id,published&ym=eq.${ym}`), guestRead('submit_period_view', `select=team_id,starts,ends,published&starts=lte.${monthEnd(ym)}&ends=gte.${ym}-01`).catch(() => []),
     ]);
     const key = r => r.work_date + '|' + r.workplace, group = l => { const m = new Map(); l.forEach(([k, v]) => m.set(k, [...(m.get(k) || []), v])); return m; };
     const who = (r, name, insta, avatar) => [key(r), { id: null, date: r.work_date, wp: r.workplace, name: name || '', staffId: r.staff_id ?? null, guest: !!r.is_guest, insta: insta || null, avatar: avatar || null, start: '', end: '', status: 'confirmed' }];
     return { shifts: group(sh.map(r => who(r, r.display_name, r.staff_instagram, r.staff_avatar))), members: group(nm.map(r => who(r, r.member_name, r.instagram, r.avatar))),
-      closed: new Set([...cl, ...rs].map(key)), nights: new Map(ni.map(r => [key(r), r.hours])), events: new Map(ev.map(r => [key(r), r.event])), drafts: new Set(tm.filter(r => r.published === false).map(r => r.team_id)) };
+      closed: new Set([...cl, ...rs].map(key)), nights: new Map(ni.map(r => [key(r), r.hours])), events: new Map(ev.map(r => [key(r), r.event])), drafts: new Set(tm.filter(r => r.published === false).map(r => r.team_id)), pd };
   }
   // 못 읽어도 내 팀 화면은 그대로 나와요. 읽은 매장만 look() 이 돌려줘요
   async function ensureLook(from, to = from) {
@@ -234,7 +261,7 @@
   }
   function look(ds, wp) {
     const d = (lookMonths.get(`${A.teamId()}|${ymOf(ds)}`) || {}).data, key = ds + '|' + wp; if (!d) return null;
-    const base = { ds, wp, look: true, closed: false, event: null, shifts: [], slots: [], night: null, draft: d.drafts.has(A.teamOf(wp)), short: false };
+    const base = { ds, wp, look: true, closed: false, event: null, shifts: [], slots: [], night: null, draft: (p => p ? !p.published : d.drafts.has(A.teamOf(wp)))(d.pd.find(r => r.team_id === A.teamOf(wp) && r.starts <= ds && ds <= r.ends)), short: false };
     if (base.draft) return base;
     if (d.closed.has(key)) return { ...base, closed: true };
     return { ...base, event: d.events.get(key) || null, shifts: (d.shifts.get(key) || []).slice().sort(byGuestFirst), night: d.nights.has(key) ? { hours: d.nights.get(key), members: (d.members.get(key) || []).slice().sort(byGuestFirst) } : null };
@@ -248,7 +275,7 @@
     return r.error ? [] : r.data || [];
   }
   // 그 달의 쉬는 요일: 'YYYY-MM-DD|매장' (희망 제출 · 야간 일정처럼 공개 전 달을 다루는 화면용)
-  const restDays = async ym => new Set((await restRows(`${ym}-01`, monthEnd(ym))).map(r => r.work_date + '|' + r.workplace));
+  const restDays = async ym => new Set((await restRows(isP(ym) ? ym : `${ym}-01`, isP(ym) ? unitDays(ym).pop() : monthEnd(ym))).map(r => r.work_date + '|' + r.workplace));
   // 셈한 빈자리: DB 에는 없는 줄이에요. 직원이 신청하면 그때 생겨요 (apply_open_slot)
   const openSlot = (ds, wp, i) => ({ id: `v|${ds}|${wp}|${i}`, date: ds, wp, name: '', staffId: null, empty: true, virtual: true, guest: false, start: '', end: '', status: 'confirmed', applicants: [] });
   const openNight = (ds, wp, i) => ({ id: `vn|${ds}|${wp}|${i}`, date: ds, wp, name: '부족', staffId: null, short: true, virtual: true, guest: false });
@@ -392,6 +419,7 @@
   }
   // 내 제출: {qkey: choice} ('d:YYYY-MM-DD' → '메이드'…, 'n:<id>' → '가능'|'불가능')
   async function submission(ym) {
+    if (isP(ym)) { const [l, nq] = await Promise.all([Promise.all(ymsOf(ym).map(submission)), nightQuestions(ym)]), ok = inUnit(ym, nq); return Object.fromEntries(Object.entries(Object.assign({}, ...l)).filter(([q]) => ok(q))); }
     const s = A.session;
     if (!s) return {};
     const r = await A.api.direct('my_submission', { p_staff_id: s.id, p_pin: s.pin, p_ym: ym, ...A.teamArg() });
@@ -402,6 +430,7 @@
   }
   // 야간 문항: 날짜 → sort → id 순
   async function nightQuestions(ym) {
+    if (isP(ym)) { const l = await Promise.all(ymsOf(ym).map(nightQuestions)), ds = new Set(unitDays(ym)); return Object.assign(l.flat().filter(n => ds.has(n.date)), { failed: l.some(x => x.failed) }); }
     const { data, error } = await A.supa.from('submission_night_view').select('*').eq('ym', ym);
     if (error) { failToast(); return Object.assign([], { failed: true }); }
     return (data || []).filter(n => A.inCurrent(n.workplace)).map(n => ({ id: n.id, ym: n.ym, label: n.label || '', sort: n.sort, wp: n.workplace, date: n.work_date, hours: n.hours || '' }))
@@ -409,6 +438,7 @@
   }
   // 모두의 제출 답 (관리자 화면용; 뷰는 공개)
   async function answers(ym) {
+    if (isP(ym)) { const [l, nq] = await Promise.all([Promise.all(ymsOf(ym).map(answers)), nightQuestions(ym)]), ok = inUnit(ym, nq); return l.flat().filter(a => ok(a.qkey)); }
     // 서버는 한 번에 1,000줄까지만 줘요. 사람 번호 순으로 이어 읽고, 끝에 걸린 사람은 버렸다가 다음 번에 통째로 읽어요.
     // 줄 수로 자르면 읽는 사이 누가 다시 제출할 때 (지우고 새로 넣어요) 자리가 밀려 빠지거나 두 번 와요
     const rows = [];

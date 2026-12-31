@@ -70,7 +70,7 @@
   // 공개 전 달 띠 (관리자): 보이는 날짜 중 공개 전인 달마다 하나
   function draftBars(dss) {
     const seen = new Set(), out = [];
-    dss.forEach(ds => { const ym = A.ymOf(ds); if (!seen.has(ym) && A.store.isDraft(ds)) { seen.add(ym); out.push(draftBar(ds)); } });
+    dss.forEach(ds => { const p = A.unit.at(ds), ym = p ? p.starts : A.ymOf(ds); if (!seen.has(ym) && A.store.isDraft(ds)) { seen.add(ym); out.push(draftBar(ds)); } });
     return out.join('');
   }
 
@@ -177,6 +177,7 @@
     const num = `<span class="mn">${day.getDate()}${night ? `<span class="vm-moon" aria-hidden="true">${I.moon}</span>` : ''}</span>`;
     let body, label;
     if (info.closed) { body = '<span class="moff">휴무</span>'; label = '휴무'; }
+    else if (info.draft && !o.admin) { body = '<span class="moff">공개 전</span>'; label = '공개 전'; }
     else {
       const ev = info.event
         ? (o.admin ? `<button class="mev vm-ev evb" data-act="event" data-ds="${ds}" data-wp="${esc(wp)}" aria-label="이벤트 ${esc(info.event)} 바꾸기"${fitName(info.event, 12.5, o.avail)}>${esc(info.event)}</button>` : `<span class="mev">${esc(info.event)}</span>`)
@@ -198,8 +199,9 @@
     const ym = A.ymOf(ds), first = `${ym}-01`, last = `${ym}-${A.pad(N)}`;
     const mds = Array.from({ length: N }, (_, i) => `${ym}-${A.pad(i + 1)}`);
     if (!(await Promise.all([load(first, last), admin ? warmHopes(mds) : null]))[0]) { listEl.innerHTML = failBox(); return; }
-    const draft = !A.looking(wp) && A.store.isDraft(first);
-    const groups = floorsOf(wp).filter(g => A.looking(g) ? !info(first, g).draft : admin || !draft);   // 공개 전인 팀의 매장은 빼요
+    // 한 달 팀은 달이 통째로 공개거나 공개 전. 주 단위 팀은 하루라도 공개했으면 그 달을 보여요 (공개 전인 날은 칸에)
+    const per = A.unit.list().length > 0, draft = !A.looking(wp) && (per ? mds.every(x => A.store.isDraft(x)) : A.store.isDraft(first));
+    const groups = floorsOf(wp).filter(g => A.looking(g) ? mds.some(x => !info(x, g).draft) : admin || !draft);   // 공개 전인 팀의 매장은 빼요
     if (!groups.length) { listEl.innerHTML = locked(); return; }
     const hopes = admin ? await hopeCounts(mds) : null, today = A.today(), lead = new Date(y, m, 1).getDay();
     const avail = (vw() - 50) / 7 - 6;
@@ -212,7 +214,7 @@
       }
       return `<section class="vm-floor" data-theme="${A.themeKey(g)}"><div class="vm-h">${A.storeTag(g)}</div>${dow}<div class="mgrid">${cells}</div></section>`;
     }).join('');
-    const bar = admin && draft ? draftBar(first) : '';
+    const bar = admin && per && !A.looking(wp) ? draftBars(mds) : admin && draft ? draftBar(first) : '';
     listEl.innerHTML = `${bar}${groups.every(A.looking) ? '' : '<button class="btn vm-capture" data-act="capture">출근표 이미지</button>'}${grids}`;
     bindTap(listEl, '.vm-c[data-goday]', c => admin && !c.dataset.look ? A.dayEdit(c.dataset.goday, c.dataset.dropWp) : A.goDay(c.dataset.goday, c.dataset.look && admin ? c.dataset.look : wp, !!c.dataset.look));
     act(listEl, 'capture', () => A.exportImg.open({ wp, ds: ym === A.ymOf(today) ? today : first }));
@@ -275,7 +277,8 @@
     const d0 = A.parse(ds), y = d0.getFullYear(), m = d0.getMonth(), N = new Date(y, m + 1, 0).getDate();
     const ym = A.ymOf(ds), first = `${ym}-01`;
     if (!await load(first, `${ym}-${A.pad(N)}`)) { listEl.innerHTML = failBox(); return; }
-    const draft = looks ? info(first, NIGHT_WP).draft : A.store.isDraft(first), pick = nw.length > 1 ? `<div class="seg nt-pick" role="group" aria-label="매장">${nw.map(w => `<button data-nw="${esc(w)}" class="${w === NIGHT_WP ? 'on' : ''}" aria-pressed="${w === NIGHT_WP}">${esc(w)}${A.hidTag(w)}</button>`).join('')}</div>` : '';
+    const mds = Array.from({ length: N }, (_, i) => `${ym}-${A.pad(i + 1)}`), per = !looks && A.unit.list().length > 0;
+    const draft = looks ? mds.every(x => info(x, NIGHT_WP).draft) : per ? mds.every(x => A.store.isDraft(x)) : A.store.isDraft(first), pick = nw.length > 1 ? `<div class="seg nt-pick" role="group" aria-label="매장">${nw.map(w => `<button data-nw="${esc(w)}" class="${w === NIGHT_WP ? 'on' : ''}" aria-pressed="${w === NIGHT_WP}">${esc(w)}${A.hidTag(w)}</button>`).join('')}</div>` : '';
     const bindPick = () => listEl.querySelectorAll('[data-nw]').forEach(b => b.onclick = () => { if (b.dataset.nw === NIGHT_WP) return; NIGHT_WP = b.dataset.nw; if (nw.includes(A.state.wp)) A.state.wp = NIGHT_WP; A.state.dir = 0; A.render(); });
     if (draft && !admin) { listEl.innerHTML = pick + locked(); bindPick(); return; }
     const today = A.today();
@@ -284,7 +287,7 @@
     const asked = new Set((await A.store.nightQuestions(ym)).filter(n => n.wp === NIGHT_WP && n.date).map(n => n.date));
     const items = [];
     for (let d = 1; d <= N; d++) {
-      const day = new Date(y, m, d), one = info(A.ymd(day), NIGHT_WP);
+      const day = new Date(y, m, d), one = info(A.ymd(day), NIGHT_WP); if (one.draft && !admin) continue;
       if (!looks && (asked.size ? asked.has(one.ds) : day.getDay() === 6) || one.night) items.push(one);
     }
     // 야간 희망 (관리자): 그날 야간 일정에 '가능'이라고 낸 사람을 줄마다 보여 주고 눌러서 넣어요 (2026-11-25 사장님 "여기도 없고")
@@ -304,7 +307,7 @@
         : `<div class="nt-none${info.night ? ' wait' : ''}">${info.closed ? '휴무일이에요' : info.night ? '멤버 미정' : '야간 없음'}</div>${shortBtn}`;
       return `<li class="nt-i${isToday ? ' today' : ''}" data-ds="${x}"><div class="nt-h"><span class="nt-d">${A.fmtShort(x)}</span>${isToday ? '<span class="tag">오늘</span>' : ''}${acts}</div>${hours ? `<div class="nt-hrs">${I.moon}<span>${esc(hours)}</span></div>` : ''}${body}${(hope[x] || []).length ? `<div class="hope"><div class="hope-h"><b>희망</b></div><div class="hchips">${hope[x].map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-ds="${x}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${A.fmt(x)} 야간에 넣기">${A.nm(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : ''}</li>`;
     }).join('');
-    const bar = admin && draft ? draftBar(first) : '';
+    const bar = admin && per ? draftBars(mds) : admin && draft ? draftBar(first) : '';
     listEl.innerHTML = `${bar}${pick}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div>${rows ? `<ol class="nt-list">${rows}</ol>` : '<div class="none">야간 없음</div>'}`;
     bindPick();
     if (admin) {

@@ -135,7 +135,7 @@
   };
 
   // ── 기록 (admin_log) ── 서버는 종류와 값만 줘요. 모르는 종류는 종류 그대로
-  const T = b => { const md = b.d ? `${+b.d.slice(5, 7)}월 ${+b.d.slice(8, 10)}일` : '', ym = b.ym ? `${+b.ym.slice(5)}월` : '', at = [md, b.wp].filter(Boolean).join(' '), who = b.s || b.n ? `${A.store.nameOf(b.s, b.n) || '지운 직원'}님` : '빈자리', on = (y, n) => b.on ? y : n; return {
+  const T = b => { const md = b.d ? `${+b.d.slice(5, 7)}월 ${+b.d.slice(8, 10)}일` : '', ym = b.to ? A.unit.span(b.from, b.to) : b.ym ? `${+b.ym.slice(5)}월` : '', at = [md, b.wp].filter(Boolean).join(' '), who = b.s || b.n ? `${A.store.nameOf(b.s, b.n) || '지운 직원'}님` : '빈자리', on = (y, n) => b.on ? y : n; return {
     shift_put: `${at}에 ${who} 넣음`, shift_out: `${at}에서 ${who} 뺌`, shift_move: `${md} ${who} ${b.from}에서 ${b.wp}${b.wp ? A.ro(b.wp) : ''}`, shift_edit: `${at} ${b.from ? b.from + '님' : '빈자리'}${(b.n || '') === (b.from || '') ? ' 시간 바꿈' : `, ${who}로 바꿈`}`,
     night_put: `${at} 야간에 ${b.n === '부족' && !b.s ? '부족 자리' : who} 넣음`, night_out: `${at} 야간에서 ${b.n === '부족' && !b.s ? '부족 자리' : who} 뺌`, night_on: `${at} 야간 열기`, night_off: `${at} 야간 닫기`, nq_add: `${at} 야간 일정 추가`, nq_del: `${at} 야간 일정 지움`,
     day_off: `${at} 휴무로`, day_on: `${at} 휴무 풀기`, event: b.e ? `${at} 이벤트 ${b.e}` : `${at} 이벤트 지움`, short: `${at} 부족 표시 ${on('켬', '끔')}`, day_need: `${at} 그날 인원 바꿈`, guest_label: `${at} ${who} 게스트 표시 ${on('켬', '끔')}`,
@@ -143,7 +143,7 @@
     publish: `${ym} 근무표 공개`, unpublish: `${ym} 근무표 비공개로`, submit_on: `${ym} 희망 받기`, submit_off: `${ym} 희망 마감`, submit_until: b.d ? `${ym} 희망 마감일 ${md}` : `${ym} 희망 마감일 지움`, remind: `${ym} 희망 미제출 ${b.c}명에게 알림`, remind_link: `메이트유 미연결 ${b.c}명에게 알림`, notice: `${b.c}명에게 공지: ${b.b || ''}`,
     staff_add: `${who} 추가`, staff_merge: `${who} 근무 ${b.c}개를 같은 이름의 원래 계정으로`, staff_del: `${who} 삭제`, rename: `${b.from}님 이름을 ${b.n}으로`, ig: `${who} 인스타그램 바꿈`, unlock: `${who} 잠금 풀기`, pin_reset: `${who} 임시 PIN 만듦`, pin_set: `${who} PIN 정함`, default_pin: `PIN 없는 ${b.c}명 임시 PIN`,
     submits_on: `${b.s ? who : `${b.c}명`} 근무 제출 켬`, submits_off: `${b.s ? who : `${b.c}명`} 근무 제출 끔`, member_in: `${who} 팀에 넣음`, member_out: `${who} 팀에서 뺌`, leave: `${who} 퇴사 처리`, member_admin: `${who} 팀 관리자로`, member_staff: `${who} 직원으로`, super_on: `${who} 종합 관리자로`, super_off: `${who} 종합 관리자에서 뺌`,
-    store_add: `${b.wp} 매장 만듦`, store_del: `${b.wp} 매장 지움`, store_in: `${b.wp} 매장 들어옴`, store_gone: `${b.wp} 매장 나감`, store_hide: `${b.wp} 가리기`, store_show: `${b.wp} 보이기`, store_edit: `${b.wp} 정보 고침`, store_week: `${b.wp} 기본 인원 바꿈`, team_add: '팀 만듦', team_edit: '팀 정보 고침' }; };
+    store_add: `${b.wp} 매장 만듦`, store_del: `${b.wp} 매장 지움`, store_in: `${b.wp} 매장 들어옴`, store_gone: `${b.wp} 매장 나감`, store_hide: `${b.wp} 가리기`, store_show: `${b.wp} 보이기`, store_edit: `${b.wp} 정보 고침`, store_week: `${b.wp} 기본 인원 바꿈`, submit_rule: +b.c ? `${md}부터 ${b.c}주씩 받기, 마감 ${b.b}일 전` : `${md}부터 한 달씩 받기`, team_add: '팀 만듦', team_edit: '팀 정보 고침' }; };
   let logs = [], logEnd = false;
   D.pages.log = {
     async render(box, { keep } = {}) {

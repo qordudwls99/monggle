@@ -20,10 +20,11 @@
   }
 
   // ── 모든 보기가 같이 쓰는 도우미 (공개 전 달) ──
-  A.draftBar = ds => `<div class="draft-bar">${I.lock}<span><b>${+String(ds).slice(5, 7)}월 작성 중</b> · 관리자에게만 공개</span><button class="btn sm primary" data-publish="${A.ymOf(ds)}">공개하기</button></div>`;
+  // 주 단위 팀은 그 날이 든 기간을, 아니면 그 달을 공개해요
+  A.draftBar = ds => { const p = A.unit.at(ds); return `<div class="draft-bar">${I.lock}<span><b>${p ? A.unit.name(p.starts) : `${+String(ds).slice(5, 7)}월`} 작성 중</b> · 관리자에게만 공개</span><button class="btn sm primary" data-publish="${p ? p.starts : A.ymOf(ds)}">공개하기</button></div>`; };
   A.lockedMonth = () => A.emptyBox('lock', '스케줄 공개 전이에요');
   A.bindDraft = root => root.querySelectorAll('[data-publish]').forEach(b => b.onclick = async () => {
-    const ym = b.dataset.publish, m = +ym.slice(5);
+    const ym = b.dataset.publish, m = +ym.slice(5); if (A.unit.isP(ym)) return void A.adminActs.setStage(b, ym, 'publish');
     if (!await A.confirm({ title: `${m}월 스케줄을 공개할까요?`, text: '직원과 손님에게 공개돼요.', ok: '공개하기' })) return;
     const r = await rpc('admin_set_published', { p_admin_id: adminId(), p_ym: ym, p_pub: true, ...A.teamArg() });
     if (r === false) return;

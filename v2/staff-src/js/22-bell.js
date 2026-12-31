@@ -154,6 +154,7 @@
     if (l.date) o.date = l.date;
     if (l.workplace) o.wp = l.workplace;
     if (l.team) o.team = l.team;
+    if (l.tab === 'submit' && l.from) A.openPeriod(l.from);                      // 주 단위 팀의 그 기간
     if (l.tab === 'schedule') {
       if (l.date) o.view = 'day';
       else if (l.ym) { o.date = l.ym + '-01'; o.view = 'month'; }
