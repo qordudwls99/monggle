@@ -386,7 +386,7 @@
       const [from, to] = rangeOf(st), ok = await A.store.ensure(from, to);
       if (!alive || me !== seq) return;
       if (!ok) { box.innerHTML = A.emptyBox('cal', '불러오지 못했어요', '시트를 닫고 다시 열어 주세요'); return; }
-      if (!A.isAdmin() && [from, to].some(A.store.isDraft)) { box.innerHTML = A.lockedMonth(); return; }
+      if (!A.isAdmin() && [from, to].some(d => A.store.isDraft(d))) { box.innerHTML = A.lockedMonth(); return; }
       try {
         const cv = await render(st);
         if (!alive || me !== seq) return;

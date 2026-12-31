@@ -401,7 +401,7 @@
   const staffAvatar = s => s.avatar_url || s.avatar || null;
   async function openAdd(ds, wp = NIGHT_WP) {
     if (!A.session) { if (A.auth && A.auth.openLogin) A.auth.openLogin(); return; }
-    await A.store.ensure(ds, ds);
+    const [, busy] = await Promise.all([A.store.ensure(ds, ds), A.store.busy(ds)]);
     const info = A.store.day(ds, wp);
     const members = info.night ? info.night.members : [];
     const taken = new Set(members.filter(x => x.staffId != null).map(x => Number(x.staffId)));
@@ -410,7 +410,7 @@
     const listHtml = qv => {
       const q = qv.toLowerCase();
       const rows = staff.filter(s => !q || String(s.name || '').toLowerCase().includes(q)).map(s =>
-        `<button class="lrow" data-staff="${s.id}" data-name="${esc(s.name)}">${A.avatar({ name: s.name, avatar: staffAvatar(s) })}<span class="lm"><span class="lt">${esc(s.name)}</span></span>${I.plus}</button>`).join('');
+        `<button class="lrow" data-staff="${s.id}" data-name="${esc(s.name)}">${A.avatar({ name: s.name, avatar: staffAvatar(s) })}<span class="lm"><span class="lt">${esc(s.name)}</span></span>${busy.has(Number(s.id)) ? '<span class="spk-n">다른 근무</span>' : ''}${I.plus}</button>`).join('');
       const exact = (A.store.staff() || []).some(s => s.name === qv);
       const fresh = qv && !exact && !takenGuests.has(qv)
         ? `<button class="lrow" data-guest="${esc(qv)}">${A.avatar(qv)}<span class="lm"><span class="lt">'${esc(qv)}' 게스트로 넣기</span></span>${I.plus}</button>`

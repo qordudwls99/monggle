@@ -61,7 +61,7 @@
       if (!sel) return;
       const sid = Number(sel.dataset.sid), ds = sel.dataset.d, wp = sel.value, prev = sel.dataset.cur || '';
       sel.disabled = true;
-      const r = await A.api.rpc('admin_set_assignment', { p_admin_id: adminId(), p_date: ds, p_staff_id: sid, p_workplace: wp || null, ...(A.storesLive ? { p_all: true } : {}) });
+      const r = await A.api.rpc('admin_set_assignment', { p_admin_id: adminId(), p_date: ds, p_staff_id: sid, p_workplace: wp || null, ...(A.storesLive ? { p_all: true } : {}), ...A.teamArg() });
       sel.disabled = false;
       if (r === false) { sel.value = prev; return; }
       // 이 칸만 바꿔요 (표 전체를 다시 읽으면 스크롤·선택이 풀리고, 빠르게 두 번 고르면 순서가 엉켜요)

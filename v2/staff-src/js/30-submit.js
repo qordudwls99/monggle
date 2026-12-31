@@ -3,12 +3,26 @@
 {
   const A = window.App;
   const esc = A.esc;
-  const STORES = () => A.openStores();             // 가린 매장은 관리자가 낼 때도 빼요 (서버도 받지 않아요)
+  // 팀이 있으면 지금 보는 팀의 매장 모두 (가림은 손님에게만). 없으면 가린 매장을 빼요
+  const STORES = () => A.teamsLive ? A.FLOORS.map(f => f[0]) : A.openStores();
   const ANY = '상관없음', NO = '출근불가능';
   const N_OK = '가능', N_NO = '불가능';              // DB 값 (화면 글자는 가능 / 불가)
   let subYM = null;                                  // 고른 달 (처음엔 startYM)
-  const picks = {};                                  // '직원id|ym' → {qkey: choice} (다시 그려도 고른 값 유지)
-  const editing = {};                                // '직원id|ym' → 고치기를 눌렀음
+  const picks = {};                                  // '직원id|팀|ym' → {qkey: choice} (다시 그려도 고른 값 유지)
+  const editing = {};                                // '직원id|팀|ym' → 고치기를 눌렀음
+  // 새로고침(25-fresh.js)이나 앱을 나갔다 와도 고르던 것이 남게 이 창의 저장소에 둬요. 제출하면 지워요
+  const KEEP = 'submit_picks';
+  try { const k = JSON.parse(sessionStorage.getItem(KEEP) || '{}'); Object.assign(picks, k.picks); Object.assign(editing, k.editing); } catch (e) { /* 저장소를 못 쓰면 메모리만 */ }
+  const keep = () => { try { sessionStorage.setItem(KEEP, JSON.stringify({ picks, editing })); } catch (e) { /* 이번만 */ } };
+  // 팀이 생기기 전에 고르던 것(팀 0)은 본점팀 것으로 옮겨요. 이제 다른 팀이 된 매장을 고른 칸은 빼요
+  function adopt(id, ym, key) {
+    const old = `${id}|0|${ym}`;
+    if (!A.teamsLive || key === old || !picks[old] || picks[key] || !((A.teamRow() || {}).is_home || A.teams().length === 1)) return;
+    const mine = new Set([...STORES(), ANY, NO]);
+    picks[key] = Object.fromEntries(Object.entries(picks[old]).filter(([q, v]) => !q.startsWith('d:') || mine.has(v)));
+    if (editing[old]) editing[key] = true;
+    delete picks[old]; delete editing[old]; keep();
+  }
   let busy = false;
 
   const nextYM = () => A.ymShift(A.ymOf(A.today()), 1);
@@ -78,12 +92,14 @@
     el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
       const q = 'd:' + b.dataset.d, v = b.dataset.c;
       if (map[q] === v) delete map[q]; else map[q] = v;
+      keep();
       b.closest('.sb-cs').querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', String(map[q] === x.dataset.c)));
       stats();
     });
     el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
       const q = 'n:' + b.dataset.n, v = b.dataset.a;
       if (map[q] === v) delete map[q]; else map[q] = v;
+      keep();
       b.closest('.sb-ans').querySelectorAll('[data-a]').forEach(x => x.setAttribute('aria-pressed', String(map[q] === x.dataset.a)));
       stats();
     });
@@ -97,14 +113,14 @@
     if (!s) { A.auth.openLogin(); return; }
     const un = dates.filter(d => !map['d:' + d]).length;
     if (un && !await A.confirm({ title: `미선택 ${un}일은 비워 두고 제출할까요?`, text: '마감 전까지 수정할 수 있어요.', ok: '제출하기', cancel: '더 고르기' })) return;
-    // 고른 것만 보내요 (이 달 날짜와 지금 있는 야간 문항만)
+    // 고른 것만 보내요 (이 달 날짜와 지금 있는 야간 문항만). 야간은 안 고른 문항도 빈 값으로 보내요: 하나도 안 보내면 서버가 야간 문항을 못 받은 옛 화면으로 보고 냈던 답을 남겨요
     const keys = [...dates.map(d => 'd:' + d), ...nights.map(n => 'n:' + n.id)];
-    const answers = keys.filter(q => map[q]).map(q => ({ qkey: q, choice: map[q] }));
+    const answers = keys.filter(q => map[q] || q.startsWith('n:')).map(q => ({ qkey: q, choice: map[q] || '' }));
     busy = true; btn.setAttribute('aria-busy', 'true');
-    const r = await A.api.rpc('submit_shift', { p_staff_id: s.id, p_ym: ym, p_answers: answers });
+    const r = await A.api.rpc('submit_shift', { p_staff_id: s.id, p_ym: ym, p_answers: answers, ...A.teamArg() });
     busy = false; btn.removeAttribute('aria-busy');
     if (r === false) return;
-    delete editing[key]; delete picks[key];
+    delete editing[key]; delete picks[key]; keep();
     await A.render({ keep: true });
     A.toast(`${monOf(ym)}월 시프트를 제출했어요`);
   }
@@ -125,7 +141,7 @@
         ${row('가능', nOk, '건')}${row('불가', nNo, '건')}${nNone ? row('미선택', nNone, '건') : ''}</section>` : ''}
       <div class="cta"><button class="btn lg" id="sbEdit">수정하기</button></div>`;
     el.querySelector('#sbEdit').onclick = () => {
-      editing[key] = true; picks[key] = { ...saved };
+      editing[key] = true; picks[key] = { ...saved }; keep();
       A.render({ keep: true });
       A.toast('수정 후 다시 제출해 주세요');
     };
@@ -154,8 +170,9 @@
         return;
       }
       const [allNights, saved, rest] = await Promise.all([A.store.nightQuestions(ym), A.store.submission(ym), A.store.restDays(ym)]);
-      const nights = allNights.filter(n => !A.isHidden(n.wp));
-      const dates = monthDates(ym), key = `${s.id}|${ym}`;
+      const nights = allNights.filter(n => A.teamsLive || !A.isHidden(n.wp));
+      const dates = monthDates(ym), key = `${s.id}|${A.teamId()}|${ym}`;
+      adopt(s.id, ym, key);
       if (Object.keys(saved).length && !editing[key]) { renderDone(el, ym, dates, nights, saved, key); return; }
       const map = picks[key] || (picks[key] = { ...saved });
       renderForm(el, ym, dates, nights, map, key, rest);

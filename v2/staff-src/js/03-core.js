@@ -60,15 +60,43 @@
   let storeCss = null;
   const okRow = s => s && s.name && /^[a-z][a-z0-9-]*$/.test(s.code || '') && (BUILT_THEME[s.name] || /^#[0-9a-f]{6}$/.test(s.color || ''));
   // live: DB 에 매장 표가 있음 (A.storesLive). 없으면 매장 구역을 숨기고 새 파라미터를 보내지 않아요
+  // ── 팀 ── 지금 보는 팀 하나만 화면에 있어요. 두 팀 이상이면 위에서 골라요 (표와 저장 이미지가 팀끼리 섞이지 않게)
+  let teams = [], team = 0, teamUser = null;
+  A.teamsLive = false;
+  const teamKey = () => 'team:' + (A.session ? A.session.id : '');
+  function setTeams(rows) {
+    A.teamsLive = !!rows; teams = rows || [];
+    if (!A.session) teams = teams.filter(t => t.is_home);                                       // 로그인 전에는 손님처럼: 본점 주소에 보이는 매장을 팀 구분 없이 한 줄로
+    if (teamUser !== teamKey()) { teamUser = teamKey(); team = 0; }                             // 다른 사람이 로그인
+    let saved = 0; try { saved = Number(localStorage.getItem(teamKey())) || 0; } catch (e) { /* 저장소를 못 쓰면 기본 팀 */ }
+    const has = id => teams.some(t => t.id === id);
+    if (!has(team)) team = has(saved) ? saved : ((teams.find(t => t.is_home && t.role) || teams.find(t => t.role) || teams.find(t => t.is_home) || teams[0] || {}).id || 0);
+  }
+  const teamRow = (id = team) => teams.find(t => t.id === id) || null;
+  const teamOf = wp => A.teamsLive ? (STORES.get(wp) || {}).team_id || 0 : 0;
+  const inCurrent = wp => !A.teamsLive || !A.session || teamOf(wp) === team;
+  const monthDefault = id => A.teamsLive ? !!(teamRow(id) || {}).month_default_public : true;
+  const teamArg = () => A.teamsLive ? { p_team: team } : {};                                  // 팀을 받는 rpc 에. 옛 DB 에는 보내지 않아요
+  const isSuper = () => !!(A.session && A.session.is_admin);
+  const anyAdmin = () => isSuper() || (!!A.session && teams.some(t => t.can_edit));
+  const canEdit = wp => A.teamsLive ? !!(STORES.get(wp) || {}).can_edit : isSuper();
+  function useTeam(id) {
+    if (id === team || !teamRow(id)) return false;
+    team = id; try { localStorage.setItem(teamKey(), String(id)); } catch (e) { /* 이번만 */ }
+    fillFloors(); state.wp = '전체';
+    return true;
+  }
+  const fillFloors = () => { FLOORS.length = 0; STORES.forEach(s => { if (inCurrent(s.name)) FLOORS.push([s.name, s.floor || '', s.code]); }); };
   function setStores(rows, live = false) {
     A.storesLive = live;
     const list = (rows || BUILT).filter(okRow), css = [];
-    STORES.clear(); FLOORS.length = 0;
+    STORES.clear();
     Object.keys(THEMES).forEach(k => { if (BUILT_THEME[k]) THEMES[k] = BUILT_THEME[k]; else delete THEMES[k]; });
     list.forEach(s => {
-      STORES.set(s.name, s); FLOORS.push([s.name, s.floor || '', s.code]);
+      STORES.set(s.name, s);
       if (ownColor(s)) { THEMES[s.name] = themeOf(s); css.push(themeCss(THEMES[s.name])); }
     });
+    fillFloors();
     if (!storeCss) { storeCss = document.createElement('style'); document.head.appendChild(storeCss); }
     storeCss.textContent = css.join('\n');
   }
@@ -125,7 +153,8 @@
   };
   const storeTag = (wp, cls = 'store-tag') => `<span class="${cls}"><img src="${logo(wp)}" alt=""><span>${esc(storeName(wp))}</span>${hidTag(wp)}</span>`;
   const pageHead = (title, sub) => `<header class="page-h"><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</header>`;
-  const isAdmin = () => !!(A.session && A.session.is_admin);
+  // 지금 보는 팀의 관리자인지. 다른 팀에서는 직원일 수 있어요
+  const isAdmin = () => A.teamsLive ? !!(A.session && (teamRow() || {}).can_edit) : isSuper();
 
   // ── 이름 찾기: 초성도 돼요 (ㄹㅇ → 레인) ──
   const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
@@ -135,11 +164,11 @@
   // ── 직원 고르기: 찾기 칸 + 목록. 고른 id 는 숨은 input(attr)에 담겨서 .value 로 읽어요 ──
   // staffPick({ staff, sel, attr: 'data-f="staff"', wrap: 'data-p="staff"' }) → html, bindStaffPick(el) 로 연결
   const koColl = new Intl.Collator('ko');
-  const staffPick = ({ staff = [], sel = null, attr = '', wrap = '', label = '직원' }) => {
+  const staffPick = ({ staff = [], sel = null, attr = '', wrap = '', label = '직원', note = null }) => {
     const list = staff.slice().sort((a, b) => koColl.compare(String(a.name || ''), String(b.name || '')));
     const cur = list.find(s => sel != null && String(s.id) === String(sel));
     const rows = list.map(s => { const on = cur === s;
-      return `<button type="button" class="lrow spk-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-id="${esc(s.id)}" data-n="${esc(s.name)}">${avatar(s.name, 'av', s.avatar_url || s.avatar || null)}<span class="lm"><span class="lt">${esc(s.name)}</span></span><span class="spk-ck">${ICON.check}</span></button>`; }).join('');
+      return `<button type="button" class="lrow spk-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-id="${esc(s.id)}" data-n="${esc(s.name)}">${avatar(s.name, 'av', s.avatar_url || s.avatar || null)}<span class="lm"><span class="lt">${esc(s.name)}</span></span>${note && note(s) ? `<span class="spk-n">${esc(note(s))}</span>` : ''}<span class="spk-ck">${ICON.check}</span></button>`; }).join('');
     return `<div class="spk" data-spk ${wrap}><input type="hidden" ${attr} value="${cur ? esc(cur.id) : ''}">
       <div class="spk-h"><span>${esc(label)}</span><b data-spk-cur>${cur ? esc(cur.name) : ''}</b></div>
       <input class="fld" type="search" data-spk-q placeholder="이름, 초성 검색" aria-label="${esc(label)} 이름 찾기" autocomplete="off" enterkeyhint="done">
@@ -295,7 +324,7 @@
   const tabFromHash = () => { const h = (location.hash || '').replace('#', ''); const k = ALIAS[h] || h; return TAB_KEYS.includes(k) ? k : null; };
   const state = { tab: 'schedule', view: 'day', date: parse(today()), wp: '전체', dir: 0, quiet: false };
   // role: 'admin' | 'staff' | 'out' (로그아웃)
-  Object.defineProperty(state, 'role', { enumerable: true, get: () => !A.session ? 'out' : A.session.is_admin ? 'admin' : 'staff' });
+  Object.defineProperty(state, 'role', { enumerable: true, get: () => !A.session ? 'out' : isAdmin() ? 'admin' : 'staff' });
   const screens = {}, views = {};
 
   function renderShell() {
@@ -343,11 +372,8 @@
     const my = ++seq;
     if (!A.session) { pendingRoot = null; renderGate(); if (A.guide) A.guide.after(); return true; }
     document.body.classList.remove('gated');
-    if (state.tab === 'admin' && !isAdmin()) state.tab = 'schedule';
-    syncHash();
     renderShell();
     const host = document.getElementById('screen');
-    const s = screens[state.tab];
     if (keep) state.dir = 0;
     state.quiet = keep;
     const root = document.createElement('div');
@@ -357,8 +383,13 @@
     try {
       await A.store.loadStores();
       if (my !== seq) return false;
-      if (state.wp !== '전체' && !STORES.has(state.wp)) state.wp = '전체';   // 그 사이 가려진 매장
-      if (s) await s.render(root, { keep });
+      if (state.tab === 'admin' && !isAdmin()) { if (anyAdmin()) useTeam(teams.find(t => t.can_edit).id); else state.tab = 'schedule'; }
+      syncHash();
+      renderShell();                                                            // 팀을 알고 나서 관리 탭을 맞춰요
+      const s = screens[state.tab];
+      if (state.wp !== '전체' && !(STORES.has(state.wp) && inCurrent(state.wp))) state.wp = '전체';   // 그 사이 없어졌거나 다른 팀 매장
+      if (A.teamsLive && !teams.length) root.innerHTML = emptyBox('lock', '팀 배정을 기다리는 중이에요');
+      else if (s) await s.render(root, { keep });
       else root.innerHTML = emptyBox('cal', '준비 중인 화면이에요');
     } catch (e) {
       console.error(e);
@@ -366,6 +397,7 @@
       root.innerHTML = emptyBox('cal', '화면을 불러오지 못했어요', '당겨서 새로고침해 주세요');
     }
     if (my !== seq) return false;
+    if (teams.length > 1 && ['schedule', 'submit', 'admin'].includes(state.tab)) addTeamSeg(root);
     pendingRoot = null;
     const top = host.scrollTop;
     document.body.dataset.theme = root.dataset.theme || 'all';
@@ -376,7 +408,18 @@
     if (A.guide) { try { A.guide.after(); } catch (e) { console.error(e); } }   // 처음 안내 (24-guide.js)
     return true;
   }
+  function addTeamSeg(root) {
+    const list = state.tab === 'admin' ? teams.filter(t => t.can_edit) : state.tab === 'submit' ? teams.filter(t => t.role) : teams;
+    if (list.length < 2) return;
+    const el = document.createElement('div');
+    el.className = 'seg team-seg'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', '팀');
+    el.innerHTML = list.map(t => `<button data-team="${t.id}" class="${t.id === team ? 'on' : ''}" aria-pressed="${t.id === team}">${esc(t.name)}</button>`).join('');
+    el.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { if (useTeam(Number(b.dataset.team))) { state.dir = 0; render(); } });
+    root.prepend(el);
+  }
   function go(tab, opts = {}) {
+    if (opts.team) useTeam(Number(opts.team));
+    if (opts.wp && opts.wp !== '전체' && teamOf(opts.wp)) useTeam(teamOf(opts.wp));   // 다른 팀 매장으로 가면 그 팀으로
     tab = ALIAS[tab] || tab;
     state.tab = TAB_KEYS.includes(tab) ? tab : 'schedule';
     if (opts.date) state.date = typeof opts.date === 'string' ? parse(opts.date) : new Date(opts.date);
@@ -451,6 +494,7 @@
 
   Object.assign(A, {
     $, esc, pad, ymd, parse, DAYS, fmt, fmtShort, ymOf, firstSyl, today, sundayOf, ymShift, igUrl,
+    setTeams, teams: () => teams, teamId: () => team, teamRow, teamOf, inCurrent, monthDefault, teamArg, useTeam, isSuper, anyAdmin, canEdit,
     FLOORS, THEMES, palette, paletteVars, contrast, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, baseLogo, ownLogo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
     cho, nameHit, staffPick, bindStaffPick,
     sheet, confirm: confirmBox, prompt: promptBox, toast,

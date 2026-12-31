@@ -1,14 +1,15 @@
 // Supabase Edge Function: notify
 // 1) 대타 게시판 댓글 → 관련자(요청자 + 기존 댓글 작성자)에게 웹푸시
-// 2) to:'admins' → 관리자 전원에게 웹푸시 (빈자리 신청 / 대타 요청 등 알림탭 이벤트)
+// 2) to:'admins', shift_id → 그 근무 팀의 관리자와 종합 관리자에게 (빈자리 신청 / 대타 요청). shift_id 가 없으면(옛 화면) 부른 사람의 기본 팀
 // 3) event:'...' → supabase-v2.sql 이 쓴 staff_notifications 행을 그대로 푸시 (v2)
 //    받는 사람 · 문구 = 그 행의 staff_id · title · body. 10분 안의 아직 안 보낸(pushed_at null) 행만
 //    한 문장(update … set pushed_at … returning)으로 가져가므로 같은 행은 두 번 보내지 않음
+// 관리자 = 그 팀의 관리자(team_members.role 'admin') 또는 종합 관리자(staff.is_admin). 팀을 안 보내면 기본 팀 (supabase-v2-teams.sql)
 //    { event:'application_decided', app_id }   관리자만 · 그 근무 날+근무지의 수락/거절 행 (자동 거절 포함)
 //    { event:'swap_taken', request_id }         대타를 맡은 본인만 · 10분 안 · 그 요청의 swap_taken 행
-//    { event:'published', ym }                  관리자만 · 공개된 달 · 그 달 schedule_published 행
-//    { event:'remind_submission', ym }          관리자만 · 제출 기간 · 그 달 submission_reminder 행
-//    { event:'remind_mateyou_link' }            관리자만 · 10분 안 · mateyou_link_reminder 행 (supabase-v2-mateyou-remind.sql)
+//    { event:'published', ym, team }            관리자만 · 공개된 달 · 그 달 schedule_published 행
+//    { event:'remind_submission', ym, team }    관리자만 · 제출 기간 · 그 달 submission_reminder 행
+//    { event:'remind_mateyou_link', team }      관리자만 · 10분 안 · mateyou_link_reminder 행 (supabase-v2-mateyou-remind.sql)
 //
 // 배포 방법은 PUSH_SETUP.md 참고. 필요한 Secrets:
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (예: mailto:you@example.com)
@@ -57,6 +58,22 @@ Deno.serve(async (req) => {
       Deno.env.get('VAPID_PRIVATE_KEY')!,
     );
 
+    // 부른 사람의 팀. 여기서 못 읽으면 아무에게도 보내지 않아요
+    const { data: meRow, error: meErr } = await supa.from('staff').select('name,is_admin').eq('id', callerId).maybeSingle();
+    const { data: mem, error: memErr } = await supa.from('team_members').select('team_id,role').eq('staff_id', callerId);
+    const { data: home, error: homeErr } = await supa.from('teams').select('id').eq('is_home', true).maybeSingle();
+    if (meErr || memErr || homeErr || !meRow || !home) return json({ sent: 0 });
+    const isSuper = !!meRow.is_admin, homeId = Number(home.id);
+    const mine = (mem || []).map((m: any) => ({ team: Number(m.team_id), admin: m.role === 'admin' })).sort((a, b) => Number(b.team === homeId) - Number(a.team === homeId) || a.team - b.team);
+    const inTeam = (t: number) => isSuper || mine.some((m) => m.team === t);
+    const runs = (t: number) => isSuper || mine.some((m) => m.team === t && m.admin);
+    const teamOfShift = async (id: unknown) => {
+      const { data: sh } = await supa.from('shifts').select('work_date,workplace').eq('id', Number(id) || 0).maybeSingle();
+      if (!sh) return null;
+      const { data: st } = await supa.from('stores').select('team_id').eq('name', sh.workplace).maybeSingle();
+      return st ? { ...sh, team: Number(st.team_id) } : null;
+    };
+
     const ids = new Set<number>();
     let title = '모에 스케줄';
     let body = '';
@@ -65,13 +82,13 @@ Deno.serve(async (req) => {
     if (payload.event !== undefined) {
       // SQL 이 쓴 알림 행을 푸시 (v2). 알 수 없는 event 는 댓글 경로로 넘어가지 않고 400
       const ev = String(payload.event);
-      const { data: me } = await supa.from('staff').select('is_admin').eq('id', callerId).maybeSingle();
-      const isAdmin = !!me?.is_admin;
       const needAdmin = ev === 'application_decided' || ev === 'published' || ev === 'remind_submission' || ev === 'remind_mateyou_link';
       if (!['application_decided', 'swap_taken', 'published', 'remind_submission', 'remind_mateyou_link'].includes(ev)) {
         return json({ error: 'unknown event' }, 400);
       }
-      if (needAdmin && !isAdmin) return json({ error: 'forbidden' }, 403);
+      if (needAdmin && !isSuper && !mine.some((m) => m.admin)) return json({ error: 'forbidden' }, 403);
+      // 팀의 달 · 연결 알림: 보낸 팀, 없으면 내가 관리하는 첫 팀 (본점팀 먼저)
+      const team = payload.team !== undefined ? Number(payload.team) : isSuper ? homeId : (mine.find((m) => m.admin)?.team ?? 0);
 
       // 아직 안 보낸 최근 행을 한 문장으로 가져감 (동시에 두 번 불려도 한 행은 한 쪽만 가져감)
       let claim = supa.from('staff_notifications')
@@ -84,8 +101,8 @@ Deno.serve(async (req) => {
         const { data: app } = await supa.from('slot_applications').select('shift_id')
           .eq('id', Number(payload.app_id)).maybeSingle();
         if (!app) return json({ sent: 0 });
-        const { data: sh } = await supa.from('shifts').select('work_date,workplace').eq('id', app.shift_id).maybeSingle();
-        if (!sh) return json({ sent: 0 });
+        const sh = await teamOfShift(app.shift_id);
+        if (!sh || !runs(sh.team)) return json({ sent: 0 });
         claim = claim.in('kind', ['application_approved', 'application_rejected'])
           .eq('link->>date', String(sh.work_date)).eq('link->>workplace', String(sh.workplace));
       } else if (ev === 'swap_taken') {
@@ -95,14 +112,16 @@ Deno.serve(async (req) => {
         if (!r.resolved_at || Date.now() - Date.parse(r.resolved_at) > CLAIM_WINDOW_MS) return json({ sent: 0 });
         claim = claim.eq('kind', 'swap_taken').eq('link->>request_id', String(Number(payload.request_id)));
       } else if (ev === 'remind_mateyou_link') {
-        claim = claim.eq('kind', 'mateyou_link_reminder');
+        if (!runs(team)) return json({ sent: 0 });
+        claim = claim.eq('kind', 'mateyou_link_reminder').eq('link->>team', String(team));
       } else {
         const ym = String(payload.ym || '');
         if (!/^\d{4}-\d{2}$/.test(ym)) return json({ error: 'bad ym' }, 400);
-        const { data: st } = await supa.from('schedule_status').select('published,submit_open').eq('ym', ym).maybeSingle();
+        if (!runs(team)) return json({ sent: 0 });
+        const { data: st } = await supa.from('team_months').select('published,submit_open').eq('team_id', team).eq('ym', ym).maybeSingle();
         if (ev === 'published' ? !st?.published : !st?.submit_open) return json({ sent: 0 });
         claim = claim.eq('kind', ev === 'published' ? 'schedule_published' : 'submission_reminder')
-          .eq('link->>ym', ym);
+          .eq('link->>ym', ym).eq('link->>team', String(team));
       }
 
       const { data: rows, error: claimErr } = await claim.select('staff_id,title,body');
@@ -131,9 +150,14 @@ Deno.serve(async (req) => {
       })));
       return json({ sent: evSent });
     } else if (payload.to === 'admins') {
-      // 관리자 전원에게 (보낸 사람 본인 제외)
-      const { data: admins } = await supa.from('staff').select('id').eq('is_admin', true);
-      (admins || []).forEach((a: any) => a.id && ids.add(a.id));
+      // 그 근무 팀의 관리자와 종합 관리자에게 (보낸 사람 본인 제외). 다른 팀 관리자가 받으면 두 팀에서 일하는 것이 드러나요
+      const sh = payload.shift_id !== undefined ? await teamOfShift(payload.shift_id) : null;
+      const team = payload.shift_id !== undefined ? sh?.team : (mine[0]?.team ?? (isSuper ? homeId : undefined));
+      if (!team || !inTeam(team)) return json({ sent: 0 });
+      const { data: supers } = await supa.from('staff').select('id').eq('is_admin', true);
+      const { data: heads } = await supa.from('team_members').select('staff_id').eq('team_id', team).eq('role', 'admin');
+      (supers || []).forEach((a: any) => a.id && ids.add(Number(a.id)));
+      (heads || []).forEach((a: any) => a.staff_id && ids.add(Number(a.staff_id)));
       ids.delete(callerId);
       title = String(payload.title || '모에 스케줄 알림').slice(0, 40);
       body = String(payload.body || '').slice(0, 120);
@@ -142,17 +166,15 @@ Deno.serve(async (req) => {
       const { request_id, body: cbody } = payload;
       const { data: reqRow } = await supa.from('swap_requests').select('requester_id,shift_id').eq('id', request_id).maybeSingle();
       if (!reqRow) return json({ sent: 0 });
-      // 가린 매장의 글이면 없는 글과 똑같이 (supabase-v2-stores.sql). 매장 표가 아직 없는 DB 는 가린 매장도 없어요
-      const { data: sh } = await supa.from('shifts').select('workplace').eq('id', reqRow.shift_id).maybeSingle();
-      const { data: store, error: storeErr } = await supa.from('stores').select('hidden').eq('name', sh?.workplace ?? '').maybeSingle();
-      if (store?.hidden || (storeErr && !['42P01', 'PGRST205'].includes(storeErr.code))) return json({ sent: 0 });
+      // 내 팀 근무의 글이 아니면 없는 글과 똑같이
+      const sh = await teamOfShift(reqRow.shift_id);
+      if (!sh || !inTeam(sh.team)) return json({ sent: 0 });
       if (reqRow.requester_id) ids.add(reqRow.requester_id);
       const { data: coms } = await supa.from('swap_comments').select('author_id').eq('request_id', request_id);
       (coms || []).forEach((c: any) => c.author_id && ids.add(c.author_id));
       ids.delete(callerId);
-      const { data: me } = await supa.from('staff').select('name').eq('id', callerId).maybeSingle();
       title = '대타 게시판 새 댓글';
-      body = `${me?.name || '누군가'}: ${cbody || ''}`.slice(0, 120);
+      body = `${meRow.name || '누군가'}: ${cbody || ''}`.slice(0, 120);
     }
 
     const idArr = [...ids];

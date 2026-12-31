@@ -10,6 +10,7 @@
   function pickPhoto(onDone, logo) {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*';
+    if (A.fresh) A.fresh.hold();   // 사진을 고르고 돌아오는 순간 새로고침되지 않게
     inp.onchange = () => {
       const file = inp.files && inp.files[0]; if (!file) return;
       const rd = new FileReader();
@@ -210,7 +211,7 @@
     const myRow = (m, failed) => m || failed
       ? `<div class="menu-row ro" data-m="my"><span class="ac-l">메이트유<small>${failed ? '불러오지 못했어요' : esc([m.name || '연결됨', m.pp === true ? '파트너+' : ''].filter(Boolean).join(' · '))}</small></span></div>`
       : `<button class="menu-row" data-m="my"><span class="ac-l">메이트유<small>연결 안 됨</small></span>${A.ICON.chev}</button>`;
-    const html = `<div class="me-card"><span data-av>${A.avatar({ name: s.name, avatar: s.avatar }, 'me-av lg')}</span><div><b>${esc(s.name)}</b><span class="tag soft">${s.is_admin ? '관리자' : '직원'}</span></div></div>
+    const html = `<div class="me-card"><span data-av>${A.avatar({ name: s.name, avatar: s.avatar }, 'me-av lg')}</span><div><b>${esc(s.name)}</b><span class="tag soft">${A.isSuper() && A.teamsLive ? '종합 관리자' : A.isAdmin() ? '관리자' : '직원'}</span></div></div>
       <div class="menu-list">
         <button class="menu-row" data-m="photo"><span>프로필 사진 바꾸기</span>${A.ICON.chev}</button>
         <button class="menu-row" data-m="myphoto" hidden><span>메이트유 사진 쓰기</span><span data-myav></span></button>
@@ -294,8 +295,7 @@
         el.querySelector('[data-m="pin"]').onclick = () => openPin();
         el.querySelector('[data-m="guide"]').onclick = () => A.guide.open();
         el.querySelector('[data-m="push"]').onclick = async () => {
-          if (await A.auth.pushOn()) { A.toast('이미 켜져 있어요'); return; }
-          await A.auth.enablePush();
+          await A.auth.enablePush();   // 켜져 있어도 다시 등록해요. 로그인을 새로 만들면 서버에서는 지워졌는데 기기에는 켜진 채로 남아요
           loadPush();
         };
       },
