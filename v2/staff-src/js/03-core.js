@@ -86,8 +86,14 @@
     fillFloors(); state.wp = '전체';
     return true;
   }
+  // ── 다른 팀 매장 보기 ── 스케줄 탭에서만, 손님에게 보이는 만큼만, 고치지 못해요. 무엇이 보이는지는 손님으로 읽은 목록이 정해요 (02-store.js 의 guestRead)
+  let guestStores = new Set();
+  const looking = wp => A.teamsLive && !!A.session && teamOf(wp) !== team && guestStores.has(wp);
+  const lookStores = () => [...STORES.keys()].filter(looking);
   const fillFloors = () => { FLOORS.length = 0; STORES.forEach(s => { if (inCurrent(s.name)) FLOORS.push([s.name, s.floor || '', s.code]); }); };
-  function setStores(rows, live = false) {
+  function setStores(rows, live = false, guest = []) {
+    const own = new Set((rows || []).map(s => s.name)); guestStores = new Set(guest.filter(okRow).map(s => s.name));
+    if (rows) rows = [...rows, ...guest.filter(s => !own.has(s.name)).map(s => ({ ...s, can_edit: false }))];
     A.storesLive = live;
     const list = (rows || BUILT).filter(okRow), css = [];
     STORES.clear();
@@ -108,7 +114,7 @@
   const nightStores = () => FLOORS.map(f => f[0]).filter(hasNight);
   const hidTag = wp => isHidden(wp) ? '<span class="hid">가림</span>' : '';
   const optName = wp => esc(wp) + (isHidden(wp) ? ' (가림)' : '');                 // <option> 안
-  const floorOf = wp => (FLOORS.find(f => f[0] === wp) || [])[1] || '';
+  const floorOf = wp => (STORES.get(wp) || {}).floor || '';
   const floorName = wp => `${floorOf(wp)} ${wp}`.trim();
   const themeKey = wp => (THEMES[wp] || THEMES['전체']).key;
   // 로고: 올린 것(DB 주소)이 먼저. 없으면 원래 세 매장은 저장소 그림, 나머지는 매장 색 동그라미에 첫 글자
@@ -387,7 +393,7 @@
       syncHash();
       renderShell();                                                            // 팀을 알고 나서 관리 탭을 맞춰요
       const s = screens[state.tab];
-      if (state.wp !== '전체' && !(STORES.has(state.wp) && inCurrent(state.wp))) state.wp = '전체';   // 그 사이 없어졌거나 다른 팀 매장
+      if (state.wp !== '전체' && !(STORES.has(state.wp) && (inCurrent(state.wp) || (state.tab === 'schedule' && state.view !== 'glance' && looking(state.wp))))) state.wp = '전체';   // 그 사이 없어졌거나, 다른 팀 매장을 볼 수 없는 화면
       if (A.teamsLive && !teams.length) root.innerHTML = emptyBox('lock', '팀 배정을 기다리는 중이에요');
       else if (s) await s.render(root, { keep });
       else root.innerHTML = emptyBox('cal', '준비 중인 화면이에요');
@@ -419,7 +425,7 @@
   }
   function go(tab, opts = {}) {
     if (opts.team) useTeam(Number(opts.team));
-    if (opts.wp && opts.wp !== '전체' && teamOf(opts.wp)) useTeam(teamOf(opts.wp));   // 다른 팀 매장으로 가면 그 팀으로
+    if (opts.wp && opts.wp !== '전체' && teamOf(opts.wp) && !opts.look) useTeam(teamOf(opts.wp));   // 다른 팀 매장으로 가면 그 팀으로 (look: 지금 팀에서 보기만)
     tab = ALIAS[tab] || tab;
     state.tab = TAB_KEYS.includes(tab) ? tab : 'schedule';
     if (opts.date) state.date = typeof opts.date === 'string' ? parse(opts.date) : new Date(opts.date);
@@ -428,7 +434,7 @@
     state.dir = 0;
     return render();
   }
-  const goDay = (ds, wp) => go('schedule', { date: ds, view: 'day', wp });
+  const goDay = (ds, wp, look = false) => go('schedule', { date: ds, view: 'day', wp, look });
 
   // ── 당겨서 새로고침 (운영 setupPTR) ──
   function setupPTR(container, onRefresh) {
@@ -494,7 +500,7 @@
 
   Object.assign(A, {
     $, esc, pad, ymd, parse, DAYS, fmt, fmtShort, ymOf, firstSyl, today, sundayOf, ymShift, igUrl,
-    setTeams, teams: () => teams, teamId: () => team, teamRow, teamOf, inCurrent, monthDefault, teamArg, useTeam, isSuper, anyAdmin, canEdit,
+    setTeams, teams: () => teams, teamId: () => team, teamRow, teamOf, inCurrent, looking, lookStores, monthDefault, teamArg, useTeam, isSuper, anyAdmin, canEdit,
     FLOORS, THEMES, palette, paletteVars, contrast, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, baseLogo, ownLogo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
     cho, nameHit, staffPick, bindStaffPick,
     sheet, confirm: confirmBox, prompt: promptBox, toast,
