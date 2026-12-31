@@ -10,6 +10,7 @@
 -- 먼저 있어야 하는 것: supabase-v2-teams.sql (PIN 을 그대로 두는 2026-12-31 14:37 고침까지). 이 파일 뒤에 그 파일을 다시 돌리면 team_month_view 의 칸이 줄어 오류로 멈춰요 (기록이 조용히 빠지지 않게)
 -- 되돌리기: supabase-v2-admin-rollback.sql. 다섯 기능을 한 트랜잭션으로 넣고 빼요. 여러 번 돌려도 같아요
 begin;
+set local lock_timeout = '5s';   -- 누가 쓰는 중이면 기다리다 멈춰요. 바뀐 것 없이 끝나니 다시 넣으면 돼요
 do $do$
 begin
   if to_regprocedure('public._store_month(text, date)') is null then raise exception 'supabase-v2-teams.sql 을 먼저 넣어 주세요'; end if;
@@ -254,7 +255,7 @@ begin
                     case when e ? 'night' then case when coalesce((e->>'on')::boolean, true) then 1 else 5 end when e ? 'move' then 1 when e ? 'swap' then 3 when e ?| array['drop','ndrop'] then 5 when e ? 'nclose' then 6 when e ?| array['free','nfree','back'] then 2
                          when nullif(btrim(e->>'w'), '') is not null then 0 else 4 end o
                from jsonb_array_elements(p_rows) with ordinality q(e, i) order by 5, i loop
-      at_row := _md_label(r.d) || coalesce(' ' || (select name from staff where id = r.s) || '님', '');
+      at_row := _md_label(r.d) || coalesce(' ' || (select p.name from staff p join team_members m on m.staff_id = p.id and m.team_id = t where p.id = r.s) || '님', '');   -- 되돌리기 줄은 사람을 먼저 거르지 않아서, 이 팀 사람일 때만 이름을 써요
       w := coalesce(nullif(btrim(r.e->>'w'), ''), case when r.o = 1 then r.e->>'night' end); hit := null;
       if w is not null and exists (select 1 from closures c where c.work_date = r.d and c.workplace = w) then raise exception '% 휴무일이에요', w; end if;
       res := '[]';

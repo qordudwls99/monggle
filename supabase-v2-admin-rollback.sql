@@ -4,6 +4,7 @@
 -- 순서가 중요해요. 기록을 쓰는 함수들을 먼저 옛 정의로 돌려요. 표부터 지우면 그 함수들이 모두 오류를 내서 관리자 저장이 멈춰요
 -- 표(admin_logs, shift_trash)와 마감일 칸은 남겨 둬요. 아무도 읽지 않고, 다시 넣으면 이어서 써요. 정말 지우려면 맨 아래 주석을 따로 돌리세요
 begin;
+set local lock_timeout = '5s';
 drop function if exists public.admin_log(bigint, text, bigint, bigint, integer), public.admin_set_assignments(bigint, text, bigint, jsonb), public.admin_set_submit_until(bigint, text, text, date, bigint),
   public.admin_send_notice(bigint, text, bigint, text, bigint[]), public.admin_add_team(bigint, text, text), public.admin_add_store(bigint, text, bigint, text), public.admin_delete_store(bigint, text, text);
 CREATE OR REPLACE FUNCTION public.admin_add_shift(p_admin_id bigint, p_pin text, p_work_date date, p_workplace text, p_start text, p_end text, p_assignee bigint DEFAULT NULL::bigint, p_memo text DEFAULT NULL::text, p_guest text DEFAULT NULL::text)

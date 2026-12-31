@@ -24,10 +24,11 @@
   }
 
   const reread = ds => { A.store.invalidate(ds, ds); return A.store.ensure(ds, ds); };
-  // ── 넣기 ── 성공하면 되돌리는 함수, 실패하면 false, 그 사이 자리가 찼으면 'full'. 화면을 연 뒤 남이 채웠을 수 있어서 넣기 바로 앞에 그날을 다시 읽어요
+  // ── 넣기 ── 성공하면 되돌리는 함수, 실패하면 false, 그 사이 자리가 찼으면 'full', 그 사람이 이미 들어가 있으면 'in'. 화면을 연 뒤 남이 채웠을 수 있어서 넣기 바로 앞에 그날을 다시 읽어요
   async function putIn(ds, wp, k, id, room) {
     if (!await reread(ds)) return false;
-    const aid = me().id, i = A.store.day(ds, wp), v = D.vacs(ds, wp).find(x => x.k === k); if (room && !(v && v.n)) return 'full';
+    const aid = me().id, i = A.store.day(ds, wp), v = D.vacs(ds, wp).find(x => x.k === k); if ((k === 'n' ? (i.night ? i.night.members : []) : i.shifts).some(x => Number(x.staffId) === id)) return 'in';
+    if (room && !(v && v.n)) return 'full';
     if (k === 'n') {
       const short = i.night && i.night.members.find(m => m.short && !m.virtual);
       if (!await A.night.ensureOn(ds, wp)) return false;
@@ -87,7 +88,7 @@
       box.querySelectorAll('[data-put]').forEach(b => b.onclick = () => lock(async () => {
         const id = +b.dataset.put, name = byId.get(id).name; b.setAttribute('aria-busy', 'true');
         const undo = await putIn(ds, wp, k, id, !!(v && v.n)); if (undo === false) { b.removeAttribute('aria-busy'); return; }
-        if (undo === 'full') { list = null; await A.render({ keep: true }); if (!D.wide()) api.redraw(); A.toast('다른 사람이 먼저 들어갔어요', true); return; }
+        if (undo === 'full' || undo === 'in') { list = null; await A.render({ keep: true }); if (!D.wide()) api.redraw(); A.toast(undo === 'in' ? `${name}님은 이미 들어가 있어요` : '다른 사람이 먼저 들어갔어요', true); return; }
         const last = !v || v.n <= 1;
         await reread(ds); list = null;
         if (last && !D.wide()) api.close();

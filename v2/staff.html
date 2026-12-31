@@ -1614,7 +1614,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 {
   const A = window.App;
   // 'P0001: 관리자만 가능합니다' → '관리자만 가능합니다'
-  const errText = (e, fallback = '') => String((e && e.message) || e || '').replace(/^.*?:\s*/, '') || fallback;
+  // 서버에 아직 없는 함수(SQL 이 화면보다 늦을 때)는 영어로 와서 우리말로 바꿔요
+  const errText = (e, fallback = '') => e && e.code === 'PGRST202' ? '지금은 할 수 없어요. 잠시 뒤 다시 해 주세요' : String((e && e.message) || e || '').replace(/^.*?:\s*/, '') || fallback;
   const STALE_RE = /PIN이 올바르지 않습니다/;   // _verify 실패 (토큰이 지워졌거나 PIN이 바뀜)
   const ADMIN_RE = /관리자만 가능합니다/;       // 관리자 RPC: 토큰이 죽었거나 관리자에서 빠졌을 때 둘 다
 
@@ -7849,10 +7850,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
 
   const reread = ds => { A.store.invalidate(ds, ds); return A.store.ensure(ds, ds); };
-  // ── 넣기 ── 성공하면 되돌리는 함수, 실패하면 false, 그 사이 자리가 찼으면 'full'. 화면을 연 뒤 남이 채웠을 수 있어서 넣기 바로 앞에 그날을 다시 읽어요
+  // ── 넣기 ── 성공하면 되돌리는 함수, 실패하면 false, 그 사이 자리가 찼으면 'full', 그 사람이 이미 들어가 있으면 'in'. 화면을 연 뒤 남이 채웠을 수 있어서 넣기 바로 앞에 그날을 다시 읽어요
   async function putIn(ds, wp, k, id, room) {
     if (!await reread(ds)) return false;
-    const aid = me().id, i = A.store.day(ds, wp), v = D.vacs(ds, wp).find(x => x.k === k); if (room && !(v && v.n)) return 'full';
+    const aid = me().id, i = A.store.day(ds, wp), v = D.vacs(ds, wp).find(x => x.k === k); if ((k === 'n' ? (i.night ? i.night.members : []) : i.shifts).some(x => Number(x.staffId) === id)) return 'in';
+    if (room && !(v && v.n)) return 'full';
     if (k === 'n') {
       const short = i.night && i.night.members.find(m => m.short && !m.virtual);
       if (!await A.night.ensureOn(ds, wp)) return false;
@@ -7912,7 +7914,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       box.querySelectorAll('[data-put]').forEach(b => b.onclick = () => lock(async () => {
         const id = +b.dataset.put, name = byId.get(id).name; b.setAttribute('aria-busy', 'true');
         const undo = await putIn(ds, wp, k, id, !!(v && v.n)); if (undo === false) { b.removeAttribute('aria-busy'); return; }
-        if (undo === 'full') { list = null; await A.render({ keep: true }); if (!D.wide()) api.redraw(); A.toast('다른 사람이 먼저 들어갔어요', true); return; }
+        if (undo === 'full' || undo === 'in') { list = null; await A.render({ keep: true }); if (!D.wide()) api.redraw(); A.toast(undo === 'in' ? `${name}님은 이미 들어가 있어요` : '다른 사람이 먼저 들어갔어요', true); return; }
         const last = !v || v.n <= 1;
         await reread(ds); list = null;
         if (last && !D.wide()) api.close();
