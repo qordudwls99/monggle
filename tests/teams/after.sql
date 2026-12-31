@@ -25,7 +25,9 @@ alter table shifts disable trigger shifts_member; alter table night_members disa
 insert into shifts(work_date, workplace, start_time, end_time, staff_id) values ('2027-01-21','데빌','','',9);
 insert into night_members(work_date, workplace, staff_id) values ('2027-01-21','데빌',9);
 alter table shifts enable trigger shifts_member; alter table night_members enable trigger night_members_member;
+alter table slot_applications disable trigger slot_applications_member;
 insert into slot_applications(shift_id, applicant_id) select id, 9 from shifts where work_date = '2027-01-16' and workplace = '데빌';
+alter table slot_applications enable trigger slot_applications_member;
 insert into submission_night_q(ym, label, workplace, work_date) values ('2027-02','HMK야간','데빌','2027-02-13'), ('2027-02','TMK야간','시험점','2027-02-13');
 insert into submission_answers(team_id, staff_id, ym, qkey, choice) select t.id, case when t.is_home then 10 else 11 end, '2027-02', 'd:2027-02-08', '상관없음' from teams t;
 insert into swap_requests(shift_id, requester_id, reason) select id, staff_id, left(memo, 3) || '사유' from shifts where work_date = '2027-01-14';
@@ -234,6 +236,7 @@ create function t_d(n int) returns date language sql as $$ select ((now() at tim
 create function t_today4() returns text language sql security definer set search_path to 'public' as $$ delete from store_week; delete from closures; delete from shifts where work_date = t_d(0); insert into shifts(work_date, workplace, start_time, end_time, staff_id) values (t_d(0), '데빌', '', '', 4); select '' $$;
 create function t_dayoff(o boolean) returns text language sql security definer set search_path to 'public' as $$ select admin_set_day_off(2, 'tk_homeAdmin', t_d(0), '데빌', o)::text $$;
 create function t_who4() returns text language sql security definer set search_path to 'public' as $$ select string_agg(coalesce(staff_id::text, '빈'), ',') from shifts where work_date = t_d(0) and workplace = '데빌' $$;
+create function t_older() returns text language sql security definer set search_path to 'public' as $$ update closure_shift_backup set closed_at = closed_at - interval '1 minute'; select '' $$;   -- 시험은 한 트랜잭션이라 닫은 때와 뺀 때가 같아져서, 먼저 닫은 것으로
 create function t_past4(n int) returns text language sql security definer set search_path to 'public' as $$ delete from store_week; delete from closures; delete from shifts where work_date = t_d(n); insert into shifts(work_date, workplace, start_time, end_time, staff_id) values (t_d(n), '데빌', '', '', 4); select '' $$;
 create function t_rows4(n int) returns jsonb language sql as $$ select jsonb_build_array(jsonb_build_object('d', t_d(n), 's', 4, 'w', null)) $$;
 create function t_apply14() returns text language sql security definer set search_path to 'public' as $$ with n as (insert into shifts(work_date, workplace, start_time, end_time) values ('2027-01-14', '메이드', '18:00', '') returning id) insert into slot_applications(shift_id, applicant_id) select id, 10 from n; select '' $$;
