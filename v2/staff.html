@@ -135,7 +135,8 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .row{display:flex;align-items:center;gap:13px;min-height:60px;padding:8px 4px;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:none}
 .av{width:40px;height:40px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--av-bg) center/cover no-repeat;color:var(--av-ink);font-size:16px;font-weight:800}
-.av.photo{color:transparent}
+.photo{position:relative;overflow:hidden}.photo.in{color:transparent}
+.photo>img.pho{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;object-fit:cover;opacity:0;pointer-events:none;box-shadow:none}.photo>img.pho.on{opacity:1}
 .nm{flex:1;min-width:0;font-size:18px;font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 게스트: 노란색 금지. 매장 색 뱃지, 데빌 야간은 데빌 빨강 */
 .gbadge{flex-shrink:0;display:inline-flex;align-items:center;font-size:12.5px;font-weight:800;color:var(--acc-on,#fff);background:var(--acc);border-radius:99px;padding:3px 10px}
@@ -594,7 +595,6 @@ body.gated #tabbar{display:none}
 .wt-h:focus-visible{outline-color:var(--ink);outline-offset:-2px}
 .wt-c .vw-p{gap:2px;width:100%}
 .wav{width:14px;height:14px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:var(--band-tint,rgba(255,255,255,.22)) center/cover no-repeat;color:var(--band-ink);font-size:8px;font-weight:800;letter-spacing:0;line-height:1}
-.wav.photo{color:transparent}
 .vw-nm{min-width:0;overflow:hidden}
 .wt-c .n.me .vw-nm{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:2px}
 .wt-c button.ev{border:none;cursor:pointer;min-height:30px;font-size:13px}
@@ -673,7 +673,6 @@ button.nt-pb{cursor:pointer}
 button.nt-pb::after,button.nt-p::after{content:"";position:absolute;inset:-4px -2px}   /* 보이는 크기 36px, 누르는 자리 44px */
 .nt-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nt-av{width:28px;height:28px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--av-bg) center/cover no-repeat;color:var(--av-ink);font-size:12px;font-weight:800}
-.nt-av.photo{color:transparent}
 .nt-ig{position:relative;margin-left:4px}
 .nt-ig::after{content:"";position:absolute;inset:-11px -6px}
 button.nt-p:active,.nt-p:has(button.nt-pb:active){background:#e6e3e8}
@@ -1603,11 +1602,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   A.MATEYOU_ON = true;    // 메이트유로 로그인 버튼
   A.MATEYOU_APP = true;   // 휴대폰에서 메이트유 앱(mateyou://)으로 열기. 앱 업데이트(EAS Update)가 나간 걸 사장님이 확인 (2026-11-09)
   // 로그인한 사람이 뷰를 읽을 때 세션 토큰을 머리글에 실어요. 서버가 누구인지 보고 줄 것을 정해요 (supabase-v2-stores.sql).
-  // 토큰이 죽었거나 틀리면 손님으로 읽혀요 (오류 없음). rpc 는 staff_directory(내 팀 이름표)와 same_names(같은 이름 구분)만, 엣지 함수에는 붙이지 않아요
+  // 토큰이 죽었거나 틀리면 손님으로 읽혀요 (오류 없음). rpc 는 staff_directory(내 팀 이름표) · same_names(같은 이름 구분) · staff_photos(사진)만, 엣지 함수에는 붙이지 않아요
   const REST = CONFIG.SUPABASE_URL + '/rest/v1/';
   const fetchAs = (input, init = {}) => {
     const s = A.session, url = String((input && input.url) || input);
-    if (s && String(s.pin || '').startsWith('tk_') && url.startsWith(REST) && (!url.startsWith(REST + 'rpc/') || url.startsWith(REST + 'rpc/staff_directory') || url.startsWith(REST + 'rpc/same_names'))) {
+    if (s && String(s.pin || '').startsWith('tk_') && url.startsWith(REST) && (!url.startsWith(REST + 'rpc/') || url.startsWith(REST + 'rpc/staff_directory') || url.startsWith(REST + 'rpc/same_names') || url.startsWith(REST + 'rpc/staff_photos'))) {
       const headers = new Headers(init.headers || (input && input.headers));
       headers.set('x-moe-token', s.pin);
       init = { ...init, headers };
@@ -1727,6 +1726,53 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   A.api = { rpc, direct, notify, uploadPhoto, uploadAvatar, errText, check: checkAdmin };
 }
 
+// ── js/02-photo.js ──
+// 프로필 사진: 늦거나 못 읽으면 첫 글자가 보이고, 뒤에 다시 불러와요 (사장님 2026-12-31 「애들 프사도 가끔 잘 안보임」)
+// 예전에는 배경 그림이라 실패해도 알 수 없었고, 글자가 투명해서 빈 동그라미가 됐어요. 지금은 글자 위에 그림을 얹고, 다 받은 뒤에만 보여요
+// 구글처럼 바깥에서 부르면 가끔 거절하는 곳이 있어서 어디서 왔는지는 보내지 않아요
+// 손님 화면(v2/main.html)에도 같은 것이 들어가요. 고친 뒤 node v2/staff-src/build.mjs 를 돌리면 두 곳에 넣어요. 다른 파일을 쓰지 않아요
+{
+  const WAIT = [2000, 8000, 30000];                                             // 다시 부르는 간격. 세 번 해도 안 되면 화면으로 돌아오거나 연결이 돌아올 때
+  const good = new Map(), bad = new Map();                                      // 주소 → 받은 주소 · {n 몇 번째, t 다음에 부를 때}
+  const enc = u => String(u).replace(/["'()\\<>&\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+  const all = u => [...document.querySelectorAll('img.pho')].filter(i => u == null || i.dataset.u === u);
+  // 다시 부를 때는 꼬리를 붙여요. 아이폰은 끊긴 채 붙들고 있는 같은 주소를 다시 부르지 않고, 저장된 잘못된 답도 피해요
+  const src = (u, more) => good.get(u) || (more ? `${u}${u.includes('?') ? '&' : '?'}r=${Date.now()}` : u);
+  // letter 는 이미 다듬은 글자. 사진이 없으면 글자만. id 는 직원 번호 (put 이 찾아요)
+  function html(cls, letter, url, attrs = '', id = null) {
+    if (id != null) attrs += ` data-face="${Number(id)}"`;
+    if (!url) return `<span class="${cls}"${attrs}>${letter}</span>`;
+    const u = enc(url), b = bad.get(u), off = b && !b.t && b.n >= WAIT.length;   // off: 그만 부른 주소. 깨울 때까지 다시 그려도 부르지 않아요
+    return `<span class="${cls} photo"${attrs}>${letter}<img class="pho${good.has(u) ? ' on' : ''}" data-u="${u}"${off ? '' : ` src="${src(u)}"`} alt="" draggable="false" referrerpolicy="no-referrer" decoding="${good.has(u) ? 'sync' : 'async'}"></span>`;
+  }
+  const again = u => { const s = src(u, true); all(u).forEach(i => { if (!i.classList.contains('on')) i.src = s; }); };
+  document.addEventListener('load', e => {
+    const i = e.target; if (!i.matches || !i.matches('img.pho')) return;
+    const u = i.dataset.u, b = bad.get(u); if (b) { clearTimeout(b.t); bad.delete(u); }
+    good.set(u, i.getAttribute('src')); i.classList.add('on'); i.parentNode.classList.add('in'); if (b) again(u);   // 같은 사람의 다른 자리도
+  }, true);
+  document.addEventListener('error', e => {
+    const i = e.target; if (!i.matches || !i.matches('img.pho')) return;
+    const u = i.dataset.u, b = bad.get(u) || { n: 0, t: 0 }; i.classList.remove('on'); i.parentNode.classList.remove('in'); good.delete(u); bad.set(u, b);
+    if (!b.t && b.n < WAIT.length) b.t = setTimeout(() => { b.t = 0; b.n++; again(u); }, WAIT[b.n]);
+  }, true);
+  // 화면으로 돌아왔거나 연결이 돌아왔을 때: 못 읽은 것은 처음부터, 멈춰 있는 것도 다시 (휴대폰은 앱을 내리면 받던 것이 끊겨요)
+  function wake() {
+    bad.forEach(b => { clearTimeout(b.t); b.t = 0; b.n = 0; });
+    const seen = new Set(); all().forEach(i => { if (!i.classList.contains('on') && !seen.has(i.dataset.u)) { seen.add(i.dataset.u); again(i.dataset.u); } });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+  window.addEventListener('online', wake); window.addEventListener('pageshow', e => { if (e.persisted) wake(); });
+  // 사진이 바뀐 사람: 이미 그려 둔 자리까지 새 사진으로 (없어졌으면 글자로). 주소가 아니라 직원 번호로 찾아요. 기본 사진처럼 같은 주소를 쓰는 다른 사람이 함께 바뀌지 않게
+  function put(id, url) {
+    document.querySelectorAll(`[data-face="${Number(id)}"]`).forEach(e => {
+      const was = e.querySelector('img.pho'), letter = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(''); if (url ? was && was.dataset.u === enc(url) : !was) return;
+      const t = document.createElement('template'); t.innerHTML = html([...e.classList].filter(c => c !== 'photo' && c !== 'in').join(' '), '', url, '', id); t.content.firstChild.prepend(letter); e.replaceWith(t.content);
+    });
+  }
+  window.MoePhoto = { html, put };
+}
+
 // ── js/02-store.js ──
 // 읽기 저장소: 스케줄은 달 단위로 모아 두고(ensure → day 는 바로 읽기), 나머지는 부를 때마다 새로 읽어요.
 // 뷰·열·조건은 운영 staff.html 그대로 (.ui-design/v2-plan/staff-inventory.md §1.2). 쓰기 뒤에는 invalidate….
@@ -1771,6 +1817,33 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const t = id == null ? null : twins.get(Number(id)); if (!t || !name) return name;
     const l = `${name}(${t.hint})`; labels.set(l, { ...t, name }); return l;
   };
+  // ── 프로필 사진 (supabase-v2-photos.sql) ── 내가 볼 수 있는 팀 사람의 번호 → 주소. 직원 목록 함수는 사진을 주지 않아서 따로 읽어요
+  // 메이트유에서 사진을 바꾸면 10분 안에 DB 가 바뀌어요. 열어 둔 화면은 돌아왔을 때 다시 읽고, 이미 그려 둔 자리까지 새 주소로 바꿔요. 함수가 없는 DB 면 근무표에 딸려 오는 사진만
+  let photos = new Map(), photoP = null, photoKey = null, photoAt = 0;
+  function loadPhotos({ fresh = false } = {}) {
+    const s = A.session, key = s ? s.pin : ''; if (photoP && photoKey === key && !fresh) return photoP;
+    if (photoKey !== key) photos = new Map(); photoKey = key; photoAt = Date.now();
+    const p = photoP = (async () => {
+      const r = s && String(s.pin || '').startsWith('tk_') ? await A.supa.rpc('staff_photos').then(x => x, e => ({ error: e })) : {};
+      if (photoP !== p) return; if (r.error || !Array.isArray(r.data)) { photoAt = 0; return; }
+      // 있다가 빠진 사람은 사진이 없어진 것(null). 답에 본인이 없으면 (팀 없는 종합 관리자, 팀을 기다리는 사람) 본인 것은 건드리지 않아요
+      const was = photos, my = Number(s.id), next = new Map(r.data.map(x => [Number(x.id), x.avatar_url])), mine = next.has(my);
+      was.forEach((u, id) => { if (!next.has(id)) next.set(id, id === my ? u : null); }); photos = next;
+      if (was.size) next.forEach((u, id) => { if ((was.get(id) || null) !== u) MoePhoto.put(id, u); });
+      if (mine && A.session === s && next.get(my) !== (s.avatar || null)) A.auth.update({ avatar: next.get(my) });
+    })();
+    return p;
+  }
+  const loadPeople = () => Promise.all([loadTwins(), loadPhotos()]);             // 이름을 그리기 전에 읽어 둘 것
+  // 모르는 사람은 undefined, 사진이 없어진 사람은 null
+  const photoOf = id => photos.get(Number(id));
+  // 본인이 방금 바꾸거나 지운 사진: 바로 바꿔 놓고 다시 읽어요 (A.auth.update 가 불러요)
+  function myPhoto(url) {
+    const id = A.session && Number(A.session.id); url = url || null; if (!id || (photos.has(id) && photos.get(id) === url)) return;
+    photos.set(id, url); MoePhoto.put(id, url); if (photoP) loadPhotos({ fresh: true });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && A.session && photoP && Date.now() - photoAt > 600000) loadPhotos({ fresh: true }); });
+
   const named = x => { x.cell = x.name; x.name = nameOf(x.staffId, x.name); return x; };
 
   // ── 모양 맞추기 ──
@@ -1853,7 +1926,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       if (s && A.anyAdmin()) [r, more] = await Promise.all(['admin_staff_directory', 'admin_staff_info'].map(f => A.api.direct(f, { p_admin_id: s.id, p_pin: s.pin })));
       if (!r || r.error) r = await A.api.direct('staff_directory');
       if (r.error) { if (dirP === p) dirP = null; failToast(); return staff; }
-      await loadTwins();
+      await loadPeople();
       const info = new Map((more && more.data || []).map(x => [x.id, x]));
       staff = (r.data || []).map(x => ({ ...info.get(x.id), ...x, raw: x.name, name: nameOf(x.id, x.name) }))   // raw: 구분 글이 안 붙은 이름 (견주기 · 바꾸기)
         .sort((a, b) => ((b.is_admin ? 1 : 0) - (a.is_admin ? 1 : 0)) || coll.compare(a.name || '', b.name || '') || a.id - b.id);
@@ -1947,7 +2020,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const openNight = (ds, wp, i) => ({ id: `vn|${ds}|${wp}|${i}`, date: ds, wp, name: '부족', staffId: null, short: true, virtual: true, guest: false });
   const fill = (n, f) => Array.from({ length: Math.max(0, n) }, (_, i) => f(i));
   async function loadMonth(ym) {
-    await loadTwins();
+    await loadPeople();
     const from = `${ym}-01`, to = monthEnd(ym);
     const range = v => A.supa.from(v).select('*').gte('work_date', from).lte('work_date', to);
     const res = await Promise.all([
@@ -2126,8 +2199,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
 
   A.store = {
-    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff.filter(s => !s.left), gone: () => staff.filter(s => s.left), roleIn, busy,
-    loadTwins, nameOf, isTwin: id => twins.has(Number(id)), twinOf: label => labels.get(label) || null,
+    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff.filter(s => !s.left), gone: () => staff.filter(s => s.left), roleIn, busy, photoOf, myPhoto,
+    loadPeople, nameOf, isTwin: id => twins.has(Number(id)), twinOf: label => labels.get(label) || null,
     invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers, restDays,
   };
 }
@@ -2287,12 +2360,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   };
   const emptyBox = (ic, t, s) => `<div class="empty-box"><div class="e-ic">${ICON[ic] || ''}</div><div class="e-t">${esc(t)}</div>${s ? `<div class="e-s">${esc(s)}</div>` : ''}</div>`;
   // 사진 주소 안의 따옴표·괄호 등은 %인코딩 → style 밖으로 못 빠져나감 (운영 avStyle)
-  const cssUrl = url => String(url).replace(/["'()\\<>&\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
-  // avatar(name, cls, url) 또는 avatar({name, avatar}, cls): 사진이 있으면 사진, 없으면 첫 글자
+  // avatar(name, cls, url) 또는 avatar({name, avatar, id}, cls): 사진이 있으면 사진, 없으면 첫 글자. 늦거나 못 읽어도 첫 글자 (02-photo.js)
+  // id 는 직원 번호. 번호로 찾은 사진을 먼저 써요 (A.store.photoOf). 게스트와 사진을 고르는 칸에는 번호를 주지 않아요
   const avatar = (name, cls = 'av', url = null) => {
-    if (name && typeof name === 'object') { url = url ?? name.avatar; name = name.name; }
+    let id = null;
+    if (name && typeof name === 'object') { id = name.id ?? null; const p = id != null && A.store ? A.store.photoOf(id) : undefined; url = url ?? (p !== undefined ? p : name.avatar); name = name.name; }   // 번호로 찾은 것이 더 새것이에요
     if (!url) url = (A.store.twinOf(name) || {}).avatar || null;   // 같은 이름이 있는 사람은 사진으로도 구분해요
-    return url ? `<span class="${cls} photo" style="background-image:url('${cssUrl(url)}')"></span>` : `<span class="${cls}">${esc(firstSyl(name))}</span>`;
+    return MoePhoto.html(cls, esc(firstSyl(name)), url, '', id);
   };
   // 이름 글: 같은 이름이 있으면 이름 뒤에 작은 글로 매장이나 가입일. nm 은 줄과 목록, cellNm 은 매장 칸 안 (한 칸에 둘일 때만 가입일)
   const nm = name => { const t = A.store.twinOf(name); return t ? `${esc(t.name)}<small class="tw">${esc(t.hint)}</small>` : esc(name); };
@@ -2316,7 +2390,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const list = staff.slice().sort((a, b) => koColl.compare(String(a.name || ''), String(b.name || '')) || a.id - b.id);
     const cur = list.find(s => sel != null && String(s.id) === String(sel));
     const rows = list.map(s => { const on = cur === s;
-      return `<button type="button" class="lrow spk-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-id="${esc(s.id)}" data-n="${esc(s.name)}">${avatar(s.name, 'av', s.avatar_url || s.avatar || null)}<span class="lm"><span class="lt">${nm(s.name)}</span></span>${note && note(s) ? `<span class="spk-n">${esc(note(s))}</span>` : ''}<span class="spk-ck">${ICON.check}</span></button>`; }).join('');
+      return `<button type="button" class="lrow spk-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-id="${esc(s.id)}" data-n="${esc(s.name)}">${avatar(s)}<span class="lm"><span class="lt">${nm(s.name)}</span></span>${note && note(s) ? `<span class="spk-n">${esc(note(s))}</span>` : ''}<span class="spk-ck">${ICON.check}</span></button>`; }).join('');
     return `<div class="spk" data-spk ${wrap}><input type="hidden" ${attr} value="${cur ? esc(cur.id) : ''}">
       <div class="spk-h"><span>${esc(label)}</span><b data-spk-cur>${cur ? esc(cur.name) : ''}</b></div>
       <input class="fld" type="search" data-spk-q placeholder="이름, 초성 검색" aria-label="${esc(label)} 이름 찾기" autocomplete="off" enterkeyhint="done">
@@ -2532,7 +2606,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     pendingRoot = root;
     host.setAttribute('aria-busy', 'true');
     try {
-      await Promise.all([A.store.loadStores(), A.store.loadTwins()]);
+      await Promise.all([A.store.loadStores(), A.store.loadPeople()]);
       if (my !== seq) return false;
       if (state.tab === 'admin' && !isAdmin()) { if (anyAdmin()) useTeam(teams.find(t => t.can_edit).id); else state.tab = 'schedule'; }
       syncHash();
@@ -2984,6 +3058,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const adminChanged = 'is_admin' in patch && !!patch.is_admin !== !!session.is_admin;
     for (const k of ['name', 'is_admin', 'avatar', 'pin_temp']) if (k in patch) session[k] = patch[k];
     save();
+    if ('avatar' in patch) A.store.myPhoto(session.avatar);
     if (adminChanged) { A.store.invalidateAll(); A.render({ keep: true }); } else A.renderShell();
   }
 
@@ -3340,7 +3415,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       hasSub = !!sub;
       tail = sub && sm ? sub : sub + igBtn(p);   // 좁은 칸: 내 줄은 대타 버튼만
     }
-    return `<div class="row${sm ? ' sm' : ''}${mine ? ' me' : ''}"${ctx.look ? '' : itemAttrs(p, night)}>${A.avatar({ name: p.name, avatar: p.guest ? null : p.avatar })}<span class="nm">${A.cellNm(p)}</span>${p.guest ? '<span class="gbadge">게스트</span>' : ''}${mine && !(sm && hasSub) ? '<span class="mybadge">나</span>' : ''}${seek}${tail}</div>`;
+    return `<div class="row${sm ? ' sm' : ''}${mine ? ' me' : ''}"${ctx.look ? '' : itemAttrs(p, night)}>${A.avatar(p.guest ? p.name : { name: p.name, avatar: p.avatar, id: p.staffId })}<span class="nm">${A.cellNm(p)}</span>${p.guest ? '<span class="gbadge">게스트</span>' : ''}${mine && !(sm && hasSub) ? '<span class="mybadge">나</span>' : ''}${seek}${tail}</div>`;
   }
   function slotRow(s, ctx) {
     let side = '', sub = '';
@@ -3571,7 +3646,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     } finally { deciding = false; }
   }
   function pickApplicant(s) {
-    const html = `<p class="sheet-p">${esc(where(s.date, s.wp))}</p><div class="pick-list">${s.applicants.map(a => `<div class="lrow">${A.avatar(a.name)}<span class="lm"><span class="lt">${A.nm(a.name)}</span></span><span class="la"><button class="btn sm ghost" data-pno="${a.appId}">거절</button><button class="btn sm" data-pok="${a.appId}">수락</button></span></div>`).join('')}</div>`;
+    const html = `<p class="sheet-p">${esc(where(s.date, s.wp))}</p><div class="pick-list">${s.applicants.map(a => `<div class="lrow">${A.avatar({ name: a.name, id: a.staffId })}<span class="lm"><span class="lt">${A.nm(a.name)}</span></span><span class="la"><button class="btn sm ghost" data-pno="${a.appId}">거절</button><button class="btn sm" data-pok="${a.appId}">수락</button></span></div>`).join('')}</div>`;
     A.sheet({ title: '빈 자리 신청', html, onOpen: (el, close) => {
       const of = id => s.applicants.find(x => String(x.appId) === id);
       el.querySelectorAll('[data-pok]').forEach(b => b.onclick = () => { close(); approve(s, of(b.dataset.pok)); });
@@ -3870,7 +3945,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   function person(p, o) {
     const me = isMe(p);
     const attrs = o.look ? '' : o.night ? ` data-night-id="${p.id}"` : ` data-shift-id="${p.id}" data-date="${esc(p.date)}" data-wp="${esc(p.wp)}"${A.dragName(p)}`;
-    return `<span class="n vw-p${p.guest ? ' g' : ''}${me ? ' me' : ''}"${attrs}${memAttrs(p, o)}>${A.avatar({ name: p.name, avatar: p.guest ? null : p.avatar }, 'wav')}<span class="vw-nm"${fitName(p.cell ?? p.name, 11.5, o.avail)}>${A.cellNm(p)}</span>${me ? meMark : ''}</span>`;
+    return `<span class="n vw-p${p.guest ? ' g' : ''}${me ? ' me' : ''}"${attrs}${memAttrs(p, o)}>${A.avatar(p.guest ? p.name : { name: p.name, avatar: p.avatar, id: p.staffId }, 'wav')}<span class="vw-nm"${fitName(p.cell ?? p.name, 11.5, o.avail)}>${A.cellNm(p)}</span>${me ? meMark : ''}</span>`;
   }
   // 칸 안 이름: 게스트를 위에 모아 작은 '게스트' 글자로 묶고, 선 아래에 직원
   function weekNames(list, o) {
@@ -4051,7 +4126,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         : `<span class="nt-p short" data-night-id="${m.id}">부족</span>`;
     }
     const me = isMe(m);
-    const inner = `${A.avatar({ name: m.name, avatar: m.guest ? null : m.avatar }, 'nt-av')}<span class="nt-nm">${A.cellNm(m)}</span>${m.guest ? '<span class="nt-g">게스트</span>' : ''}${me ? '<span class="nt-me">나</span>' : ''}`;
+    const inner = `${A.avatar(m.guest ? m.name : { name: m.name, avatar: m.avatar, id: m.staffId }, 'nt-av')}<span class="nt-nm">${A.cellNm(m)}</span>${m.guest ? '<span class="nt-g">게스트</span>' : ''}${me ? '<span class="nt-me">나</span>' : ''}`;
     const main = admin
       ? `<button class="nt-pb" data-act="rm" data-id="${m.id}" aria-label="${esc(m.name)}님을 야간에서 빼기">${inner}</button>`
       : `<span class="nt-pb">${inner}</span>`;
@@ -4197,7 +4272,6 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       return true;
     } finally { addBusy = false; }
   }
-  const staffAvatar = s => s.avatar_url || s.avatar || null;
   async function openAdd(ds, wp = NIGHT_WP) {
     if (!A.session) { if (A.auth && A.auth.openLogin) A.auth.openLogin(); return; }
     const [, busy] = await Promise.all([A.store.ensure(ds, ds), A.store.busy(ds)]);
@@ -4209,7 +4283,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const listHtml = qv => {
       const q = qv.toLowerCase();
       const rows = staff.filter(s => !q || String(s.name || '').toLowerCase().includes(q)).map(s =>
-        `<button class="lrow" data-staff="${s.id}" data-name="${esc(s.name)}">${A.avatar({ name: s.name, avatar: staffAvatar(s) })}<span class="lm"><span class="lt">${A.nm(s.name)}</span></span>${busy.has(Number(s.id)) ? '<span class="spk-n">다른 근무</span>' : ''}${I.plus}</button>`).join('');
+        `<button class="lrow" data-staff="${s.id}" data-name="${esc(s.name)}">${A.avatar(s)}<span class="lm"><span class="lt">${A.nm(s.name)}</span></span>${busy.has(Number(s.id)) ? '<span class="spk-n">다른 근무</span>' : ''}${I.plus}</button>`).join('');
       const exact = (A.store.staff() || []).some(s => s.raw === qv);
       const fresh = qv && !exact && !takenGuests.has(qv)
         ? `<button class="lrow" data-guest="${esc(qv)}">${A.avatar(qv)}<span class="lm"><span class="lt">'${esc(qv)}' 게스트로 넣기</span></span>${I.plus}</button>`
@@ -4667,7 +4741,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     return d > 0 ? `${d}일 ${h}시간` : h > 0 ? `${h}시간 ${m}분` : `${m}분`;
   };
   const isMine = s => !!me() && s.requesterId === me().id;
-  const av = n => A.avatar(n, 'av sw-av');
+  const av = s => A.avatar({ name: s.requesterName, id: s.requesterId }, 'av sw-av');
 
   // 마지막으로 그린 목록 (자세히 시트가 씀)
   let board = { open: [], done: [], cm: {} };
@@ -4682,7 +4756,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     return `<button class="lrow sw" data-sw="${s.id}">
       <span class="lm">
         <span class="sw-top">${top}</span>
-        <span class="sw-who">${av(s.requesterName)}<span>${A.esc(s.requesterName)}님</span></span>
+        <span class="sw-who">${av(s)}<span>${A.esc(s.requesterName)}님</span></span>
         ${open ? '' : `<span class="sw-take"><span class="tag green">대타 ${esc(s.takerName || '?')}님</span></span>`}
         ${s.reason ? `<span class="sw-why">${esc(s.reason)}</span>` : ''}
         <span class="sw-meta">${meta}</span>
@@ -4718,7 +4792,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     return `<div class="sw-cm-h">댓글 <b>${list.length}</b></div>` + (list.length
       ? `<div class="sw-cms">${list.map(c => {
         const canDel = u && (c.authorId === u.id || A.canEdit(s.wp));
-        return `<div class="sw-cm">${A.avatar({ name: c.authorName, avatar: c.avatar }, 'av sw-av')}<div class="sw-cm-b"><b>${A.nm(c.authorName)}</b><span>${esc(c.body)}</span></div>${canDel ? `<button class="sw-cm-x" data-cdel="${c.id}" aria-label="댓글 지우기">${A.ICON.x}</button>` : ''}</div>`;
+        return `<div class="sw-cm">${A.avatar({ name: c.authorName, avatar: c.avatar, id: c.authorId }, 'av sw-av')}<div class="sw-cm-b"><b>${A.nm(c.authorName)}</b><span>${esc(c.body)}</span></div>${canDel ? `<button class="sw-cm-x" data-cdel="${c.id}" aria-label="댓글 지우기">${A.ICON.x}</button>` : ''}</div>`;
       }).join('')}</div>`
       : `<div class="none sw-none">댓글이 없어요</div>`);
   }
@@ -4727,7 +4801,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const note = open ? '' : `<p class="sw-state"><span class="tag green">대타 ${esc(s.takerName || '?')}님</span></p>`;
     return `<div class="sw-sd-top">${A.storeTag(s.wp)}${isMine(s) ? '<span class="tag soft">내 글</span>' : ''}</div>
       <div class="sw-sd-date">${esc(A.fmt(s.date))}</div>
-      <div class="sw-who">${av(s.requesterName)}<span>${A.esc(s.requesterName)}님</span></div>
+      <div class="sw-who">${av(s)}<span>${A.esc(s.requesterName)}님</span></div>
       ${s.reason ? `<div class="box sw-reason">${esc(s.reason)}</div>` : ''}
       ${left ? `<div class="sw-meta">마감까지 ${esc(left)}</div>` : ''}
       ${note}
@@ -7105,7 +7179,6 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const LOADING = '<div class="tl-load"><span class="spin"></span></div>';
   const none = t => `<p class="tl-none">${A.esc(t)}</p>`;
   const adminId = () => A.session ? A.session.id : null;
-  const avUrl = st => (st && (st.avatar_url || st.avatar)) || null;
 
   // 화면 높이 시트: 위 고정줄(.tl-top) + 넘기는 몸통(.tl-body)
   function toolSheet({ title, sub }) {
@@ -7294,7 +7367,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       const q = el.querySelector('[data-hq]').value.trim().toLowerCase(), box = el.querySelector('.hp-res');
       if (!q) { box.innerHTML = ''; return; }
       const hits = A.store.staff().filter(x => String(x.name || '').toLowerCase().includes(q) && !(placed[x.id] && placed[x.id].has(wp))).slice(0, 10);
-      box.innerHTML = hits.length ? hits.map(x => `<div class="lrow">${A.avatar(x.name, 'av', avUrl(x))}<span class="lm"><span class="lt">${A.nm(x.name)}</span></span>${at(x.id)}<span class="la"><button class="btn sm" data-add="${x.id}">넣기</button></span></div>`).join('')
+      box.innerHTML = hits.length ? hits.map(x => `<div class="lrow">${A.avatar(x)}<span class="lm"><span class="lt">${A.nm(x.name)}</span></span>${at(x.id)}<span class="la"><button class="btn sm" data-add="${x.id}">넣기</button></span></div>`).join('')
         : '<p class="tl-none">검색 결과가 없어요</p>';
       box.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
         if (busy) return;
@@ -7321,8 +7394,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         else if (a.choice === '상관없음') { if (!placed[a.staffId]) cands.push({ id: a.staffId, name: a.staffName, any: true }); }
       });
       cands.sort((x, y) => ((x.any ? 1 : 0) - (y.any ? 1 : 0)) || coll.compare(x.name || '', y.name || ''));
-      const av = id => avUrl(A.store.staff().find(v => String(v.id) === String(id)));
-      list.innerHTML = cands.length ? `<div class="pick-list">${cands.map(c => `<label class="lrow hp-row"><input type="checkbox" value="${c.id}"${was.has(String(c.id)) ? ' checked' : ''}>${A.avatar(c.name, 'av', av(c.id))}<span class="lm"><span class="lt">${A.nm(c.name)}</span></span>${at(c.id)}${c.any ? '<span class="tag soft">상관없음</span>' : ''}</label>`).join('')}</div>`
+      list.innerHTML = cands.length ? `<div class="pick-list">${cands.map(c => `<label class="lrow hp-row"><input type="checkbox" value="${c.id}"${was.has(String(c.id)) ? ' checked' : ''}>${A.avatar(c)}<span class="lm"><span class="lt">${A.nm(c.name)}</span></span>${at(c.id)}${c.any ? '<span class="tag soft">상관없음</span>' : ''}</label>`).join('')}</div>`
         : `<p class="tl-none">${A.esc(wp)}${A.josa(wp, '을', '를')} 고른 사람이 없어요</p>`;
       drawSearch();
     };
@@ -8243,7 +8315,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     D.panel(key, `${A.fmtShort(x.date)} ${x.wp} 대타`, async (box, api) => {
       if (!list) { box.innerHTML = '<div class="tl-load"><span class="spin"></span></div>'; const [l, cm] = await Promise.all([pool(x.date, x.wp, 'd'), A.store.comments([x.id])]); if (!l) { failPane(box, api); return; } list = l.filter(c => c.id !== Number(x.requesterId)); list.cm = cm[x.id] || []; }
       const rows = (q ? list.filter(c => A.nameHit(c.name, q)) : list.filter(c => c.grp < 2 && !c.other.length && !c.at.length)).slice(0, 14);
-      box.innerHTML = `<div class="ad-swh">${A.avatar(x.requesterName)}<div><b>${A.esc(x.requesterName)}님</b>${x.reason ? `<span>${esc(x.reason)}</span>` : ''}</div></div>
+      box.innerHTML = `<div class="ad-swh">${A.avatar({ name: x.requesterName, id: x.requesterId })}<div><b>${A.esc(x.requesterName)}님</b>${x.reason ? `<span>${esc(x.reason)}</span>` : ''}</div></div>
         ${list.cm.length ? `<div class="ad-cms">${list.cm.map(c => `<p><b>${A.nm(c.authorName)}</b> ${esc(c.body)}</p>`).join('')}</div>` : ''}
         <h3 class="ad-gh">대신 넣기</h3><input class="fld ad-find" type="search" placeholder="이름, 초성 검색" aria-label="이름 찾기" autocomplete="off" value="${esc(q)}">
         ${rows.map(c => personRow(c, `<button class="btn sm hit" data-put="${c.id}">넣기</button>`)).join('') || `<p class="tl-none">${q ? '검색 결과가 없어요' : '희망한 사람이 없어요'}</p>`}

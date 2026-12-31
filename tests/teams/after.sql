@@ -248,3 +248,15 @@ create function t_info() returns text language plpgsql security definer set sear
   update staff set created_at = '2026-06-02 00:30+09' where id = 4; update staff set created_at = '2025-11-03 12:00+09' where id = 5;
   update staff_sessions set created_at = '2026-03-01 12:00+09' where staff_id = 4; update staff_sessions set created_at = '2026-09-05 00:10+09' where token_hash = _token_hash('tk_homeStaff'); delete from staff_sessions where staff_id = 5;
   return ''; end $$;
+-- 프로필 사진: 주소에 팀 표식을 넣어 다른 팀에 나가는지 봐요
+update staff set avatar_url = 'https://x.test/' || name || '.jpg' where id in (4, 5, 6, 7, 9);
+create function t_pics() returns text language plpgsql security definer set search_path to 'public' as $$ declare o text := 'https://img.mateyou.me/profile-images/u/old.jpg'; begin
+  update staff set mateyou_member_id = ('00000000-0000-0000-0000-0000000001' || lpad(id::text, 2, '0'))::uuid, mateyou_pp = true, mateyou_pin_tag = _mateyou_pin_tag(pin), mateyou_avatar = case when id = 4 then null else o end,
+    avatar_url = case when id in (4, 8) then null when id = 6 then 'https://x.test/up.jpg' else o end where id in (2, 4, 5, 6, 8, 10, 11); return ''; end $$;
+create function t_badfollow() returns text language plpgsql security definer set search_path to 'public' as $$ begin execute 'create or replace function _mateyou_follow_img(p_img jsonb) returns void language plpgsql as ''begin raise exception using message = ''''터짐''''; end'''; return ''; end $$;
+create function t_drop_pp() returns text language sql security definer set search_path to 'public' as $$ update staff set mateyou_name = '뺌' where id = 4; select '' $$;   -- 4번은 이번 명단에 없음
+create function t_sync(p_img jsonb, n int) returns text language plpgsql security definer set search_path to 'public' as $$
+declare h text; p text; k text := (select decrypted_secret from vault.decrypted_secrets where name = 'mateyou_push_secret'); r record; begin
+  h := rtrim(translate(encode(convert_to('{"alg":"HS256"}', 'UTF8'), 'base64'), E'+/\n', '-_'), '=');
+  p := rtrim(translate(encode(convert_to((jsonb_build_object('iss','mateyou','aud','moetable','typ','pp_sync','jti',gen_random_uuid(),'ts',1000 + n,'exp',extract(epoch from now())::bigint + 60,'active',(select jsonb_agg(mateyou_member_id) from staff where mateyou_member_id is not null and mateyou_name is distinct from '뺌')) || case when p_img is null then '{}' else jsonb_build_object('img', p_img) end)::text, 'UTF8'), 'base64'), E'+/\n', '-_'), '=');
+  select * into r from mateyou_partner_sync(h || '.' || p || '.' || rtrim(translate(encode(extensions.hmac(h || '.' || p, k, 'sha256'), 'base64'), E'+/\n', '-_'), '=')); return coalesce(r.err, ''); end $$;

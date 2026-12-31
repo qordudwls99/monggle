@@ -103,7 +103,8 @@ button{font-family:inherit;color:inherit}
 .row{display:flex;align-items:center;gap:13px;min-height:60px;padding:8px 4px;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:none}
 .av{width:40px;height:40px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--av-bg) center/cover no-repeat;color:var(--av-ink);font-size:16px;font-weight:800}
-.av.photo{color:transparent}
+.photo{position:relative;overflow:hidden}.photo.in{color:transparent}
+.photo>img.pho{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;object-fit:cover;opacity:0;pointer-events:none;box-shadow:none}.photo>img.pho.on{opacity:1}
 .nm{flex:1;min-width:0;font-size:18px;font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gbadge{flex-shrink:0;display:inline-flex;align-items:center;gap:3px;font-size:12.5px;font-weight:800;color:var(--acc-on,#fff);background:var(--acc);border-radius:99px;padding:3px 10px 3px 8px}
 .gbadge svg,.gcount svg,.wn svg{width:11px;height:11px;flex-shrink:0}
@@ -147,7 +148,6 @@ button{font-family:inherit;color:inherit}
 .wnames{display:flex;flex-wrap:wrap;gap:6px}
 .wn{display:inline-flex;align-items:center;gap:5px;font-size:14.5px;font-weight:700;padding:3px 10px 3px 3px;border-radius:99px;background:var(--chip-bg);color:var(--chip-ink)}
 .wn .wa{width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.8) center/cover no-repeat;color:var(--av-ink);font-size:10.5px;font-weight:800;display:flex;align-items:center;justify-content:center}
-.wn .wa.photo{color:transparent}
 .wn.guest{padding-right:8px}
 .woff{font-size:15px;font-weight:600;color:var(--muted);padding-top:4px}
 .wtags{display:flex;gap:6px;flex-wrap:wrap}
@@ -717,6 +717,53 @@ const CONFIG = {
 const SLUG = (location.pathname.match(/^\/([a-z0-9][a-z0-9-]{1,19})\/?$/)||[])[1] || '';
 let BRAND = SLUG ? document.title : '모에 스케줄', monthDefault = true;
 const DAYS = ['일','월','화','수','목','금','토'];
+/* 프로필 사진: v2/staff-src/js/02-photo.js 를 build.mjs 가 넣어요. 여기서 고치지 마세요 */
+// 프로필 사진: 늦거나 못 읽으면 첫 글자가 보이고, 뒤에 다시 불러와요 (사장님 2026-12-31 「애들 프사도 가끔 잘 안보임」)
+// 예전에는 배경 그림이라 실패해도 알 수 없었고, 글자가 투명해서 빈 동그라미가 됐어요. 지금은 글자 위에 그림을 얹고, 다 받은 뒤에만 보여요
+// 구글처럼 바깥에서 부르면 가끔 거절하는 곳이 있어서 어디서 왔는지는 보내지 않아요
+// 손님 화면(v2/main.html)에도 같은 것이 들어가요. 고친 뒤 node v2/staff-src/build.mjs 를 돌리면 두 곳에 넣어요. 다른 파일을 쓰지 않아요
+{
+  const WAIT = [2000, 8000, 30000];                                             // 다시 부르는 간격. 세 번 해도 안 되면 화면으로 돌아오거나 연결이 돌아올 때
+  const good = new Map(), bad = new Map();                                      // 주소 → 받은 주소 · {n 몇 번째, t 다음에 부를 때}
+  const enc = u => String(u).replace(/["'()\\<>&\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+  const all = u => [...document.querySelectorAll('img.pho')].filter(i => u == null || i.dataset.u === u);
+  // 다시 부를 때는 꼬리를 붙여요. 아이폰은 끊긴 채 붙들고 있는 같은 주소를 다시 부르지 않고, 저장된 잘못된 답도 피해요
+  const src = (u, more) => good.get(u) || (more ? `${u}${u.includes('?') ? '&' : '?'}r=${Date.now()}` : u);
+  // letter 는 이미 다듬은 글자. 사진이 없으면 글자만. id 는 직원 번호 (put 이 찾아요)
+  function html(cls, letter, url, attrs = '', id = null) {
+    if (id != null) attrs += ` data-face="${Number(id)}"`;
+    if (!url) return `<span class="${cls}"${attrs}>${letter}</span>`;
+    const u = enc(url), b = bad.get(u), off = b && !b.t && b.n >= WAIT.length;   // off: 그만 부른 주소. 깨울 때까지 다시 그려도 부르지 않아요
+    return `<span class="${cls} photo"${attrs}>${letter}<img class="pho${good.has(u) ? ' on' : ''}" data-u="${u}"${off ? '' : ` src="${src(u)}"`} alt="" draggable="false" referrerpolicy="no-referrer" decoding="${good.has(u) ? 'sync' : 'async'}"></span>`;
+  }
+  const again = u => { const s = src(u, true); all(u).forEach(i => { if (!i.classList.contains('on')) i.src = s; }); };
+  document.addEventListener('load', e => {
+    const i = e.target; if (!i.matches || !i.matches('img.pho')) return;
+    const u = i.dataset.u, b = bad.get(u); if (b) { clearTimeout(b.t); bad.delete(u); }
+    good.set(u, i.getAttribute('src')); i.classList.add('on'); i.parentNode.classList.add('in'); if (b) again(u);   // 같은 사람의 다른 자리도
+  }, true);
+  document.addEventListener('error', e => {
+    const i = e.target; if (!i.matches || !i.matches('img.pho')) return;
+    const u = i.dataset.u, b = bad.get(u) || { n: 0, t: 0 }; i.classList.remove('on'); i.parentNode.classList.remove('in'); good.delete(u); bad.set(u, b);
+    if (!b.t && b.n < WAIT.length) b.t = setTimeout(() => { b.t = 0; b.n++; again(u); }, WAIT[b.n]);
+  }, true);
+  // 화면으로 돌아왔거나 연결이 돌아왔을 때: 못 읽은 것은 처음부터, 멈춰 있는 것도 다시 (휴대폰은 앱을 내리면 받던 것이 끊겨요)
+  function wake() {
+    bad.forEach(b => { clearTimeout(b.t); b.t = 0; b.n = 0; });
+    const seen = new Set(); all().forEach(i => { if (!i.classList.contains('on') && !seen.has(i.dataset.u)) { seen.add(i.dataset.u); again(i.dataset.u); } });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+  window.addEventListener('online', wake); window.addEventListener('pageshow', e => { if (e.persisted) wake(); });
+  // 사진이 바뀐 사람: 이미 그려 둔 자리까지 새 사진으로 (없어졌으면 글자로). 주소가 아니라 직원 번호로 찾아요. 기본 사진처럼 같은 주소를 쓰는 다른 사람이 함께 바뀌지 않게
+  function put(id, url) {
+    document.querySelectorAll(`[data-face="${Number(id)}"]`).forEach(e => {
+      const was = e.querySelector('img.pho'), letter = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(''); if (url ? was && was.dataset.u === enc(url) : !was) return;
+      const t = document.createElement('template'); t.innerHTML = html([...e.classList].filter(c => c !== 'photo' && c !== 'in').join(' '), '', url, '', id); t.content.firstChild.prepend(letter); e.replaceWith(t.content);
+    });
+  }
+  window.MoePhoto = { html, put };
+}
+/* photo:end */
 const $ = id => document.getElementById(id);
 const esc = s => (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ymd = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -1072,9 +1119,7 @@ function setTodayLine(isNow, tag, btn){
 }
 const STAR = LU('<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>');
 const firstSyl = n => [...String(n||'').trim()][0] || '';
-const avatarHtml = (cls, name, url) => url
-  ? `<span class="${cls} photo" style="${avStyle(url)}"></span>`
-  : `<span class="${cls}">${esc(firstSyl(name))}</span>`;
+const avatarHtml = (cls, name, url) => MoePhoto.html(cls, esc(firstSyl(name)), url);
 // 게스트 먼저, 그다음 가나다순
 const nameOf = s => s.display_name||s.staff_name||s.member_name||'';
 const byGuestFirst = (a,b)=> ((b.is_guest?1:0)-(a.is_guest?1:0)) || nameOf(a).localeCompare(nameOf(b),'ko') || (a.staff_id||0)-(b.staff_id||0);
@@ -1467,7 +1512,7 @@ function drawFinder(){
   if(!fPeople.length) return;
   // 처음에는 이번 달부터 근무가 있는 사람만. 이름을 치면 지난 사람도 나와요
   const q = $('fQ').value, ym0 = ymOf(bizToday()), now = q.trim() ? [] : fPeople.filter(p=>[...p.months].some(m=>m>=ym0)), list = now.length ? now : fPeople.filter(p=>nameHit(p.name, q));
-  $('fList').innerHTML = list.length ? `<div class="f-grid">${list.map(p=>`<button class="f-tile" data-fid="${esc(p.id)}"><span class="f-pic" style="${avStyle(p.avatar||logoOf(topFloor(p)))}"></span><b>${esc(p.name)}</b>${p.tag?`<small>${esc(p.tag)}</small>`:''}</button>`).join('')}</div>`
+  $('fList').innerHTML = list.length ? `<div class="f-grid">${list.map(p=>`<button class="f-tile" data-fid="${esc(p.id)}">${MoePhoto.html('f-pic', '', p.avatar, ` style="${avStyle(logoOf(topFloor(p)))}"`)}<b>${esc(p.name)}</b>${p.tag?`<small>${esc(p.tag)}</small>`:''}</button>`).join('')}</div>`
     : `<div class="none">검색 결과가 없어요</div>`;
   // 고른 달에 출근이 없으면 마지막으로 출근한 달을 열어요
   $('fList').querySelectorAll('[data-fid]').forEach(b=>b.onclick=()=>{ const p=fPeople.find(x=>String(x.id)===b.dataset.fid); if(!p) return; const ym=ymOf(selectedDate); fSheet.close(); openPerson(p, p.months.has(ym) ? ym : [...p.months].sort().pop()); });

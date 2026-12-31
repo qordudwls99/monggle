@@ -9,7 +9,6 @@
 .wt-h:focus-visible{outline-color:var(--ink);outline-offset:-2px}
 .wt-c .vw-p{gap:2px;width:100%}
 .wav{width:14px;height:14px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:var(--band-tint,rgba(255,255,255,.22)) center/cover no-repeat;color:var(--band-ink);font-size:8px;font-weight:800;letter-spacing:0;line-height:1}
-.wav.photo{color:transparent}
 .vw-nm{min-width:0;overflow:hidden}
 .wt-c .n.me .vw-nm{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:2px}
 .wt-c button.ev{border:none;cursor:pointer;min-height:30px;font-size:13px}
@@ -88,7 +87,6 @@ button.nt-pb{cursor:pointer}
 button.nt-pb::after,button.nt-p::after{content:"";position:absolute;inset:-4px -2px}   /* 보이는 크기 36px, 누르는 자리 44px */
 .nt-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nt-av{width:28px;height:28px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--av-bg) center/cover no-repeat;color:var(--av-ink);font-size:12px;font-weight:800}
-.nt-av.photo{color:transparent}
 .nt-ig{position:relative;margin-left:4px}
 .nt-ig::after{content:"";position:absolute;inset:-11px -6px}
 button.nt-p:active,.nt-p:has(button.nt-pb:active){background:#e6e3e8}

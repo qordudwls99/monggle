@@ -1,6 +1,7 @@
 // 지어낸 두 팀으로 관리 화면을 눌러 보는 개발용 서버 (개발 빌드에만 들어가요). ?demo=teams 일 때만 켜져요.
 // 운영 DB 를 전혀 부르지 않아요. 이름 · 매장 · 달이 모두 지어낸 것이고, 고친 것은 새로고침하면 처음으로 돌아가요.
 //   &as=super 최종 관리자 · home 본점 팀 관리자 · new 새 팀 관리자 · crew 본점 직원   &teams=5 팀이 늘었을 때   &need=0 본점에 기본 인원이 없을 때
+//   &photo=<주소 앞부분> 사람마다 사진: <앞부분>/ok|slow|once|dead/<번호>.svg (정상 · 느림 · 처음 한 번 실패 · 없어진 사진)
 //   &db=now 새로 더할 서버 함수가 아직 없을 때   &db=noteam 팀 나누기 전의 DB (as=super 로)   &fail=<함수> 그 함수만 실패   &slow=<ms> 느린 서버   &bar=0 역할 바꾸기 줄 숨김
 // 팀 관리자는 자기 팀 줄만 받아요 (supabase-v2-teams.sql 의 _req_scope 와 같은 규칙). window.__db 로 들여다봐요
 {
@@ -118,17 +119,19 @@
     const pub = (t, ds) => { const m = team_months.find(x => x.team_id === t && x.ym === ds.slice(0, 7)); return m ? m.published : (teams.find(x => x.id === t) || {}).month_default_public; };
     const mon = r => canEdit(teamOf(r.workplace)) || (sees(teamOf(r.workplace)) && pub(teamOf(r.workplace), r.work_date));
 
+    const photoNow = window.__photo = {}, photoOf = id => id in photoNow ? photoNow[id] : q.get('photo') && id ? `${q.get('photo')}/${['ok', 'slow', 'once', 'dead'][id % 4]}/${id}.svg` : null;
+
     // ── 뷰 ──
     const VIEWS = {
       store_view: () => stores.filter(s => sees(s.team_id)).map(s => ({ ...s, can_edit: canEdit(s.team_id) })),
       team_view: () => teams.filter(t => sees(t.id)).map(t => ({ id: t.id, name: t.name, title: t.title, slug: t.slug, is_home: t.is_home, month_default_public: t.month_default_public, role: (members.find(m => m.team_id === t.id && m.staff_id === ME.id) || {}).role || null, can_edit: canEdit(t.id) })),
       team_month_view: () => team_months.filter(m => sees(m.team_id)),
-      shift_view: () => shifts.filter(mon).map(s => ({ ...s, staff_name: nameOf(s.staff_id), display_name: nameOf(s.staff_id) || s.guest_name, is_guest: !s.staff_id && !!s.guest_name && s.show_guest, staff_instagram: null, staff_avatar: null })),
+      shift_view: () => shifts.filter(mon).map(s => ({ ...s, staff_name: nameOf(s.staff_id), display_name: nameOf(s.staff_id) || s.guest_name, is_guest: !s.staff_id && !!s.guest_name && s.show_guest, staff_instagram: null, staff_avatar: photoOf(s.staff_id) })),
       closure_view: () => closures.filter(mon), day_event_view: () => events.filter(mon), night_view: () => nightDays.filter(mon),
-      night_member_view: () => nightMembers.filter(mon).map(n => ({ ...n, member_name: nameOf(n.staff_id) || n.member_name, avatar: null, instagram: null, is_guest: !n.staff_id && n.show_guest })),
+      night_member_view: () => nightMembers.filter(mon).map(n => ({ ...n, member_name: nameOf(n.staff_id) || n.member_name, avatar: photoOf(n.staff_id), instagram: null, is_guest: !n.staff_id && n.show_guest })),
       application_view: () => apps.filter(a => a.status === 'open').map(a => { const s = shifts.find(x => x.id === a.shift_id); return s && mon(s) ? { id: a.id, shift_id: a.shift_id, applicant_id: a.applicant_id, applicant_name: nameOf(a.applicant_id), work_date: s.work_date, workplace: s.workplace } : null; }).filter(Boolean),
       swap_view: () => swaps.map(w => { const s = shifts.find(x => x.id === w.shift_id); return s && sees(teamOf(s.workplace)) ? { ...w, requester_name: nameOf(w.requester_id), taker_name: nameOf(w.taker_id), work_date: s.work_date, workplace: s.workplace, start_time: s.start_time, end_time: s.end_time } : null; }).filter(Boolean),
-      swap_comment_view: () => comments.map(c => ({ ...c, author_name: nameOf(c.author_id), avatar: null })),
+      swap_comment_view: () => comments.map(c => ({ ...c, author_name: nameOf(c.author_id), avatar: photoOf(c.author_id) })),
       submission_night_view: () => nightQ.filter(n => sees(teamOf(n.workplace))),
       submission_answer_view: () => answers.filter(a => canEdit(a.team_id) && inTeam(a.staff_id, a.team_id)).map(a => ({ ...a, staff_name: nameOf(a.staff_id) })),
       // 요일별 기본 인원 (supabase-v2-store-week.sql): 쉬는 요일이라도 근무가 있거나 그날만 열면 쉬는 날이 아니에요
@@ -171,7 +174,8 @@
     const FN = {
       admin_staff_info: () => { const at = (d, h) => new Date(Date.now() - d * 864e5 - h * 36e5).toISOString(), age = s => s.name === '가메이트유만' ? 0 : s.name === '가둘다' ? 3 : s.name === '가핀만' ? 500 : 20 + s.id * 7 % 260; if (q.get('info') === '0') err('없는 함수'); return staff.filter(s => !s.waiting && (ME.is_admin || members.some(m => m.staff_id === s.id && canEdit(m.team_id)))).map(s => ({ id: s.id, joined_at: at(age(s), 1), login_at: s.has_pin === false && !s.mateyou ? null : at(Math.min(age(s), s.id % 9), 1), pp_off: !!s.pp_off })); },
       admin_staff_directory: () => staff.filter(s => ME.is_admin || members.some(m => m.staff_id === s.id && canEdit(m.team_id))).map(s => ({ id: s.id, name: s.name, is_admin: s.is_admin, has_pin: s.has_pin, locked: s.locked, pin_temp: s.pin_temp, mateyou: s.mateyou, teams: members.filter(m => m.staff_id === s.id && canEdit(m.team_id)).map(m => ({ id: m.team_id, role: m.role })) })),
-      staff_directory: () => staff.filter(s => members.some(m => m.staff_id === s.id && sees(m.team_id))).map(s => ({ id: s.id, name: s.name, avatar_url: null, is_admin: s.is_admin })),
+      staff_photos: () => q.get('photo') ? staff.filter(s => members.some(m => m.staff_id === s.id && sees(m.team_id))).map(s => ({ id: s.id, avatar_url: photoOf(s.id) })) : [],
+      staff_directory: () => staff.filter(s => members.some(m => m.staff_id === s.id && sees(m.team_id))).map(s => ({ id: s.id, name: s.name, is_admin: s.is_admin })),
       staff_day_shorts: a => [...shorts].map(k => ({ work_date: k.split('|')[0], workplace: k.split('|')[1] })).filter(r => r.work_date >= a.p_from && r.work_date <= a.p_to && sees(teamOf(r.workplace))),
       my_profile: () => ({ name: ME.name, instagram: '', avatar_url: null, is_admin: ME.is_admin, mateyou: { name: ME.name, pp: true, avatar: null } }),
       my_notifications: () => [], mark_my_notifications_read: () => 0, my_submission: () => [], staff_signout: () => null,

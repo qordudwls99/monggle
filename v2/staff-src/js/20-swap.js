@@ -14,7 +14,7 @@
     return d > 0 ? `${d}일 ${h}시간` : h > 0 ? `${h}시간 ${m}분` : `${m}분`;
   };
   const isMine = s => !!me() && s.requesterId === me().id;
-  const av = n => A.avatar(n, 'av sw-av');
+  const av = s => A.avatar({ name: s.requesterName, id: s.requesterId }, 'av sw-av');
 
   // 마지막으로 그린 목록 (자세히 시트가 씀)
   let board = { open: [], done: [], cm: {} };
@@ -29,7 +29,7 @@
     return `<button class="lrow sw" data-sw="${s.id}">
       <span class="lm">
         <span class="sw-top">${top}</span>
-        <span class="sw-who">${av(s.requesterName)}<span>${A.esc(s.requesterName)}님</span></span>
+        <span class="sw-who">${av(s)}<span>${A.esc(s.requesterName)}님</span></span>
         ${open ? '' : `<span class="sw-take"><span class="tag green">대타 ${esc(s.takerName || '?')}님</span></span>`}
         ${s.reason ? `<span class="sw-why">${esc(s.reason)}</span>` : ''}
         <span class="sw-meta">${meta}</span>
@@ -65,7 +65,7 @@
     return `<div class="sw-cm-h">댓글 <b>${list.length}</b></div>` + (list.length
       ? `<div class="sw-cms">${list.map(c => {
         const canDel = u && (c.authorId === u.id || A.canEdit(s.wp));
-        return `<div class="sw-cm">${A.avatar({ name: c.authorName, avatar: c.avatar }, 'av sw-av')}<div class="sw-cm-b"><b>${A.nm(c.authorName)}</b><span>${esc(c.body)}</span></div>${canDel ? `<button class="sw-cm-x" data-cdel="${c.id}" aria-label="댓글 지우기">${A.ICON.x}</button>` : ''}</div>`;
+        return `<div class="sw-cm">${A.avatar({ name: c.authorName, avatar: c.avatar, id: c.authorId }, 'av sw-av')}<div class="sw-cm-b"><b>${A.nm(c.authorName)}</b><span>${esc(c.body)}</span></div>${canDel ? `<button class="sw-cm-x" data-cdel="${c.id}" aria-label="댓글 지우기">${A.ICON.x}</button>` : ''}</div>`;
       }).join('')}</div>`
       : `<div class="none sw-none">댓글이 없어요</div>`);
   }
@@ -74,7 +74,7 @@
     const note = open ? '' : `<p class="sw-state"><span class="tag green">대타 ${esc(s.takerName || '?')}님</span></p>`;
     return `<div class="sw-sd-top">${A.storeTag(s.wp)}${isMine(s) ? '<span class="tag soft">내 글</span>' : ''}</div>
       <div class="sw-sd-date">${esc(A.fmt(s.date))}</div>
-      <div class="sw-who">${av(s.requesterName)}<span>${A.esc(s.requesterName)}님</span></div>
+      <div class="sw-who">${av(s)}<span>${A.esc(s.requesterName)}님</span></div>
       ${s.reason ? `<div class="box sw-reason">${esc(s.reason)}</div>` : ''}
       ${left ? `<div class="sw-meta">마감까지 ${esc(left)}</div>` : ''}
       ${note}

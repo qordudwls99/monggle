@@ -100,4 +100,11 @@ if (DEV) {
   out = join(V2, 'staff.html');
 }
 writeFileSync(out, html);
+// 손님 화면에도 같은 프로필 사진 부품을 넣어요 (js/02-photo.js 한 곳에서만 고쳐요)
+if (!DEV) {
+  const MAIN = join(V2, 'main.html'), was = readFileSync(MAIN, 'utf8'), re = /(\/\* 프로필 사진: [^\n]*\n)[\s\S]*?(\/\* photo:end \*\/)/;
+  if (!re.test(was)) fail('main.html: photo markers missing');
+  const now = was.replace(re, (_, a, b) => `${a}${read(join('js', '02-photo.js')).trim()}\n${b}`);
+  if (now !== was) { writeFileSync(MAIN, now); console.log('updated v2/main.html (js/02-photo.js)'); }
+}
 console.log(`built ${out.slice(ROOT.length + 1)} (${(html.length / 1024).toFixed(1)} KB, ${cssFiles.length} css, ${entries.length} js${DEV ? ', dev harness' : ''})`);
