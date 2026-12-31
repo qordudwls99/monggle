@@ -101,6 +101,7 @@
     storeCss.textContent = css.join('\n');
   }
   const storeInfo = wp => STORES.get(wp) || null;
+  const allStores = () => [...STORES.values()];                                     // 내가 볼 수 있는 모든 팀의 매장
   const isBuilt = wp => !!BUILT_THEME[wp];
   const isHidden = wp => !!(STORES.get(wp) || {}).hidden;
   const hasNight = wp => !!(STORES.get(wp) || {}).night;
@@ -333,7 +334,10 @@
       ? `<button class="icon-btn bell" id="bellBtn" aria-label="알림">${ICON.bell}</button><button class="icon-btn me-btn" id="whoBtn" aria-label="내 정보">${avatar(s.name, 'me-av', s.avatar)}</button>`
       : `<button class="btn sm top-login" id="loginBtn">로그인</button>`;
     const top = document.getElementById('top');
-    top.innerHTML = `<span class="brand">모에 스케줄<em>직원</em></span>${right}`;
+    const adm = state.tab === 'admin' && A.adm;                                 // 관리 탭: 이름 자리에 지금 보는 팀 (40-adm.js)
+    document.body.classList.toggle('adm', !!adm);
+    top.innerHTML = `${adm ? A.adm.brand() : '<span class="brand">모에 스케줄<em>직원</em></span>'}${right}`;
+    if (adm) A.adm.bindBrand(top);
     const tabs = TABS.filter(t => t[0] !== 'admin' || admin);
     const bar = document.getElementById('tabbar');
     bar.style.gridTemplateColumns = `repeat(${tabs.length},1fr)`;
@@ -355,7 +359,7 @@
   let seq = 0;
   // 로그인 전: 탭도 화면도 없이 입구만 (직원 전용). 주소의 탭(#swaps 등)은 그대로 두고, 로그인하면 그 탭이 열려요.
   function renderGate() {
-    document.body.classList.add('gated');
+    document.body.classList.add('gated'); document.body.classList.remove('adm');
     document.body.dataset.theme = 'all';
     document.getElementById('top').innerHTML = `<span class="brand">모에 스케줄<em>직원</em></span>`;
     document.getElementById('tabbar').innerHTML = '';
@@ -403,12 +407,14 @@
     document.body.dataset.theme = root.dataset.theme || 'all';
     host.replaceChildren(root);
     host.scrollTop = keep ? top : 0;
+    if (screens[state.tab] && screens[state.tab].attached) screens[state.tab].attached(root, { keep });
     host.removeAttribute('aria-busy');
     state.quiet = false;
     if (A.guide) { try { A.guide.after(); } catch (e) { console.error(e); } }   // 처음 안내 (24-guide.js)
     return true;
   }
   function addTeamSeg(root) {
+    if (state.tab === 'admin' && A.adm) return;                                 // 관리 탭은 위 이름을 눌러 팀을 바꿔요
     const list = state.tab === 'admin' ? teams.filter(t => t.can_edit) : state.tab === 'submit' ? teams.filter(t => t.role) : teams;
     if (list.length < 2) return;
     const el = document.createElement('div');
@@ -495,7 +501,7 @@
   Object.assign(A, {
     $, esc, pad, ymd, parse, DAYS, fmt, fmtShort, ymOf, firstSyl, today, sundayOf, ymShift, igUrl,
     setTeams, teams: () => teams, teamId: () => team, teamRow, teamOf, inCurrent, monthDefault, teamArg, useTeam, isSuper, anyAdmin, canEdit,
-    FLOORS, THEMES, palette, paletteVars, contrast, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, baseLogo, ownLogo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
+    FLOORS, THEMES, palette, paletteVars, contrast, setStores, storeInfo, allStores, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, baseLogo, ownLogo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
     cho, nameHit, staffPick, bindStaffPick,
     sheet, confirm: confirmBox, prompt: promptBox, toast,
     state, TABS, go, goDay, render, renderShell, screens, views,

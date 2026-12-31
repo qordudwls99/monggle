@@ -70,7 +70,7 @@
       ${segbar(done.size, staff.length)}
       ${doneBox}${missBox}${main}${sub ? `<div class="ad-sub">${sub}</div>` : ''}</section>`;
   }
-  async function setStage(btn, ym, what) {
+  async function setStage(btn, ym, what, more = '') {
     const s = me(), m = monOf(ym);
     if (what === 'close') {
       if (!await A.confirm({ title: '제출을 마감할까요?', text: '마감 후에는 직원이 수정할 수 없어요.', ok: '마감하기' })) return;
@@ -89,7 +89,7 @@
         await after('제출을 열었어요');
       });
     } else if (what === 'publish') {
-      if (!await A.confirm({ title: `${m}월 스케줄을 공개할까요?`, text: '직원과 손님에게 공개돼요.', ok: '공개하기' })) return;
+      if (!await A.confirm({ title: `${m}월 스케줄을 공개할까요?`, text: `${more}직원과 손님에게 공개돼요.`, ok: '공개하기' })) return;
       await withBusy(btn, async () => {
         if (await A.api.rpc('admin_set_published', { p_admin_id: s.id, p_ym: ym, p_pub: true, ...A.teamArg() }) === false) return;
         if (A.features && A.features.v2db) A.api.notify({ event: 'published', ym, ...tm() });   // 직원들에게 (v2 DB 가 있을 때만)
@@ -507,8 +507,8 @@
     if (await A.api.rpc('admin_unlock_staff', { p_admin_id: me().id, p_target_id: Number(s.id) }) === false) return;
     await after(`${s.name}님의 잠금을 풀었어요`, null);
   }
-  function openStaff(s, staff) {
-    if (!s) return;
+  // 한 사람: 창(휴대폰)과 오른쪽 칸(넓은 화면, 43-adm-people.js)이 같이 써요
+  function staffMenu(s) {
     const self = me() && s.id === me().id, admin = !!s.is_admin, v2 = !!(A.features && A.features.v2db);
     const head = `<div class="me-card">${A.avatar(s, 'me-av lg')}<div><b>${esc(s.name)}</b><span class="ad-tags">${stTags(s) || '<span class="tag soft">직원</span>'}</span></div></div>`;
     const row = (k, t, d) => mrow(`data-act="${k}"`, t, d), noPin = s.has_pin === false;
@@ -521,12 +521,13 @@
       ${row('rename', '이름 바꾸기')}${row('ig', '인스타그램', '손님 출근표에 공개')}
       ${A.teamsLive ? (A.isSuper() ? row('teams', '팀과 관리자') : '') : self ? '' : row('role', admin ? '직원으로 바꾸기' : '관리자로 바꾸기')}</div>
       ${self ? '<p class="sheet-p">내 PIN은 내 정보에서 바꿀 수 있어요.</p>' : ''}`;
-    const sh = A.sheet({
-      title: `${s.name}님`, html: head + body,
-      actions: self ? [] : A.teamsLive && !A.isSuper() ? (roleTag(s) ? [] : [{ label: '팀에서 빼기', kind: 'danger', onClick: c => { c(); leave(s); } }]) : [{ label: '직원 삭제', kind: 'danger', onClick: c => { c(); del(s); } }],
-      onOpen: (el, close) => el.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { close(); act(b.dataset.act, s, staff); }),
-    });
-    return sh;
+    const actions = self ? [] : A.teamsLive && !A.isSuper() ? (roleTag(s) ? [] : [{ label: '팀에서 빼기', kind: 'danger', onClick: c => { c(); leave(s); } }]) : [{ label: '직원 삭제', kind: 'danger', onClick: c => { c(); del(s); } }];
+    return { title: `${s.name}님`, html: head + body, actions };
+  }
+  function openStaff(s, staff) {
+    if (!s) return;
+    const m = staffMenu(s);
+    return A.sheet({ ...m, onOpen: (el, close) => el.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { close(); act(b.dataset.act, s, staff); }) });
   }
   async function act(k, s, staff) {
     const sid = Number(s.id), aid = me().id;
@@ -666,29 +667,9 @@
     await after(`임시 PIN을 ${typeof n === 'number' ? n : 0}명에게 정했어요`, null);
   }
 
-  A.screen('admin', {
-    async render(el) {
-      el.dataset.theme = 'all';
-      if (!A.isAdmin()) { el.innerHTML = A.emptyBox('lock', '관리자만 볼 수 있어요'); return; }
-      if (!admYM) admYM = nextYM();
-      const ym = admYM;
-      const s = me(), q = (fn, on) => on ? A.api.direct(fn, { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [];
-      const [, , nights, answers, hasV2, waiting, teamList] = await Promise.all([
-        A.store.loadStatus(), A.store.directory({ fresh: true }), A.store.nightQuestions(ym), A.store.answers(ym), v2db(), q('admin_waiting', A.teamsLive), q('admin_teams', A.teamsLive && A.isSuper()),
-      ]);
-      const staff = A.store.staff(); waitIds = new Set(waiting.map(x => Number(x.id)));
-      const st = A.store.status(ym);
-      const done = new Set(answers.map(a => a.staffId));
-      el.innerHTML = `${A.pageHead('관리')}
-        <div class="datebar sb-mbar"><button class="nav" data-m="-1" aria-label="이전 달">${I.prev}</button><div class="dlabel">${ymLabel(ym)}</div><button class="nav" data-m="1" aria-label="다음 달">${I.next}</button></div>
-        ${scheduleSec(ym, st, staff, answers, hasV2)}${nightsSec(nights, answers)}${toolsSec(ym)}${storesSec()}${teamsSec(teamList)}${waitSec(waiting)}${linkSec(staff, hasV2)}${staffSec(staff)}`;
-      el.querySelectorAll('.sb-mbar [data-m]').forEach(b => b.onclick = () => { admYM = A.ymShift(admYM, +b.dataset.m); A.render(); });
-      bindSchedule(el, ym, staff.filter(s => !done.has(s.id)).length);
-      bindNights(el, ym, nights, answers);
-      bindTools(el, ym, staff);
-      bindStores(el); bindTeams(el, teamList); bindWait(el, waiting);
-      bindLink(el, staff);
-      bindStaff(el, staff);
-    },
-  });
+  // 화면은 40-adm.js 부터가 그려요. 여기는 창과 쓰기만
+  A.adminActs = {
+    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, del, setMember, applyRoles, showPin, act, need, roleTag, after, withBusy, v2db,
+    setMonth: ym => { admYM = ym; }, setWaiting: list => { waitIds = new Set(list.map(x => Number(x.id))); },
+  };
 }
