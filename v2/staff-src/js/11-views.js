@@ -415,7 +415,7 @@
     const staff = (A.store.staff() || []).filter(s => !taken.has(Number(s.id)));
     const listHtml = qv => {
       const q = qv.toLowerCase();
-      const rows = staff.filter(s => !q || String(s.name || '').toLowerCase().includes(q)).map(s =>
+      const rows = staff.filter(s => q ? String(s.name || '').toLowerCase().includes(q) : !A.store.quiet(s)).map(s =>
         `<button class="lrow" data-staff="${s.id}" data-name="${esc(s.name)}">${A.avatar(s)}<span class="lm"><span class="lt">${A.nm(s.name)}</span></span>${busy.has(Number(s.id)) ? '<span class="spk-n">다른 근무</span>' : ''}${I.plus}</button>`).join('');
       const exact = (A.store.staff() || []).some(s => s.raw === qv);
       const fresh = qv && !exact && !takenGuests.has(qv)

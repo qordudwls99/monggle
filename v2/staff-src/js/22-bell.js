@@ -22,6 +22,8 @@
   let sid = null;          // 지금 상태가 누구 것인지
   let probeP = null;
   let personal = [];       // my_notifications 줄
+  // 근무 제출이 꺼진 팀의 재촉은 보이지 않아요 (끄기 전에 온 것). 지우는 것이 아니라서 다시 켜면 나와요
+  const own = () => personal.filter(n => { if (n.kind !== 'submission_reminder') return true; const id = Number((n.link || {}).team), t = A.teams().find(x => id ? x.id === id : x.is_home); return !t || t.submits !== false; });
   let adminKeys = [];      // 안 읽음 셀 대상: 열린 신청 + 열린 대타
   let lastFetch = 0, refreshing = null, btnRef = null;
 
@@ -57,7 +59,7 @@
   const unread = () => {
     const sn = seen();
     const a = A.anyAdmin() ? adminKeys.filter(k => !sn.has(k)).length : 0;
-    const p = features.v2db ? personal.filter(n => !n.read_at).length : 0;
+    const p = features.v2db ? own().filter(n => !n.read_at).length : 0;
     return a + p;
   };
   function paint() {
@@ -130,8 +132,9 @@
     const sn = seen(), admin = A.anyAdmin();
     const head = (t, n) => `<div class="bl-h">${t}${n ? ` <b>${n}</b>` : ''}</div>`;
     let html = '';
-    if (features.v2db && personal.length) {
-      html += head('내 알림') + `<div class="noti-list">${personal.map(n => `<button class="noti${n.read_at ? '' : ' unread'}" data-p="${esc(n.id)}"><span class="noti-t">${esc(n.title || '')}</span>${n.body ? `<span class="noti-b">${esc(bodyOf(n))}</span>` : ''}<span class="noti-s">${esc(ago(n.created_at))}</span></button>`).join('')}</div>`;
+    const mine = own();
+    if (features.v2db && mine.length) {
+      html += head('내 알림') + `<div class="noti-list">${mine.map(n => `<button class="noti${n.read_at ? '' : ' unread'}" data-p="${esc(n.id)}"><span class="noti-t">${esc(n.title || '')}</span>${n.body ? `<span class="noti-b">${esc(bodyOf(n))}</span>` : ''}<span class="noti-s">${esc(ago(n.created_at))}</span></button>`).join('')}</div>`;
     }
     if (admin) {
       const { apps, open, done } = data;

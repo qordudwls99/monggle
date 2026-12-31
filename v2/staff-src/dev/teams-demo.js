@@ -1,6 +1,7 @@
 // 지어낸 두 팀으로 관리 화면을 눌러 보는 개발용 서버 (개발 빌드에만 들어가요). ?demo=teams 일 때만 켜져요.
 // 운영 DB 를 전혀 부르지 않아요. 이름 · 매장 · 달이 모두 지어낸 것이고, 고친 것은 새로고침하면 처음으로 돌아가요.
 //   &as=super 최종 관리자 · home 본점 팀 관리자 · new 새 팀 관리자 · crew 본점 직원   &teams=5 팀이 늘었을 때   &need=0 본점에 기본 인원이 없을 때
+//   &off=1 관리만 하는 관리자: 대표 · 다솜 · 한결(본점), 새벽(새 팀)은 낸 것도 근무도 없고 근무 제출이 꺼져 있어요. 본점의 열한 명은 쉬는 중, 둘은 로그인 막힘. &as=off 한결로 보기
 //   &photo=<주소 앞부분> 사람마다 사진: <앞부분>/ok|slow|once|dead/<번호>.svg (정상 · 느림 · 처음 한 번 실패 · 없어진 사진)
 //   &db=now 새로 더할 서버 함수가 아직 없을 때   &db=noteam 팀 나누기 전의 DB (as=super 로)   &fail=<함수> 그 함수만 실패   &slow=<ms> 느린 서버   &bar=0 역할 바꾸기 줄 숨김
 // 팀 관리자는 자기 팀 줄만 받아요 (supabase-v2-teams.sql 의 _req_scope 와 같은 규칙). window.__db 로 들여다봐요
@@ -109,8 +110,17 @@
     say(2, 1, '3월 20일 데빌 야간에 ' + nameOf(18) + '님 넣음', 1600); say(3, 1, '4월 희망 받기 시작', 9000); say(2, 1, nameOf(30) + '님 이름 바꿈', 3000);
     say(staff.find(s => s.name === '은별').id, 2, '4월 희망 마감', 1500); say(staff.find(s => s.name === '새벽').id, 2, '4월 3일 별빛에 토리님 넣음', 95);
 
+    // &off=1 관리만 하는 사람들. 다른 자료가 흔들리지 않게 다 만든 뒤에 그 사람들 것만 빼요
+    if (q.get('off') === '1') { const ids = new Set(['대표', '다솜', '한결', '새벽'].map(n => staff.find(s => s.name === n).id)), cut = (arr, k) => { for (let i = arr.length - 1; i >= 0; i--) if (ids.has(arr[i][k])) arr.splice(i, 1); };
+      cut(answers, 'staff_id'); cut(nightMembers, 'staff_id'); shifts.forEach(s => { if (ids.has(s.staff_id)) s.staff_id = ppl0(s); }); members.forEach(m => { if (ids.has(m.staff_id)) m.submits = false; });
+      // 쉬는 중: 8주 동안 낸 것도 근무도 없는 사람. 막힘: 파트너+ 해제와 PIN 없음 (낸 것이 없는 사람 가운데)
+      const miss = members.filter(m => m.team_id === 1 && m.submits !== false && !answers.some(a => a.staff_id === m.staff_id && a.ym === '2027-04')), zz = miss.slice(4, 15);
+      ids.clear(); zz.forEach(m => { ids.add(m.staff_id); m.rest = true; }); cut(answers, 'staff_id'); cut(nightMembers, 'staff_id'); shifts.forEach(s => { if (ids.has(s.staff_id)) s.staff_id = ppl0(s); });
+      miss.slice(15, 17).forEach((m, i) => { m.block = true; Object.assign(staff.find(s => s.id === m.staff_id), i ? { has_pin: false, mateyou: false } : { mateyou: true, pp_off: true }); }); }
+    function ppl0(s) { const used = new Set(shifts.filter(x => x.work_date === s.work_date).map(x => x.staff_id)), t = teamOf(s.workplace), a = answers.find(x => x.team_id === t && x.qkey === 'd:' + s.work_date && !used.has(x.staff_id) && x.choice !== '출근불가능'); return a ? a.staff_id : null; }
+
     // ── 누구로 볼지 ──
-    const as = q.get('as') || 'super', ME = staff.find(s => s.name === (as === 'new' ? '은별' : as === 'home' ? '가온' : as === 'crew' ? '구슬' : '대표'));
+    const as = q.get('as') || 'super', ME = staff.find(s => s.name === (as === 'new' ? '은별' : as === 'home' ? '가온' : as === 'crew' ? '구슬' : as === 'off' ? '한결' : '대표'));
     localStorage.setItem('shift_session', JSON.stringify({ id: ME.id, name: ME.name, is_admin: ME.is_admin, avatar: null, pin: 'tk_demo', pin_temp: false }));
     localStorage.setItem('guide:' + ME.id, JSON.stringify(['pointer', 'submit'])); localStorage.setItem('install_dismiss', '1'); localStorage.setItem('push_ask_dismiss', '1');
     if (!q.has('keep')) { localStorage.removeItem('team:' + ME.id); localStorage.removeItem('adm:' + ME.id); }
@@ -124,7 +134,7 @@
     // ── 뷰 ──
     const VIEWS = {
       store_view: () => stores.filter(s => sees(s.team_id)).map(s => ({ ...s, can_edit: canEdit(s.team_id) })),
-      team_view: () => teams.filter(t => sees(t.id)).map(t => ({ id: t.id, name: t.name, title: t.title, slug: t.slug, is_home: t.is_home, month_default_public: t.month_default_public, role: (members.find(m => m.team_id === t.id && m.staff_id === ME.id) || {}).role || null, can_edit: canEdit(t.id) })),
+      team_view: () => teams.filter(t => sees(t.id)).map(t => ({ id: t.id, name: t.name, title: t.title, slug: t.slug, is_home: t.is_home, month_default_public: t.month_default_public, role: (members.find(m => m.team_id === t.id && m.staff_id === ME.id) || {}).role || null, can_edit: canEdit(t.id), ...(q.get('db') === 'now' ? {} : { submits: (members.find(m => m.team_id === t.id && m.staff_id === ME.id) || {}).submits ?? (inTeam(ME.id, t.id) ? true : null) }) })),
       team_month_view: () => team_months.filter(m => sees(m.team_id)),
       shift_view: () => shifts.filter(mon).map(s => ({ ...s, staff_name: nameOf(s.staff_id), display_name: nameOf(s.staff_id) || s.guest_name, is_guest: !s.staff_id && !!s.guest_name && s.show_guest, staff_instagram: null, staff_avatar: photoOf(s.staff_id) })),
       closure_view: () => closures.filter(mon), day_event_view: () => events.filter(mon), night_view: () => nightDays.filter(mon),
@@ -173,12 +183,12 @@
     const removed = [];                                                          // 관리자가 뺀 사람 (team_removed)
     const FN = {
       admin_staff_info: () => { const at = (d, h) => new Date(Date.now() - d * 864e5 - h * 36e5).toISOString(), age = s => s.name === '가메이트유만' ? 0 : s.name === '가둘다' ? 3 : s.name === '가핀만' ? 500 : 20 + s.id * 7 % 260; if (q.get('info') === '0') err('없는 함수'); return staff.filter(s => !s.waiting && (ME.is_admin || members.some(m => m.staff_id === s.id && canEdit(m.team_id)))).map(s => ({ id: s.id, joined_at: at(age(s), 1), login_at: s.has_pin === false && !s.mateyou ? null : at(Math.min(age(s), s.id % 9), 1), pp_off: !!s.pp_off })); },
-      admin_staff_directory: () => staff.filter(s => ME.is_admin || members.some(m => m.staff_id === s.id && canEdit(m.team_id))).map(s => ({ id: s.id, name: s.name, is_admin: s.is_admin, has_pin: s.has_pin, locked: s.locked, pin_temp: s.pin_temp, mateyou: s.mateyou, teams: members.filter(m => m.staff_id === s.id && canEdit(m.team_id)).map(m => ({ id: m.team_id, role: m.role })) })),
+      admin_staff_directory: () => staff.filter(s => ME.is_admin || members.some(m => m.staff_id === s.id && canEdit(m.team_id))).map(s => ({ id: s.id, name: s.name, is_admin: s.is_admin, has_pin: s.has_pin, locked: s.locked, pin_temp: s.pin_temp, mateyou: s.mateyou, teams: members.filter(m => m.staff_id === s.id && canEdit(m.team_id)).map(m => ({ id: m.team_id, role: m.role, ...(q.get('db') === 'now' ? {} : { submits: m.submits !== false, rest: !!m.rest && !answers.some(a => a.staff_id === m.staff_id) && !shifts.some(x => x.staff_id === m.staff_id), block: !!m.block }) })) })),
       staff_photos: () => q.get('photo') ? staff.filter(s => members.some(m => m.staff_id === s.id && sees(m.team_id))).map(s => ({ id: s.id, avatar_url: photoOf(s.id) })) : [],
       staff_directory: () => staff.filter(s => members.some(m => m.staff_id === s.id && sees(m.team_id))).map(s => ({ id: s.id, name: s.name, is_admin: s.is_admin })),
       staff_day_shorts: a => [...shorts].map(k => ({ work_date: k.split('|')[0], workplace: k.split('|')[1] })).filter(r => r.work_date >= a.p_from && r.work_date <= a.p_to && sees(teamOf(r.workplace))),
       my_profile: () => ({ name: ME.name, instagram: '', avatar_url: null, is_admin: ME.is_admin, mateyou: { name: ME.name, pp: true, avatar: null } }),
-      my_notifications: () => [], mark_my_notifications_read: () => 0, my_submission: () => [], staff_signout: () => null,
+      my_notifications: () => as === 'off' ? [{ id: 1, kind: 'submission_reminder', title: '시프트 제출 알림', body: '2027년 4월 시프트를 아직 제출하지 않았어요', link: { tab: 'submit', ym: '2027-04', team: 1 }, created_at: new Date(Date.now() - 36e5).toISOString(), read_at: null }] : [], mark_my_notifications_read: () => 0, my_submission: () => [], staff_signout: () => null,
       admin_removed: a => { needTeam(a.p_team); return removed.filter(r => r.team_id === a.p_team).map(r => ({ id: r.staff_id, name: nameOf(r.staff_id) })); },
       admin_restore_member: a => { needTeam(a.p_team); if (!removed.some(r => r.team_id === a.p_team && r.staff_id === a.p_staff_id)) err('직원을 찾을 수 없습니다'); drop(removed, r => r.team_id === a.p_team && r.staff_id === a.p_staff_id); members.push({ team_id: a.p_team, staff_id: a.p_staff_id, role: 'staff' }); },
       my_team_choices: () => ({ via: true, ask: false, more: false, teams: members.filter(m => m.staff_id === ME.id).map(m => ({ id: m.team_id, mine: true, name: teams.find(t => t.id === m.team_id).name, stores: [] })) }),
@@ -207,7 +217,8 @@
       delete_swap_comment: a => { drop(comments, c => c.id === a.p_id); }, add_swap_comment: a => { comments.push({ id: next(), request_id: a.p_request_id, author_id: ME.id, body: a.p_body, created_at: new Date().toISOString() }); return nid; },
       admin_set_published: a => { setMonth(needTeam(a.p_team), a.p_ym, { published: a.p_pub }); note(a.p_team, `${+a.p_ym.slice(5)}월 근무표 ${a.p_pub ? '공개' : '비공개로'}`); },
       admin_set_submit_open: a => { setMonth(needTeam(a.p_team), a.p_ym, { submit_open: a.p_open }); note(a.p_team, `${+a.p_ym.slice(5)}월 희망 ${a.p_open ? '받기 시작' : '마감'}`); },
-      admin_remind_submission: a => { needTeam(a.p_team); const d = new Set(answers.filter(x => x.ym === a.p_ym && x.team_id === a.p_team).map(x => x.staff_id)); return members.filter(m => m.team_id === a.p_team && !d.has(m.staff_id)).length; },
+      admin_remind_submission: a => { needTeam(a.p_team); const d = new Set(answers.filter(x => x.ym === a.p_ym && x.team_id === a.p_team).map(x => x.staff_id)); return members.filter(m => m.team_id === a.p_team && m.submits !== false && !m.rest && !m.block && !d.has(m.staff_id)).length; },
+      admin_set_submits: a => { needTeam(a.p_team); if (a.p_staff_ids.some(i => !inTeam(i, a.p_team))) err('직원을 찾을 수 없습니다'); const l = members.filter(m => m.team_id === a.p_team && a.p_staff_ids.includes(m.staff_id) && (m.submits !== false) !== a.p_on); l.forEach(m => { m.submits = a.p_on; }); note(a.p_team, `${l.length}명 근무 제출 ${a.p_on ? '켬' : '끔'}`); return l.length; },
       admin_remind_mateyou_link: a => { needTeam(a.p_team); return members.filter(m => m.team_id === a.p_team && !staff.find(s => s.id === m.staff_id).mateyou).length; },
       admin_add_staff: a => { needTeam(a.p_team); if (staff.some(s => s.name === a.p_name)) err('쓸 수 없는 이름이에요'); addStaff(a.p_name, a.p_team, 'staff', { has_pin: !!a.p_new_pin, mateyou: false }); note(a.p_team, `${a.p_name}님 추가`); },
       admin_leave_staff: a => { needSuper(); const s = staff.find(x => x.id === a.p_target_id), from = a.p_keep_today ? iso(new Date(new Date(TODAY + 'T00:00:00').getTime() + 864e5)) : TODAY; if (!s) err('직원을 찾을 수 없습니다'); if (s.is_admin) err('종합 관리자 권한을 먼저 내려 주세요');

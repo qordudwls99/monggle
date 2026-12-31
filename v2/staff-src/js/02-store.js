@@ -139,6 +139,16 @@
   let staff = [], dirP = null, dirAt = 0;
   const inTeam = s => !A.teamsLive || !Array.isArray(s.teams) || s.teams.some(t => t.id === A.teamId());
   const roleIn = (s, team = A.teamId()) => { const t = (s.teams || []).find(x => x.id === team); return t ? t.role : null; };
+  // 근무를 내야 하는지 (팀마다). submits 는 정한 값, rest 는 쉬는 중, block 은 로그인 막힘: 서버가 셈해서 줘요 (supabase-v2-submits.sql). 없는 DB 면 모두 내야 하는 사람
+  const teamIn = (s, team) => (s.teams || []).find(x => x.id === (team || A.teamId())) || {};
+  const submits = (s, team) => teamIn(s, team).submits !== false, resting = (s, team) => submits(s, team) && teamIn(s, team).rest === true;
+  const quiet = (s, team) => !submits(s, team) || resting(s, team);              // 고르기 목록에서 빼는 사람. 이름을 치면 나와요
+  // 낼 사람(all) · 낸 사람(done) · 안 낸 사람(missing) · 쉬는 중(rest) · 로그인 막힘(block). 숫자와 이름이 나오는 곳은 모두 이것만 써요. 꺼졌거나 쉬는 중이어도 그 달에 냈으면 낼 사람이에요
+  function asked(people, sent, team) {
+    const has = p => sent.has(Number(p.id)), block = p => submits(p, team) && !!teamIn(p, team).block, all = people.filter(p => has(p) || !(quiet(p, team) || block(p)));
+    return { all, done: all.filter(has), missing: all.filter(p => !has(p)), rest: people.filter(p => !has(p) && resting(p, team)), block: people.filter(p => !has(p) && block(p)) };
+  }
+  const hasSubmits = () => staff.some(s => (s.teams || []).some(t => typeof t.submits === 'boolean'));
   function directory({ fresh = false, maxAge = 0 } = {}) {
     if (fresh || (maxAge && dirAt && Date.now() - dirAt > maxAge)) dirP = twinP = null;
     if (dirP) return dirP;
@@ -423,7 +433,7 @@
   }
 
   A.store = {
-    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff.filter(s => !s.left), gone: () => staff.filter(s => s.left), roleIn, busy, photoOf, myPhoto,
+    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff.filter(s => !s.left), gone: () => staff.filter(s => s.left), roleIn, submits, resting, quiet, asked, hasSubmits, busy, photoOf, myPhoto,
     loadPeople, nameOf, isTwin: id => twins.has(Number(id)), twinOf: label => labels.get(label) || null,
     invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers, restDays,
   };

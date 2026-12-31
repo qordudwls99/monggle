@@ -17,9 +17,10 @@
     days.forEach(d => wps.forEach(w => { const i = A.store.day(d, w), add = (id, tag) => { if (id == null) return; (cnt[id] = cnt[id] || new Set()).add(d); if (d === ds) (here[id] = here[id] || []).push(tag); }; i.shifts.forEach(s => add(s.staffId, [w, 'd'])); if (i.night) i.night.members.forEach(m => add(m.staffId, [w, 'n'])); }));
     const q = nq.find(n => n.date === ds && n.wp === wp), pref = {};
     ans.forEach(a => { if (A.teamsLive && a.team_id !== team) return; if (k === 'd' && a.qkey === 'd:' + ds) pref[a.staff_id] = a.choice; if (k === 'n' && q && a.qkey === 'n:' + q.id) pref[a.staff_id] = a.choice; });
+    const sent = new Set(ans.filter(a => !A.teamsLive || a.team_id === team).map(a => Number(a.staff_id)));
     const inHere = id => (here[id] || []).some(x => x[0] === wp && x[1] === k);
     return A.store.staff().filter(p => !inHere(p.id)).map(p => { const c = pref[p.id], at = k === 'd' ? A.twice.where(ds, p.id, wp, busy) : [], other = (here[p.id] || []).filter(x => k === 'n' || x[1] === 'n').map(x => D.kindName(...x));   // at: 이름 옆에 적는, 그날 이미 있는 매장
-      return { id: Number(p.id), name: p.name, p, days: (cnt[p.id] || new Set()).size, at, other, busy: busy.has(Number(p.id)), grp: k === 'n' ? (c === '가능' ? 0 : c === '불가능' ? 3 : 2) : c === wp ? 0 : c === '상관없음' ? 1 : c === '출근불가능' ? 3 : 2 }; })
+      return { id: Number(p.id), name: p.name, p, quiet: A.store.quiet(p, team) && !sent.has(Number(p.id)), days: (cnt[p.id] || new Set()).size, at, other, busy: busy.has(Number(p.id)), grp: k === 'n' ? (c === '가능' ? 0 : c === '불가능' ? 3 : 2) : c === wp ? 0 : c === '상관없음' ? 1 : c === '출근불가능' ? 3 : 2 }; })
       .sort((a, b) => a.grp - b.grp || (a.other.length + a.at.length + a.busy) - (b.other.length + b.at.length + b.busy) || a.days - b.days || coll.compare(a.name, b.name));
   }
 
@@ -75,7 +76,7 @@
       if (!list) { box.innerHTML = '<div class="tl-load"><span class="spin"></span></div>'; list = await pool(ds, wp, k); if (!list) { failPane(box, api); return; } }
       const v = D.vacs(ds, wp).find(x => x.k === k), i = A.store.day(ds, wp), have = k === 'n' ? (i.night ? i.night.members.filter(m => !m.short).length : 0) : i.shifts.length;
       const apps = v ? v.apps : [], appIds = new Set(apps.map(a => Number(a.staffId))), byId = new Map(list.map(c => [c.id, c]));
-      const rest = list.filter(c => !appIds.has(c.id)), hit = q ? rest.filter(c => A.nameHit(c.name, q)) : null;
+      const free = list.filter(c => !appIds.has(c.id)), rest = free.filter(c => !c.quiet), hit = q ? free.filter(c => A.nameHit(c.name, q)) : null;   // 안 내는 사람과 쉬는 중인 사람은 이름을 칠 때만
       const put = c => `<button class="btn sm hit" data-put="${c.id}" aria-label="${esc(c.name)}님 넣기">넣기</button>`;
       const G = k === 'n' ? ['가능', '', '답 없음', '불가능'] : [wp + ' 희망', '상관없음', '선택 안 함', '출근 불가'];
       const secs = hit ? [['', hit.slice(0, 30)]] : [0, 1, 2, 3].map(g => [G[g], rest.filter(c => c.grp === g)]).filter(([, l]) => l.length);
@@ -168,12 +169,29 @@
       box.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const n = list.find(x => String(x.id) === b.dataset.n); X.openNightFix(n, { yes: n.yes.map(a => a.staff_name), ids: n.yes.map(a => a.staff_id), no: 0 }); });
     });
   };
+  // ── 쉬는 중 · 로그인 막힘 ── 미제출 아래에 접어 둬요. 막힌 사람은 누르면 한 사람 창. 골라서 알림을 보내거나 퇴사 처리 (팀 관리자는 팀에서 빼기). 근무표의 희망 창도 같이 써요
+  let restOpen = false;
+  const restBox = o => restHtml(o.rest) + (!o.block.length ? '' : `<details class="ad-rest"><summary>로그인 막힘 <span>${o.block.length}명</span>${I.down}</summary>${o.block.slice().sort((a, b) => coll.compare(a.name, b.name)).map(p => `<button class="ad-rk" data-bk="${p.id}">${A.avatar(p)}<span>${A.nm(p.name)}</span><small>${esc(X.loginTag(p))}</small></button>`).join('')}</details>`);
+  const restHtml = l => !l.length ? '' : `<details class="ad-rest" data-rest${restOpen ? ' open' : ''}><summary>쉬는 중 <span>${l.length}명</span>${I.down}</summary>
+    <label class="ad-rk all"><input type="checkbox" data-rall>모두 고르기</label>${l.slice().sort((a, b) => coll.compare(a.name, b.name)).map(p => `<label class="ad-rk"><input type="checkbox" data-rk="${p.id}">${A.avatar(p)}<span>${A.nm(p.name)}</span></label>`).join('')}
+    <div class="ad-ra">${D.has.notice ? '<button class="btn" data-rnote disabled>알림 보내기</button>' : ''}<button class="btn danger" data-rout disabled>${A.isSuper() ? '퇴사 처리' : '팀에서 빼기'}</button></div></details>`;
+  function bindRest(box, o, team, close) {
+    const l = o.rest; box.querySelectorAll('[data-bk]').forEach(b => b.onclick = () => { if (A.teamsLive) A.useTeam(team); close(); X.openStaff(o.block.find(p => String(p.id) === b.dataset.bk), A.store.staff()); });
+    const d = box.querySelector('[data-rest]'); if (!d) return; d.ontoggle = () => { restOpen = d.open; };
+    const all = d.querySelector('[data-rall]'), cs = [...d.querySelectorAll('[data-rk]')], got = () => cs.filter(c => c.checked).map(c => l.find(p => String(p.id) === c.dataset.rk));
+    const paint = () => { const n = got().length; all.checked = n === cs.length; all.indeterminate = n > 0 && n < cs.length; d.querySelectorAll('.ad-ra .btn').forEach(b => { b.disabled = !n; }); };
+    all.onchange = () => { cs.forEach(c => { c.checked = all.checked; }); paint(); }; cs.forEach(c => { c.onchange = paint; });
+    const go = (sel, fn) => { const b = d.querySelector(sel); if (b) b.onclick = () => { const p = got(); if (A.teamsLive) A.useTeam(team); close(); fn(p); }; };
+    go('[data-rnote]', D.notice); go('[data-rout]', D.outMany);
+  }
+  Object.assign(D, { restBox, bindRest });
   // ── 희망 미제출 칸 ──
   D.missPane = o => {
     const key = 'miss|' + o.id; mark(key);
     D.panel(key, `${+o.ym.slice(5)}월 희망 미제출`, box => {
-      const l = (last && last.id === o.id ? last : o).missing.slice().sort((a, b) => coll.compare(a.name, b.name));
-      box.innerHTML = `<p class="ad-vh"><b>${l.length}명</b><span>제출 ${o.sent}/${o.total}</span></p>${A.features && A.features.v2db && o.st.submit_open && l.length ? '<button class="btn lg primary" data-rm>다시 알림 보내기</button>' : ''}<p class="ad-names">${l.map(p => `<span>${A.nm(p.name)}</span>`).join('')}</p>`;
+      const now = last && last.id === o.id ? last : o, l = now.missing.slice().sort((a, b) => coll.compare(a.name, b.name));
+      box.innerHTML = `<p class="ad-vh"><b>${l.length}명</b><span>제출 ${now.sent}/${now.total}</span></p>${A.features && A.features.v2db && o.st.submit_open && l.length ? '<button class="btn lg primary" data-rm>다시 알림 보내기</button>' : ''}<p class="ad-names">${l.map(p => `<span>${A.nm(p.name)}</span>`).join('')}</p>${restBox(now)}`;
+      bindRest(box, now, o.id, () => { if (!D.wide()) D.pane().sheet.close(); });
       const b = box.querySelector('[data-rm]'); if (b) b.onclick = () => X.withBusy(b, async () => {
         const n = await A.api.rpc('admin_remind_submission', { p_admin_id: me().id, p_ym: o.ym, ...(A.teamsLive ? { p_team: o.id } : {}) }); if (n === false) return;
         A.api.notify({ event: 'remind_submission', ym: o.ym, ...(A.teamsLive ? { team: o.id } : {}) }); A.toast(`${typeof n === 'number' ? n : l.length}명에게 알림을 보냈어요`);

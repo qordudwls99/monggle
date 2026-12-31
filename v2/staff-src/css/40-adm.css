@@ -326,3 +326,10 @@ i.cn{background:var(--n-c)!important}
   .ad-root.wide{grid-template-columns:84px minmax(0,1fr) 340px}.p-teams.wide{grid-template-columns:84px minmax(0,1fr) 440px}
   .ad-g{--nw:120px}.ad-g .nm{width:120px}
 }
+/* 쉬는 중 · 로그인 막힘: 미제출 아래에 접어 둬요 */
+.ad-rest{margin-top:18px;border-top:1px solid var(--line)}.ad-rest+.ad-rest{margin-top:0}
+.ad-rest summary{display:flex;align-items:center;gap:8px;min-height:52px;font-size:15.5px;font-weight:800;cursor:pointer;list-style:none}.ad-rest summary::-webkit-details-marker{display:none}
+.ad-rest summary span{color:var(--ink2);font-weight:600}.ad-rest summary svg{width:18px;height:18px;margin-left:auto;color:var(--muted)}.ad-rest[open] summary svg{transform:rotate(180deg)}
+.ad-rk{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0;border:none;border-top:1px solid var(--line);background:none;font-size:15.5px;font-weight:600;text-align:left;cursor:pointer}.ad-rk .av{width:30px;height:30px;font-size:13px}.ad-rk small{margin-left:auto;font-size:13px;font-weight:600;color:var(--ink2)}
+.ad-rk input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--ink)}.ad-rk.all{color:var(--ink2)}
+.ad-ra{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 0 12px;background:var(--card,#fff)}.ad-side-b .ad-ra{bottom:-24px;padding-bottom:24px}.sheet-b .ad-ra{bottom:-4px}.sheet-b:last-child .ad-ra{bottom:-22px;padding-bottom:22px}.ad-ra .btn{flex:1}

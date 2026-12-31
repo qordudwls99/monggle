@@ -174,6 +174,11 @@
       const dates = monthDates(ym), key = `${s.id}|${A.teamId()}|${ym}`;
       adopt(s.id, ym, key);
       if (Object.keys(saved).length && !editing[key]) { renderDone(el, ym, dates, nights, saved, key); return; }
+      if ((A.teamRow() || {}).submits === false && !editing[key]) {               // 근무 제출이 꺼진 사람. 그래도 낼 수 있어요
+        el.innerHTML = `${A.pageHead(`${monOf(ym)}월 시프트 제출`)}${monthBar(ym)}${A.emptyBox('submit', '제출 대상이 아니에요')}<button class="btn lg" id="sbAny">제출하기</button>`;
+        el.querySelector('#sbAny').onclick = () => { editing[key] = true; keep(); A.render(); };
+        bindMonthBar(el); return;
+      }
       const map = picks[key] || (picks[key] = { ...saved });
       renderForm(el, ym, dates, nights, map, key, rest);
     },

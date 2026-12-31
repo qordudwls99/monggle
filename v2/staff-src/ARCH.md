@@ -420,6 +420,12 @@ The user asked for this: a person typed in by name (because they aren't in the s
   - Guests get no photo or Instagram of someone who left (`shift_view`, `night_member_view`); staff still do. 근무자 찾기 starts with people who work this month or later, and a typed name finds the others.
   - The grid, 일수 and the spreadsheet add people who worked that month but are no longer in the team (`G.gone`, `G.rows`), read-only. Count people with `G.people`, draw them with `G.rows`. A team admin sees 「뺀 사람」, never 「퇴사」, because whether someone still works in another team is not theirs to know.
   - Ship order: SQL, `notify`, page. Undo: page first, then `supabase-v2-leave-rollback.sql`. Re-running the older admin, team-pick or teams SQL while this is in stops with an error.
+- **Who has to submit** (2026-12-31, owner; `supabase-v2-submits.sql`). `team_members.submits` is separate from the role and set per team; a person who is off can still submit, and shows for that month once they do.
+  - Two more groups are not counted as missing, computed on every read and never stored: `rest` (쉬는 중: in the team for 8 weeks or more with no trace in the last 8) and `block` (로그인 막힘: the conditions of `staff_signin`). The server decides both in `_unasked()`; what counts as a trace is only in `_recent_staff()` (when in doubt, add a trace: it hides fewer people).
+  - `admin_remind_submission` leaves out the same people, so 미제출 and the number sent are equal. **Any new list or count must use `A.store.asked(people, sent, team)`**, not `people.filter(...)`.
+  - Pickers and grid rows leave out `A.store.quiet(p)` (off or resting) and show them when the name is typed. A person who has a shift that month always keeps the grid row. Blocked people stay in pickers and rows, because they may still work.
+  - Changed with `admin_set_submits` (`A.adminActs.setSubmits`, with undo). It writes nothing else. Ship order: SQL, page. Undo: page first, then the rollback file; the chosen values stay.
+  - Dev: `?demo=teams&off=1`, and `&as=off` for a manager who does not submit.
 - **Answers** are read in pages of 1,000 (`allAnswers`); a 105-person month has about 3,000 rows. `store.answers()` pages the same way.
 - **Dev:** `?demo=teams&as=super|home|new|crew` runs on two invented teams in memory (`dev/teams-demo.js`), never the live DB. `&teams=5`, `&need=0`, `&db=now` (new functions missing), `&db=noteam` (before the team split), `&fail=<rpc>`, `&slow=<ms>`, `&bar=0`.
 
