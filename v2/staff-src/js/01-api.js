@@ -17,6 +17,7 @@
         const { data, error } = await A.supa.rpc('my_profile', { p_staff_id: s.id, p_pin: s.pin });
         if (error) { if (STALE_RE.test(String(error.message || ''))) A.auth.expire(); return; }
         if (data && data.is_admin === false && A.session && A.session.is_admin) A.auth.update({ is_admin: false });
+        else if (A.teamsLive) { A.store.invalidateAll(); A.render({ keep: true }); }   // 팀 관리자에서 빠졌거나 팀이 바뀜
       } catch (e) { /* 네트워크 오류: 다음에 다시 */ }
     })().finally(() => { checking = null; });
     return checking;
@@ -26,7 +27,7 @@
     if (!A.session) return false;
     const raw = String((error && error.message) || '');
     if (STALE_RE.test(raw)) { A.auth.expire(); return true; }
-    if (ADMIN_RE.test(raw) && A.session.is_admin) checkAdmin();
+    if (ADMIN_RE.test(raw) && (A.session.is_admin || A.teamsLive)) checkAdmin();
     return false;
   }
 

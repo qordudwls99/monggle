@@ -10,5 +10,17 @@
         }
       ]
     }
-  ]
+  ],
+  "rewrites": [
+    {
+      "source": "/:slug([a-z0-9][a-z0-9-]{1,19})",
+      "destination": "/api/page?slug=:slug"
+    }
+  ],
+  "functions": {
+    "api/page.mjs": {
+      "includeFiles": "v2/main.html",
+      "maxDuration": 15
+    }
+  }
 }

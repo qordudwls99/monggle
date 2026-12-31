@@ -25,9 +25,9 @@
   A.bindDraft = root => root.querySelectorAll('[data-publish]').forEach(b => b.onclick = async () => {
     const ym = b.dataset.publish, m = +ym.slice(5);
     if (!await A.confirm({ title: `${m}월 스케줄을 공개할까요?`, text: '직원과 손님에게 공개돼요.', ok: '공개하기' })) return;
-    const r = await rpc('admin_set_published', { p_admin_id: adminId(), p_ym: ym, p_pub: true });
+    const r = await rpc('admin_set_published', { p_admin_id: adminId(), p_ym: ym, p_pub: true, ...A.teamArg() });
     if (r === false) return;
-    if (v2db()) A.api.notify({ event: 'published', ym });   // 직원들에게 (v2 DB 가 있을 때만)
+    if (v2db()) A.api.notify({ event: 'published', ym, ...(A.teamsLive ? { team: A.teamId() } : {}) });   // 직원들에게 (v2 DB 가 있을 때만)
     await done(`${ym}-01`, `${m}월 스케줄을 공개했어요`, true);
   });
 
@@ -36,6 +36,7 @@
     const chip = (wp, inner, cls = '') => { const t = A.THEMES[wp];
       return `<button class="chip${cls}${S.wp === wp ? ' on' : ''}" data-chip="${wp}" aria-pressed="${S.wp === wp}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}">${inner}</button>`; };
     const n = A.FLOORS.length;
+    if (n < 2) return '';                                  // 매장이 하나면 고를 것이 없어요
     return `<div class="chips${n > 3 ? ' many' : ''}" style="--n:${n}" role="group" aria-label="매장">${chip('전체', '<b>전체</b>', ' all')}${A.FLOORS.map(([wp, fl]) =>
       chip(wp, `<img src="${A.logo(wp)}" alt=""><span class="ct"><b>${esc(wp)}</b>${fl || A.isHidden(wp) ? `<small>${[esc(fl), A.isHidden(wp) ? '가림' : ''].filter(Boolean).join(' ')}</small>` : ''}</span>`)).join('')}</div>`;
   }
@@ -160,13 +161,13 @@
   // 이 매장을 고른 사람(이 매장에 아직 없을 때) + 상관없음(그날 아무 데도 없을 때). 운영 희망자 넣기와 같은 기준
   const ansCache = {};
   async function hopeData(ds) {
-    const ym = A.ymOf(ds), c = ansCache[ym];
-    if (!c || Date.now() - c.at > 60000) { const [list, nq] = await Promise.all([A.store.answers(ym), A.store.nightQuestions(ym)]); ansCache[ym] = { at: Date.now(), list, nq }; }
+    const ym = `${A.teamId()}|${A.ymOf(ds)}`, c = ansCache[ym], busy = await A.store.busy(ds);
+    if (!c || Date.now() - c.at > 60000) { const [list, nq] = await Promise.all([A.store.answers(A.ymOf(ds)), A.store.nightQuestions(A.ymOf(ds))]); ansCache[ym] = { at: Date.now(), list, nq }; }
     const placed = {};
     A.FLOORS.forEach(([w]) => A.store.day(ds, w).shifts.forEach(x => { if (x.staffId != null) (placed[x.staffId] = placed[x.staffId] || new Set()).add(w); }));
     const day = ansCache[ym].list.filter(a => a.qkey === 'd:' + ds), byName = (a, b) => String(a.staffName).localeCompare(String(b.staffName), 'ko');
     // 다른 매장에 이미 있으면 칩에 그 매장을 작게 적어서 겹치는 걸 알 수 있게
-    const elsewhere = (a, w) => [...(placed[a.staffId] || [])].filter(x => x !== w).map(A.storeName).join('·');
+    const elsewhere = (a, w) => [...(placed[a.staffId] || [])].filter(x => x !== w).map(A.storeName).concat(busy.has(Number(a.staffId)) ? ['다른 근무'] : []).join('·');
     // 야간 희망: 그날 그 매장 야간 일정에 '가능'이라고 낸 사람 중 아직 야간에 없는 사람 (2026-11-25 사장님 "희망에 왜 야간은 없냐")
     const nightOf = w => {
       const q = ansCache[ym].nq.find(n => n.date === ds && n.wp === w);
@@ -177,12 +178,12 @@
     return w => ({
       n: nightOf(w),
       p: day.filter(a => a.choice === w && !(placed[a.staffId] && placed[a.staffId].has(w))).map(a => ({ ...a, also: elsewhere(a, w) })).sort(byName),
-      any: day.filter(a => a.choice === '상관없음' && !placed[a.staffId]).sort(byName),
+      any: day.filter(a => a.choice === '상관없음' && !placed[a.staffId]).map(a => ({ ...a, also: elsewhere(a, w) })).sort(byName),
     });
   }
   A.hopeData = hopeData;   // 주간·월간 '희망 N' 도 같은 기준으로 세요
   function hopeHtml(h, w) {
-    const chip = (a, any) => `<button class="hchip${any ? ' any' : ''}" data-hope="${esc(a.staffId)}" data-hwp="${esc(w)}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${esc(w)}에 넣기${a.also ? ` (지금 ${esc(a.also)}에 있어요)` : ''}">${esc(a.staffName)}${a.also ? `<small>${esc(a.also)}</small>` : ''}${I.plus}</button>`;
+    const chip = (a, any) => `<button class="hchip${any ? ' any' : ''}" data-hope="${esc(a.staffId)}" data-hwp="${esc(w)}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${esc(w)}에 넣기${a.also ? ` (${esc(a.also)})` : ''}">${esc(a.staffName)}${a.also ? `<small>${esc(a.also)}</small>` : ''}${I.plus}</button>`;
     const night = h.n.length ? `<div class="hope"><div class="hope-h"><b>야간 희망</b></div><div class="hchips">${h.n.map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-hwp="${esc(w)}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${esc(w)} 야간에 넣기">${esc(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : '';
     if (!h.p.length && !h.any.length) return night;           // 넣을 사람이 있을 때만 (관리자는 늘 이 화면이라서)
     return `<div class="hope"><div class="hope-h"><b>희망</b>${h.any.length ? '<span>흐린 이름은 상관없음</span>' : ''}</div><div class="hchips">${h.p.map(a => chip(a, false)).join('')}${h.any.map(a => chip(a, true)).join('')}</div></div>` + night;
@@ -337,7 +338,7 @@
     applying = true; b.disabled = true; b.setAttribute('aria-busy', 'true');
     try {
       if (await rpc('apply_slot', { p_staff_id: s.id, p_shift_id: Number(id) }) === false) { b.disabled = false; b.removeAttribute('aria-busy'); return; }
-      A.api.notify({ to: 'admins', title: '빈자리 신청', body: `${s.name}님이 신청했어요`, exclude_id: s.id });
+      A.api.notify({ to: 'admins', title: '빈자리 신청', body: `${s.name}님이 신청했어요`, exclude_id: s.id, shift_id: Number(id) });
       await done(ds, '신청했어요');
     } finally { applying = false; }
   }
@@ -469,14 +470,15 @@
 
   // ── 근무 시트 (관리자): 직원 / 게스트 / 빈 자리, 시작·끝, 지우기 (운영 2223-2267, 2305-2310) ──
   async function shiftSheet(s, ds, wp) {
-    const staff = await A.store.directory({ maxAge: 30000 });   // 방금 가입한 직원도 고를 수 있게
+    const [, away] = await Promise.all([A.store.directory({ maxAge: 30000 }), A.store.busy(ds)]);   // 방금 가입한 직원도 고를 수 있게
+    const staff = A.store.staff();
     const edit = !!s;
     let kind = !s ? 'staff' : s.staffId != null ? 'staff' : s.gname ? 'guest' : 'open';
     const KINDS = [['staff', '직원'], ['guest', '게스트'], ['open', '빈 자리']];
     const conv = edit && s.gname && A.guest && A.guest.convert ? `<div class="menu-list"><button class="menu-row" data-conv>직원으로 바꾸기${I.chev}</button></div>` : '';
     const html = `<p class="sheet-p">${esc(where(ds, wp))}</p>
       <div class="seg" role="radiogroup" aria-label="누가 들어가나요">${KINDS.map(([k, l]) => `<button data-k="${k}" role="radio" aria-checked="${kind === k}" class="${kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      ${A.staffPick({ staff, sel: s ? s.staffId : null, attr: 'data-f="staff"', wrap: 'data-p="staff"' })}
+      ${A.staffPick({ staff, sel: s ? s.staffId : null, attr: 'data-f="staff"', wrap: 'data-p="staff"', note: x => away.has(Number(x.id)) ? '다른 근무' : '' })}
       <label class="fld-l" data-p="guest">게스트 이름<input class="fld" data-f="guest" maxlength="30" autocomplete="off" value="${esc(s && s.gname ? s.name : '')}" placeholder="예: 하루"></label>
       ${A.guestLabel ? `<label class="chk-row" data-p="guest"><input type="checkbox" data-f="showGuest"${s && s.gname && s.showGuest === false ? '' : ' checked'}><span class="lm"><span class="lt">손님 페이지에 '게스트'로 표시</span></span></label>` : ''}
       <div class="fld-row"><label class="fld-l">시작 (선택)<input class="fld" data-f="start" maxlength="10" autocomplete="off" value="${esc(s ? s.start : '')}" placeholder="예: 18:00"></label><label class="fld-l">끝 (선택)<input class="fld" data-f="end" maxlength="10" autocomplete="off" value="${esc(s ? s.end : '')}" placeholder="예: 23:00"></label></div>
