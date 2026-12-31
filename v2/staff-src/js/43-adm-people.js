@@ -29,7 +29,7 @@
       const s = me(); await A.store.directory({ fresh: true }); await days();
       const wait = A.teamsLive ? await A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [];
       const w = D.wide(), ev = everyone(), cnt = Object.fromEntries(TABS.map(([k, , f]) => [k, ev.filter(f).length])); if (!cnt[tab]) tab = 'all';
-      const linked = ev.filter(x => x.mateyou === true).length, known = ev.filter(x => typeof x.mateyou === 'boolean').length, t = A.teamRow() || {};
+      const linked = ev.filter(x => x.mateyou === true).length, known = ev.filter(x => typeof x.mateyou === 'boolean').length;
       const btns = `${D.isAll() ? '' : `<button class="btn${w ? '' : ' sm hit'}" data-add>${I.plus}직원 추가</button>`}<button class="btn${w ? '' : ' sm hit'} icon" data-menu aria-label="더 보기">${I.more}</button>`;
       box.innerHTML = `<div class="ad-sc" data-keep="ppl"><header class="ad-h"><h1>직원 <span>${ev.length}</span></h1>${known ? `<span class="ad-h-d">메이트유 연결 ${Math.floor(linked * 100 / known)}%</span>` : '<span class="ad-h-d"></span>'}${btns}</header>
         ${wait.length && !D.isAll() ? `<section class="ad-s"><div class="ad-sh"><h2>팀 없음</h2><span>${wait.length}명</span></div>${wait.map(p => `<div class="lrow ad-ac">${A.avatar(p.name)}<span class="lm"><span class="lt">${esc(p.name)}</span></span><button class="btn sm hit" data-join="${p.id}">팀에 넣기</button></div>`).join('')}</section>` : ''}
@@ -56,11 +56,12 @@
       box.querySelector('[data-q]').oninput = e => { q = e.target.value.trim(); draw(); };
       const pk = box.querySelector('[data-pick]'); if (pk) pk.onclick = () => { picking = !picking; if (!picking) picked.clear(); pk.textContent = picking ? '고르기 끝' : '여럿 고르기'; draw(); selBar(); };
       const ad = box.querySelector('[data-add]'); if (ad) ad.onclick = () => X.openStaffAdd(A.store.staff());
-      box.querySelectorAll('[data-join]').forEach(b => b.onclick = () => X.withBusy(b, async () => { const p = wait.find(x => String(x.id) === b.dataset.join); if (!await A.confirm({ title: `${p.name}님을 ${t.name}에 넣을까요?`, ok: '넣기' })) return; if (await X.setMember(A.teamId(), p.id, 'staff') === false) return; await X.after(`${p.name}님을 넣었어요`); }));
+      box.querySelectorAll('[data-join]').forEach(b => b.onclick = () => X.withBusy(b, async () => { const p = wait.find(x => String(x.id) === b.dataset.join); if (await X.setMember(A.teamId(), p.id, 'staff') === false) return; await X.after(`${p.name}님을 넣었어요`); }));
       box.querySelector('[data-menu]').onclick = () => { const no = ev.filter(x => x.mateyou === false).length, np = ev.filter(x => x.has_pin === false).length;
         const items = [...(!D.isAll() && no && A.features && A.features.v2db ? [[`메이트유 미연결 ${no}명에게 알림`, () => remindLink(no)]] : []), ...(!D.isAll() && D.has.notice ? [['직원 공지', () => notice(null)]] : []), ...(!D.isAll() && A.teamsLive && A.isSuper() && A.teams().length > 1 ? [['다른 팀 직원 넣기', () => X.openPull()]] : []), ...(A.isSuper() && np ? [[`PIN 없는 직원 ${np}명 임시 PIN`, () => X.bulkPin()]] : []), ['엑셀로 받기', excel]];
         A.sheet({ title: '직원', html: `<div class="menu-list">${items.map(([l], i) => `<button class="menu-row" data-i="${i}">${esc(l)}${I.chev}</button>`).join('')}</div>`, onOpen: (el, close) => el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { close(); items[+b.dataset.i][1](); }) }); };
       draw(); selBar();
+      if (A.teamPick && !D.isAll()) await A.teamPick.removed(box.querySelector('.ad-sc'));   // 「뺀 사람」 (27-teampick.js)
     },
   };
   async function remindLink(no) {

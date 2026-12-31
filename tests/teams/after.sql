@@ -43,13 +43,32 @@ insert into push_subscriptions(staff_id, endpoint, p256dh, auth) values (9, 'p9'
 insert into shifts(work_date, workplace, start_time, end_time) values ('2027-02-22','마츠리','',''), ('2027-02-22','시험점둘','','');
 insert into store_week(workplace, dow, open, day_need) select w, d, true, 3 from unnest(array['데빌','시험점']) w, generate_series(1, 7) d union all select w, 1, false, null from unnest(array['마츠리','시험점둘']) w;
 -- 메이트유가 서명한 표를 흉내 내 로그인 (열쇠는 base.sql 의 시험용 값). {token 이 있나, 누구}
-create function t_mateyou(sub text) returns text language plpgsql security definer set search_path to 'public' as $$
-declare v text := repeat('ab', 32); h text; p text; r record; k text := (select decrypted_secret from vault.decrypted_secrets where name = 'mateyou_link_secret');
+create function t_ticket(sub text) returns text language plpgsql security definer set search_path to 'public' as $$
+declare v text := repeat('ab', 32); h text; p text; k text := (select decrypted_secret from vault.decrypted_secrets where name = 'mateyou_link_secret');
 begin
   h := rtrim(translate(encode(convert_to('{"alg":"HS256"}', 'UTF8'), 'base64'), E'+/\n', '-_'), '=');
   p := rtrim(translate(encode(convert_to(json_build_object('iss','mateyou','aud','moetable','sub',sub,'pp',true,'jti',gen_random_uuid(),'state',left(_token_hash(v), 32),'exp',extract(epoch from now())::bigint + 60)::text, 'UTF8'), 'base64'), E'+/\n', '-_'), '=');
-  select * into r from mateyou_signin(h || '.' || p || '.' || rtrim(translate(encode(extensions.hmac(h || '.' || p, k, 'sha256'), 'base64'), E'+/\n', '-_'), '='), v);
+  return h || '.' || p || '.' || rtrim(translate(encode(extensions.hmac(h || '.' || p, k, 'sha256'), 'base64'), E'+/\n', '-_'), '=');
+end $$;
+create function t_mateyou(sub text) returns text language plpgsql security definer set search_path to 'public' as $$
+declare r record;
+begin
+  select * into r from mateyou_signin(t_ticket(sub), repeat('ab', 32));
   return coalesce(r.name, '없음') || '/' || (r.token is not null) || '/' || (r.link is not null) || coalesce('/' || r.err, '');
+end $$;
+-- 빠진 사람이 같은 메이트유로 새로 가입해 모든 팀을 하나씩 골라 봐요. {들어간 팀, 기다리나}. mid 는 메이트유로 들어온 뒤 가입하기 전에 하는 일
+create function t_comeback(sub text, mid text default null) returns text language plpgsql security definer set search_path to 'public' as $$
+declare r record; n record; t bigint;
+begin
+  select * into r from mateyou_signin(t_ticket(sub), repeat('ab', 32));
+  if r.link is null then return '새 가입이 아님 ' || coalesce(r.name, ''); end if;
+  if mid is not null then execute mid; end if;
+  select * into n from mateyou_join(r.link, '돌아온이');
+  if n.token is null then return '가입 못 함 ' || n.err; end if;
+  for t in select id from teams order by id loop
+    begin perform join_teams(n.id, n.token, array[t]); exception when others then if sqlerrm <> '고를 수 없는 팀이에요' then raise; end if; end;
+  end loop;
+  return coalesce((select string_agg(case when x.is_home then '본점' else '새 팀' end, ',' order by x.id) from team_members m join teams x on x.id = m.team_id where m.staff_id = n.id), '없음') || ' 기다림 ' || (select waiting from staff where id = n.id);
 end $$;
 -- PIN 을 다섯 번 틀린 뒤: PIN 로그인의 답과 메이트유 로그인의 답
 create function t_locked(nm text, pn text, sub text) returns text language plpgsql security definer set search_path to 'public' as $$
@@ -60,6 +79,13 @@ begin
   return (select locked from staff where name = nm) || '|' || e || '|' || t_mateyou(sub);
 end $$;
 insert into staff_sessions(token_hash, staff_id) select _token_hash('tk_' || r), i from (values ('super',1),('homeAdmin',2),('t2Admin',3),('homeStaff',4),('t2Staff',5),('dual',6),('waiting',7),('gone',9),('p10',10)) v(r, i);
+
+-- 메이트유로 로그인한 세션 (my_<이름>). 이름 · PIN 세션(tk_<이름>)과 견줘요
+update staff set mateyou_member_id = ('00000000-0000-0000-0000-0000000000' || lpad(id::text, 2, '0'))::uuid, mateyou_pin_tag = _mateyou_pin_tag(pin), mateyou_pp = true where id in (2, 4, 6, 7);
+insert into staff_sessions(token_hash, staff_id) select _token_hash('my_' || r), i from (values ('homeAdmin',2),('homeStaff',4),('dual',6),('waiting',7)) v(r, i);
+insert into mateyou_sessions select _token_hash('my_' || r) from unnest(array['homeAdmin','homeStaff','dual','waiting']) r;
+
+delete from team_removed; delete from team_removed_members;   -- 위에서 자료를 맞추느라 뺀 것
 
 create function t_targets() returns json language sql as $$
   select json_object_agg(k, j) from (select case when t.is_home then 'home' else 't2' end k, json_build_object('team', t.id,

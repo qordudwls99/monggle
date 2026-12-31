@@ -153,6 +153,7 @@
       if (l.date) o.view = 'day';
       else if (l.ym) { o.date = l.ym + '-01'; o.view = 'month'; }
     }
+    if (l.tab === 'admin' && l.staff_id && l.team && A.adm) return void A.adm.go('people', { team: l.team });   // 새 직원: 그 팀의 직원 화면
     A.go(l.tab, o);
   }
   function markPersonal(ids) {
