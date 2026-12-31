@@ -86,7 +86,7 @@
   async function bulk(k, l) {
     if (k === 'note') { notice(l); return; }
     if (k === 'unlock') { const x = l.filter(p => p.locked); if (!await A.confirm({ title: `${x.length}명의 잠금을 풀까요?`, ok: '잠금 풀기' })) return; await each(x, p => A.api.rpc('admin_unlock_staff', { p_admin_id: me().id, p_target_id: Number(p.id) }, { quiet: true })); return; }
-    if (k === 'out') { if (!await A.confirm({ title: `${l.length}명을 팀에서 뺄까요?`, text: X.OUT, ok: '빼기', danger: true })) return; await each(l, p => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: A.teamId(), p_target_id: Number(p.id), p_role: 'none' }, { quiet: true })); return; }
+    if (k === 'out') { if (!await A.confirm({ title: `${l.length}명을 팀에서 뺄까요?`, text: X.OUT, ok: '빼기', danger: true })) return; await each(l, p => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: A.teamId(), p_target_id: Number(p.id), p_role: 'none', p_keep_today: true }, { quiet: true })); return; }
     const ts = A.teams().filter(t => D.isAll() || t.id !== A.teamId());
     A.sheet({ title: '어느 팀에 넣을까요?', html: `<div class="menu-list">${ts.map(t => `<button class="menu-row" data-t="${t.id}">${A.nm(t.name)}${I.chev}</button>`).join('')}</div>`, onOpen: (el, close) => el.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => {
       close(); const t = ts.find(x => String(x.id) === b.dataset.t), x = l.filter(p => !A.store.roleIn(p, t.id)); if (!x.length) { A.toast('이미 모두 그 팀이에요'); return; }

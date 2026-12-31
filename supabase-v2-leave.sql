@@ -4,13 +4,15 @@
 -- 퇴사한 사람 = 팀이 하나도 없고, 팀을 기다리는 중(waiting)도 아니고, 종합 관리자도 아닌 사람. 판단은 _left() 에서만 해요
 --   막는 곳: _verify · _mateyou_verify · _req_teams (켜 둔 화면), staff_signin · mateyou_link (PIN), _mateyou_resolve · _mateyou_link_member (메이트유 로그인과 새 가입)
 --   막혔다는 글은 PIN 이 맞거나 메이트유로 본인이 확인된 뒤에만 나와요. 틀린 PIN 과 없는 이름은 지금과 같은 글이에요
--- 새로 생기는 것: _left · _left_member · _leave_team · _leave_lock · _shift_member(트리거), admin_leave_staff (종합 관리자)
+-- 새로 생기는 것: _left · _left_member · _leave_team · _leave_lock · _shift_member · _swap_member(트리거), admin_leave_staff (종합 관리자)
 -- 바뀌는 것
---   admin_set_member    팀에서 빼도 켜 둔 로그인을 지우지 않아요. 남은 팀이 없으면 막히고, 다른 팀에 넣으면 그대로 이어져요
+--   admin_set_member    팀에서 빼도 켜 둔 로그인을 지우지 않아요. 남은 팀이 없으면 막히고, 다른 팀에 넣으면 그대로 이어져요. p_keep_today 면 오늘 근무는 남겨요
+--   join_teams · admin_set_default_pin   퇴사와 동시에 부른 팀 고르기를 막고, 임시 PIN 을 퇴사한 사람에게는 정하지 않아요 (메이트유 연결이 끊기지 않게)
+--   _untrash            지난 근무는 그만둔 사람 것도 되돌릴 수 있어요
 --   admin_set_role      팀이 없는 종합 관리자는 팀을 정한 뒤에 내려요 (내리는 순간 로그인이 막히지 않게)
 --   admin_delete_staff  근무 기록이 있으면 지우지 않아요
---   shift_view · night_member_view  손님에게는 퇴사한 사람의 사진과 인스타가 비어요
---   shifts · night_members  오늘부터의 근무에는 그 팀 사람만 들어가요. 휴무를 풀며 되살리는 근무는 빈 자리로
+--   shift_view · night_member_view  손님에게는 퇴사한 사람의 사진과 인스타가 비어요. 지금 정의에서 두 칸만 바꿔서, 다른 파일이 고친 칸은 그대로예요
+--   shifts · night_members  오늘부터의 근무에는 그 팀 사람만 들어가요. 휴무를 풀며 되살리는 근무는 빈 자리로, 그 사람의 대타 글과 신청은 닫힌 채로
 --
 -- 먼저: supabase-v2-team-pick.sql, supabase-v2-admin.sql. 그 둘을 다시 넣으면 막은 것이 풀리니, 이 파일이 들어가 있으면 멈추게 했어요
 -- 순서: 이 파일 → notify → 화면. 되돌리기: 화면 먼저, 그다음 supabase-v2-leave-rollback.sql
@@ -257,17 +259,21 @@ begin
 end; $function$;
 revoke all on function public._leave_team(bigint, bigint, date) from public, anon, authenticated;
 
-CREATE OR REPLACE FUNCTION public.admin_set_member(p_admin_id bigint, p_pin text, p_team bigint, p_target_id bigint, p_role text)
+-- 인자가 하나 늘어서 옛 모양을 지우고 다시 만들어요. 옛 화면은 다섯만 보내도 돼요
+drop function if exists public.admin_set_member(bigint, text, bigint, bigint, text);
+CREATE OR REPLACE FUNCTION public.admin_set_member(p_admin_id bigint, p_pin text, p_team bigint, p_target_id bigint, p_role text, p_keep_today boolean DEFAULT false)
  RETURNS text
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v staff; t bigint; s staff; cur text; others int; np text; today date := ((now() at time zone 'Asia/Seoul') - interval '6 hours')::date;
+declare v staff; t bigint; s staff; cur text; others int; np text; x bigint; upto date := ((now() at time zone 'Asia/Seoul') - interval '6 hours')::date + coalesce(p_keep_today, false)::int;   -- 이날부터 비워요
 begin
   v := _need_admin(p_admin_id, p_pin); t := _admin_team(v, p_team);
   if p_role is null or p_role not in ('none','staff','admin') then raise exception '역할이 올바르지 않습니다'; end if;
-  if p_role = 'none' then perform _leave_lock(t, p_target_id, today); end if;
+  if p_role = 'none' then
+    for x in select id from teams where id = t or not exists (select 1 from team_members where staff_id = p_target_id and team_id <> t) order by id loop perform _leave_lock(x, p_target_id, upto); end loop;
+  end if;
   select * into s from staff where id = p_target_id for update;
   select role into cur from team_members where team_id = t and staff_id = p_target_id;
   select count(*) into others from team_members where staff_id = p_target_id and team_id <> t;
@@ -279,7 +285,9 @@ begin
   if p_role = 'none' then
     if cur is null then return null; end if;
     -- 켜 둔 로그인은 지우지 않아요. 남은 팀이 없으면 _left 가 막고, 다른 팀에 넣으면 그대로 이어져요
-    perform _leave_team(t, p_target_id, today);
+    perform _leave_team(t, p_target_id, upto);
+    -- 마지막 팀이면 퇴사와 같아요. 예전에 빠진 팀에 남은 앞날 근무까지 비워요
+    if others = 0 and not s.is_admin then for x in select id from teams where id <> t order by id loop perform _leave_team(x, p_target_id, upto); end loop; end if;
     perform _log(v, t, 'member_out', jsonb_build_object('s', p_target_id));
     return null;
   end if;
@@ -290,22 +298,23 @@ begin
   if cur is distinct from p_role then perform _log(v, t, case when cur is null then 'member_in' when p_role = 'admin' then 'member_admin' else 'member_staff' end, jsonb_build_object('s', p_target_id, 'r', p_role)); end if;
   return np;
 end; $function$;
+revoke all on function public.admin_set_member(bigint, text, bigint, bigint, text, boolean) from public;
+grant execute on function public.admin_set_member(bigint, text, bigint, bigint, text, boolean) to anon, authenticated, service_role;
 
 -- 퇴사 처리: 모든 팀에서 한 번에. p_keep_today 면 오늘 근무는 남겨요
 create or replace function public.admin_leave_staff(p_admin_id bigint, p_pin text, p_target_id bigint, p_keep_today boolean default false)
 returns void language plpgsql security definer set search_path to 'public' as $function$
-declare v staff; s staff; t bigint; today date := ((now() at time zone 'Asia/Seoul') - interval '6 hours')::date;
+declare v staff; s staff; t bigint; upto date := ((now() at time zone 'Asia/Seoul') - interval '6 hours')::date + coalesce(p_keep_today, false)::int;
 begin
   v := _need_super(p_admin_id, p_pin);
   if p_target_id = v.id then raise exception '본인은 퇴사 처리할 수 없어요'; end if;
-  for t in select team_id from team_members where staff_id = p_target_id order by team_id loop perform _leave_lock(t, p_target_id, today); end loop;
+  for t in select id from teams order by id loop perform _leave_lock(t, p_target_id, upto); end loop;
   select * into s from staff where id = p_target_id for update;
   if s.id is null then raise exception '직원을 찾을 수 없습니다'; end if;
   if s.is_admin then raise exception '종합 관리자 권한을 먼저 내려 주세요'; end if;
   perform _log_person(v, s.id, 'leave');
-  for t in select team_id from team_members where staff_id = s.id order by team_id loop
-    perform _leave_team(t, s.id, today + case when p_keep_today then 1 else 0 end);
-  end loop;
+  -- 지금 속한 팀만이 아니라 모든 팀. 예전에 빠진 팀에 앞날 근무가 남아 있을 수도 있어요
+  for t in select id from teams order by id loop perform _leave_team(t, s.id, upto); end loop;
   update staff set waiting = false where id = s.id and waiting;   -- 팀을 기다리던 사람도 돌려보낼 수 있어요
   delete from staff_sessions where staff_id = s.id;
 end; $function$;
@@ -358,54 +367,124 @@ begin
   if tg_op = 'UPDATE' and new.staff_id is not distinct from old.staff_id and new.work_date = old.work_date and new.workplace = old.workplace then return new; end if;
   perform 1 from staff where id = new.staff_id for key share;   -- 빼는 중이면 끝날 때까지 기다렸다가 다시 봐요
   if _works_at(new.staff_id, new.workplace) then return new; end if;
-  if tg_table_name = 'shifts' and exists (select 1 from closure_shift_backup b where b.shift_id = new.id) then new.staff_id := null; new.status := 'confirmed'; return new; end if;
+  if tg_table_name = 'shifts' and exists (select 1 from closure_shift_backup b where b.shift_id = new.id) then
+    -- 「오늘 남기기」로 남긴 근무: 그만둔 뒤에 닫은 휴무에 그 사람 이름으로 담겨 있으면 그대로 돌려놔요
+    if new.work_date = ((now() at time zone 'Asia/Seoul') - interval '6 hours')::date and exists (select 1 from closure_shift_backup b join stores s on s.name = b.workplace join team_removed r on r.team_id = s.team_id and r.staff_id = new.staff_id where b.shift_id = new.id and r.removed_at <= b.closed_at) then return new; end if;
+    new.staff_id := null; new.status := 'confirmed'; return new;
+  end if;
   raise exception '직원을 찾을 수 없습니다';
 end; $function$;
 revoke all on function public._shift_member() from public, anon, authenticated;
 create or replace trigger shifts_member before insert or update of staff_id, work_date, workplace on public.shifts for each row execute function public._shift_member();
 create or replace trigger night_members_member before insert or update of staff_id, work_date, workplace on public.night_members for each row execute function public._shift_member();
 
+-- 되살리는 대타 글과 신청: 그 근무가 본인 것이 아니거나 그 팀 사람이 아니면 닫힌 채로 (휴무 풀기, 표 되돌리기)
+create or replace function public._swap_member() returns trigger language plpgsql security definer set search_path to 'public' as $function$
+begin
+  if new.status <> 'open' then return new; end if;
+  if tg_table_name = 'swap_requests' then
+    if not exists (select 1 from shifts where id = new.shift_id and staff_id = new.requester_id) then new.status := 'cancelled'; new.resolved_at := now(); end if;
+  elsif not exists (select 1 from staff where id = new.applicant_id and is_admin) and not exists (select 1 from shifts h where h.id = new.shift_id and _works_at(new.applicant_id, h.workplace)) then new.status := 'rejected';
+  end if;
+  return new;
+end; $function$;
+revoke all on function public._swap_member() from public, anon, authenticated;
+create or replace trigger swap_requests_member before insert on public.swap_requests for each row execute function public._swap_member();
+create or replace trigger slot_applications_member before insert on public.slot_applications for each row execute function public._swap_member();
+
+CREATE OR REPLACE FUNCTION public._untrash(p_k text, p_id bigint, p_team bigint)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare b shift_trash; sid bigint;
+begin
+  select * into b from shift_trash where k = p_k and row_id = p_id and team_id = p_team for update;
+  if b.row_id is null then raise exception '되돌릴 근무를 찾을 수 없어요'; end if;
+  if not exists (select 1 from stores where name = b.row->>'workplace' and team_id = p_team) then raise exception '근무지가 올바르지 않습니다'; end if;
+  sid := nullif(b.row->>'staff_id', '')::bigint;
+  -- 지난 근무는 그 사이 그만둔 사람 것도 돌아와요. 오늘부터는 지금 그 팀 사람만
+  if sid is not null and not exists (select 1 from staff where id = sid and ((b.row->>'work_date')::date < ((now() at time zone 'Asia/Seoul') - interval '6 hours')::date or exists (select 1 from team_members where team_id = p_team and staff_id = sid))) then raise exception '직원을 찾을 수 없습니다'; end if;
+  if p_k = 'n' then
+    insert into night_members overriding system value select x.* from jsonb_populate_record(null::night_members, b.row) x;
+  else
+    insert into shifts overriding system value select x.* from jsonb_populate_record(null::shifts, b.row) x;
+    if b.auto then insert into auto_slots values (p_id) on conflict do nothing; end if;
+    insert into slot_applications overriding system value select x.* from jsonb_array_elements(b.apps) e cross join lateral jsonb_populate_record(null::slot_applications, e) x
+      where exists (select 1 from staff s where s.id = x.applicant_id) on conflict do nothing;
+    insert into swap_requests overriding system value select x.* from jsonb_array_elements(b.swaps) e cross join lateral jsonb_populate_record(null::swap_requests,
+        e || case when exists (select 1 from staff s where s.id = nullif(e->>'taker_id', '')::bigint) then '{}'::jsonb else '{"taker_id": null}'::jsonb end) x
+      where exists (select 1 from staff s where s.id = x.requester_id) on conflict do nothing;
+    insert into swap_comments overriding system value select x.* from jsonb_array_elements(b.comments) e cross join lateral jsonb_populate_record(null::swap_comments,
+        e || case when exists (select 1 from staff s where s.id = nullif(e->>'author_id', '')::bigint) then '{}'::jsonb else '{"author_id": null}'::jsonb end) x
+      where exists (select 1 from swap_requests r where r.id = x.request_id) on conflict do nothing;
+    update shifts set status = 'confirmed' where id = p_id and status = 'seeking_sub' and not exists (select 1 from swap_requests r where r.shift_id = p_id and r.status = 'open');
+  end if;
+  delete from shift_trash where k = p_k and row_id = p_id;
+end; $function$;
+
+CREATE OR REPLACE FUNCTION public.join_teams(p_staff_id bigint, p_pin text, p_teams bigint[])
+ RETURNS bigint[]
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v staff; want bigint[]; t bigint; got bigint[] := '{}';
+begin
+  v := _mateyou_verify(p_staff_id, p_pin);
+  if v.id is null then raise exception '메이트유로 다시 로그인해 주세요'; end if;
+  perform 1 from staff where id = v.id for update;   -- 두 번 눌러도 알림은 한 번
+  if (_mateyou_verify(p_staff_id, p_pin)).id is null then raise exception '메이트유로 다시 로그인해 주세요'; end if;   -- 기다리는 사이 퇴사 처리됐을 수 있어요
+  want := array(select distinct x from unnest(p_teams) x where not exists (select 1 from team_members m where m.team_id = x and m.staff_id = v.id));
+  if exists (select 1 from unnest(want) x where x is null or x not in (select _pick_teams(v.id))) then raise exception '고를 수 없는 팀이에요'; end if;
+  foreach t in array want loop
+    insert into team_members(team_id, staff_id, role, added_by) values (t, v.id, 'staff', v.id) on conflict do nothing;
+    if found then
+      got := got || t;
+      perform _add_notifications(array(select s.id from staff s where s.id <> v.id and (s.is_admin or exists (select 1 from team_members m where m.team_id = t and m.staff_id = s.id and m.role = 'admin'))),
+        'team_joined', '새 직원', format('%s님이 %s에 들어왔어요', v.name, (select name from teams where id = t)), jsonb_build_object('tab', 'admin', 'team', t, 'staff_id', v.id));
+    end if;
+  end loop;
+  if not exists (select 1 from team_members where staff_id = v.id) then raise exception '팀을 골라 주세요'; end if;
+  update staff set waiting = false where id = v.id and waiting;
+  insert into team_choices(staff_id) values (v.id) on conflict do nothing;
+  return got;
+end; $function$;
+
+CREATE OR REPLACE FUNCTION public.admin_set_default_pin(p_admin_id bigint, p_pin text, p_new_pin text)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v staff; np text; n integer;
+begin
+  v := _need_super(p_admin_id, p_pin);
+  np := nullif(trim(p_new_pin), '');
+  if np is null or np !~ '^\d{6}$' then raise exception '임시 PIN은 6자리 숫자로 입력하세요'; end if;
+  update staff set pin = np, failed_attempts = 0, locked = false, pin_temp = true where pin is null and not _left(staff);
+  get diagnostics n = row_count;
+  perform _log(v, null, 'default_pin', jsonb_build_object('c', n));
+  return n;
+end; $function$;
+
 -- 손님에게는 퇴사한 사람의 사진과 인스타를 주지 않아요. 이름과 근무는 그대로예요 (대표님 2026-12-31). 지운 것이 아니라 다시 넣으면 돌아와요. 로그인한 직원에게는 그대로 보여요
--- 조건은 _left 와 같아요. 줄마다 부르지 않게 풀어서 적었어요
-create or replace view public.shift_view with (security_barrier = true) as
- SELECT sh.id,
-    sh.work_date,
-    sh.workplace,
-    sh.start_time,
-    sh.end_time,
-    sh.status,
-    sh.memo,
-    sh.staff_id,
-    st.name AS staff_name,
-    sh.guest_name,
-    COALESCE(st.name, sh.guest_name) AS display_name,
-    ((sh.staff_id IS NULL) AND (sh.guest_name IS NOT NULL) AND sh.show_guest) AS is_guest,
-    case when g.signed or st.is_admin or st.waiting or exists (select 1 from team_members m where m.staff_id = st.id) then st.instagram end AS staff_instagram,
-    case when g.signed or st.is_admin or st.waiting or exists (select 1 from team_members m where m.staff_id = st.id) then st.avatar_url end AS staff_avatar,
-    sh.show_guest
-   FROM (((shifts sh
-     LEFT JOIN staff st ON ((st.id = sh.staff_id)))
-     JOIN _req_scope() g(name, team_id, adm, signed, month_default_public) ON ((g.name = sh.workplace)))
-     LEFT JOIN team_months tm ON (((tm.team_id = g.team_id) AND (tm.ym = to_char((sh.work_date)::timestamp with time zone, 'YYYY-MM'::text)))))
-  WHERE (g.adm OR COALESCE(tm.published, (g.month_default_public AND (to_char((sh.work_date)::timestamp with time zone, 'YYYY-MM'::text) <= _open_until()))));
-create or replace view public.night_member_view with (security_barrier = true) as
- SELECT nm.id,
-    nm.work_date,
-    nm.workplace,
-    nm.staff_id,
-    COALESCE(st.name, nm.member_name) AS member_name,
-    case when g.signed or st.is_admin or st.waiting or exists (select 1 from team_members m where m.staff_id = st.id) then st.avatar_url end AS avatar,
-    case when g.signed or st.is_admin or st.waiting or exists (select 1 from team_members m where m.staff_id = st.id) then st.instagram end AS instagram,
-    ((nm.staff_id IS NULL) AND nm.show_guest) AS is_guest,
-    nm.show_guest,
-    nm.start_time,
-    nm.end_time
-   FROM (((night_members nm
-     LEFT JOIN staff st ON ((st.id = nm.staff_id)))
-     JOIN _req_scope() g(name, team_id, adm, signed, month_default_public) ON ((g.name = nm.workplace)))
-     LEFT JOIN team_months tm ON (((tm.team_id = g.team_id) AND (tm.ym = to_char((nm.work_date)::timestamp with time zone, 'YYYY-MM'::text)))))
-  WHERE (g.adm OR COALESCE(tm.published, (g.month_default_public AND (to_char((nm.work_date)::timestamp with time zone, 'YYYY-MM'::text) <= _open_until()))))
-  ORDER BY nm.id;
+-- 조건은 _left 와 같아요. 줄마다 부르지 않게 풀어서 적었어요. 지금 DB 의 정의에서 두 칸만 바꾸고, 모르는 모양이면 멈춰요
+do $do$
+declare v text; c text; d text;
+begin
+  foreach v in array array['shift_view', 'night_member_view'] loop
+    d := pg_get_viewdef(('public.' || v)::regclass);
+    if position('(m.staff_id = st.id)' in d) > 0 then continue; end if;   -- 이미 바꿨어요
+    foreach c in array array['st.instagram', 'st.avatar_url'] loop
+      if d !~ (replace(c, '.', '\.') || '( AS \w+)?,') or length(d) - length(replace(d, c, '')) <> length(c) then raise exception '% 의 정의가 기대와 달라서 멈췄어요', v; end if;
+      d := regexp_replace(d, replace(c, '.', '\.') || '( AS \w+)?,', 'CASE WHEN g.signed OR st.is_admin OR st.waiting OR EXISTS (SELECT 1 FROM team_members m WHERE m.staff_id = st.id) THEN ' || c || ' END AS '
+        || case when c = 'st.avatar_url' then case v when 'shift_view' then 'staff_avatar' else 'avatar' end else case v when 'shift_view' then 'staff_instagram' else 'instagram' end end || ',');
+    end loop;
+    execute format('create or replace view public.%I with (security_barrier = true) as ', v) || d;
+  end loop;
+end $do$;
 -- 같은 이름 받기(supabase-v2-same-name.sql)가 들어 있으면, 위에서 새로 쓴 로그인 함수에 그쪽 줄(PIN 을 쓰는 사람만 찾기)을 다시 넣어요. 빠지면 같은 이름이 있는 사람이 PIN 으로 못 들어와요
 do $do$
 declare r record; d text;
@@ -416,6 +495,8 @@ begin
       d := pg_get_functiondef(r.f::regprocedure); if length(d) - length(replace(d, r.a, '')) <> length(r.a) then raise exception '% 의 정의가 기대와 달라요', r.f; end if;
       execute replace(d, r.a, r.b);
     end loop;
+    -- 임시 PIN 한 번에 정하기도 그쪽 조건으로 (메이트유로 들어온 사람과 같은 이름은 건너뛰기)
+    d := pg_get_functiondef('public.admin_set_default_pin(bigint,text,text)'::regprocedure); execute regexp_replace(d, 'pin_temp = true where [^;]*;', 'pin_temp = true where _pin_bulk(staff);');
     create or replace function public._gone(s staff) returns boolean language sql stable security definer set search_path to 'public' as 'select _left(s)';
   end if;
 end $do$;

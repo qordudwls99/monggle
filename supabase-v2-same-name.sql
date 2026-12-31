@@ -107,12 +107,14 @@ select pg_temp.sn_patch($q$public.admin_rename_staff(bigint,text,bigint,text)$q$
 select pg_temp.sn_patch($q$public.admin_rename_staff(bigint,text,bigint,text)$q$, $q$set name = trim(p_name) where$q$, $q$set name = normalize(trim(p_name), NFC) where$q$);
 
 -- ── 5. PIN 없는 직원에게 한 번에: 메이트유로 들어온 사람은 PIN 이 필요 없고, 생기면 연결이 끊겨요. 그만둔 사람도 빼요 ──
-do $do$ declare d text := pg_get_functiondef('public.admin_set_default_pin(bigint,text,text)'::regprocedure); begin   -- 되돌린 적이 있으면 풀어 쓴 모양이에요
-  if position('normalize(o.name, NFC)' in d) > 0 then execute regexp_replace(regexp_replace(d, 'not (false|_left\(staff\))\n', E'not _gone(staff)\n'), 'not (false|_left\(o\)) and', 'not _gone(o) and'); end if;
+create or replace function public._pin_bulk(s staff) returns boolean language sql stable security definer set search_path to 'public' as $function$
+  select s.pin is null and not (s.mateyou_member_id is not null and s.mateyou_pin_tag is not distinct from _mateyou_pin_tag(s.pin)) and not _gone(s)
+     and not exists (select 1 from staff o where o.id <> s.id and normalize(o.name, NFC) = normalize(s.name, NFC) and not _gone(o) and (o.pin is not null or o.id < s.id));
+$function$;
+do $do$ declare d text := pg_get_functiondef('public.admin_set_default_pin(bigint,text,text)'::regprocedure); begin
+  if (select count(*) from regexp_matches(d, 'pin_temp = true where [^;]*;', 'g')) <> 1 then raise exception 'admin_set_default_pin 의 정의가 기대와 달라서 고치지 않았어요'; end if;
+  execute regexp_replace(d, 'pin_temp = true where [^;]*;', 'pin_temp = true where _pin_bulk(staff);');
 end $do$;
-select pg_temp.sn_patch($q$public.admin_set_default_pin(bigint,text,text)$q$, $q$pin_temp = true where pin is null;$q$, $q$pin_temp = true
-   where pin is null and not (mateyou_member_id is not null and mateyou_pin_tag is not distinct from _mateyou_pin_tag(pin)) and not _gone(staff)
-     and not exists (select 1 from staff o where o.id <> staff.id and normalize(o.name, NFC) = normalize(staff.name, NFC) and not _gone(o) and (o.pin is not null or o.id < staff.id));$q$);
 
 -- ── 6. 구분 글 ── 내가 볼 수 있는 사람 가운데 이름이 같은 사람만. 같은 이름이 없으면 빈 답
 -- 매장은 shift_view 로 읽어서 볼 수 없는 매장과 공개 전 달은 나오지 않아요. 팀을 기다리는 사람은 종합 관리자에게만 나와요 (팀 관리자에게는 이름만)
@@ -174,7 +176,7 @@ begin
 end; $function$;
 
 -- ── 8. 권한 ──
-revoke all on function public._staff_pin_seat(), public._gone(staff) from public, anon, authenticated;
+revoke all on function public._staff_pin_seat(), public._gone(staff), public._pin_bulk(staff) from public, anon, authenticated;
 do $do$
 declare r record;
 begin

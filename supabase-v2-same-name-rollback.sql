@@ -1,5 +1,5 @@
 -- 같은 이름 받기를 통째로 되돌려요. 같은 이름이 하나라도 있으면 멈춰요 (예전 제약을 걸 수 없고, 예전 로그인은 PIN 쓰는 사람을 막아요). 그때는 supabase-v2-same-name-stop.sql
--- 새 화면은 이 함수들이 없어도 예전처럼 움직여요. admin_set_default_pin 은 고친 채로 둬요 (예전 것은 메이트유 연결을 끊어요)
+-- 새 화면은 이 함수들이 없어도 예전처럼 움직여요. 「PIN 없는 직원 임시 PIN」이 메이트유 연결을 끊는 것도 예전으로 돌아가요
 begin;
 set local lock_timeout = '5s';
 lock table public.staff in share row exclusive mode;
@@ -28,11 +28,10 @@ select pg_temp.sn_patch($q$public.admin_add_staff(bigint,text,text,text,boolean,
 select pg_temp.sn_patch($q$public.admin_rename_staff(bigint,text,bigint,text)$q$, $q$where normalize(name, NFC) = normalize(trim(p_name), NFC) and id <> p_target_id$q$, $q$where name = trim(p_name) and id <> p_target_id$q$);
 select pg_temp.sn_patch($q$public.admin_rename_staff(bigint,text,bigint,text)$q$, $q$'n', normalize(trim(p_name), NFC)$q$, $q$'n', trim(p_name)$q$);
 select pg_temp.sn_patch($q$public.admin_rename_staff(bigint,text,bigint,text)$q$, $q$set name = normalize(trim(p_name), NFC) where$q$, $q$set name = trim(p_name) where$q$);
--- admin_set_default_pin 은 고친 채로 두되, 없어질 함수(_gone)만 풀어 써요
-do $do$ declare d text := pg_get_functiondef('public.admin_set_default_pin(bigint,text,text)'::regprocedure); y text := case when to_regprocedure('public._left(staff)') is null then 'false' end; begin
-  execute replace(replace(d, '_gone(staff)', coalesce(y, '_left(staff)')), '_gone(o)', coalesce(y, '_left(o)'));
+do $do$ declare d text := pg_get_functiondef('public.admin_set_default_pin(bigint,text,text)'::regprocedure); begin
+  execute replace(d, 'pin_temp = true where _pin_bulk(staff);', case when to_regprocedure('public._left(staff)') is null then 'pin_temp = true where pin is null;' else 'pin_temp = true where pin is null and not _left(staff);' end);
 end $do$;
-drop function if exists public._staff_pin_seat(), public.mateyou_join_same(text, text, boolean), public.admin_rename_same(bigint, text, bigint, text, boolean), public.same_names(), public.admin_merge_staff(bigint, text, bigint, bigint), public._gone(staff);
+drop function if exists public._staff_pin_seat(), public.mateyou_join_same(text, text, boolean), public.admin_rename_same(bigint, text, bigint, text, boolean), public.same_names(), public.admin_merge_staff(bigint, text, bigint, bigint), public._gone(staff), public._pin_bulk(staff);
 drop index if exists public.staff_name_pin_key;
 notify pgrst, 'reload schema';
 commit;
