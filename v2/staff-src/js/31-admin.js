@@ -640,12 +640,14 @@
   const teamsSec = list => list.length ? `<section class="sec ad-sec" id="adTeams"><div class="sec-h"><h2>팀</h2></div><div class="menu-list">${list.map(t => mrow(`data-tm="${t.id}"`, esc(t.name), `${(t.stores || []).map(esc).join(', ') || '매장 없음'}<br>직원 ${t.members} · 관리자 ${t.admins}<br>${t.is_home ? 'moetable.com' : t.slug ? 'moetable.com/' + esc(t.slug) : '주소 없음'}`)).join('')}</div></section>` : '';
   function bindTeams(el, list) { el.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => openTeam(list.find(t => String(t.id) === b.dataset.tm))); }
   function openTeam(t) {
-    let busy = false;
+    let busy = false, home = !!t.on_home;
     const F = [['name', '이름', 20, ''], ...(t.is_home ? [] : [['slug', '손님 주소 moetable.com/', 20, '영어 소문자, 숫자'], ['title', '링크 제목', 40, ''], ['og_text', '링크 설명', 120, ''], ['og_image', '링크 그림 주소', 300, 'https://'], ['icon_url', '아이콘 주소', 300, 'https://']])];
-    A.sheet({ title: t.name, html: F.map(([k, l, n, p]) => `<label class="fld-l">${l}<input class="fld" data-k="${k}" maxlength="${n}" autocomplete="off" autocapitalize="none" value="${esc(t[k] || '')}" placeholder="${p}"></label>`).join('') + '<p class="sheet-err" hidden></p>',
+    A.sheet({ title: t.name, html: F.map(([k, l, n, p]) => `<label class="fld-l">${l}<input class="fld" data-k="${k}" maxlength="${n}" autocomplete="off" autocapitalize="none" value="${esc(t[k] || '')}" placeholder="${p}"></label>`).join('') + (t.is_home ? '' : '<div class="fld-l">본점 주소에도 보이기<div class="seg" role="group" aria-label="본점 주소에도 보이기"><button type="button" data-h="0">아니요</button><button type="button" data-h="1">예</button></div></div>') + '<p class="sheet-err" hidden></p>',
+      onOpen: el => { const bs = el.querySelectorAll('[data-h]'), paint = () => bs.forEach(b => { const on = (b.dataset.h === '1') === home; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); bs.forEach(b => b.onclick = () => { home = b.dataset.h === '1'; paint(); }); paint(); },
       actions: [{ label: '취소' }, { label: '저장', kind: 'primary', onClick: async (close, el) => {
         if (busy) return;
         const patch = {}; F.forEach(([k]) => { const v = el.querySelector(`[data-k="${k}"]`).value.trim(); if (v !== (t[k] || '')) patch[k] = v; });
+        if (home !== !!t.on_home) patch.on_home = home;
         if (!Object.keys(patch).length) { close(); return; }
         busy = true; const r = await A.api.rpc('admin_update_team', { p_admin_id: me().id, p_team: t.id, p_patch: patch }); busy = false;
         if (r === false) return;

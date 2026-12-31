@@ -31,6 +31,7 @@ create table if not exists public.teams (
   og_image   text check (og_image ~ '^https://'),
   icon_url   text check (icon_url ~ '^https://'),
   month_default_public boolean not null default false,     -- 줄이 없는 달을 공개로 볼지. 본점팀만 true, 그것도 _open_until() 까지만
+  on_home    boolean not null default false,              -- 본점 주소의 손님에게도 이 팀 매장을 보여 줘요. 직원 자료는 켜도 나뉘어요
   created_at timestamptz not null default now()
 );
 create unique index if not exists teams_one_home on public.teams (is_home) where is_home;
@@ -66,13 +67,16 @@ create index if not exists stores_team_idx on public.stores (team_id);
 
 -- ── 2. 처음 넣기 (한 번만) ──
 do $do$
-declare h bigint; o bigint;
+declare h bigint; o bigint; seen boolean; sl text; ym0 text := to_char((now() at time zone 'Asia/Seoul') - interval '6 hours', 'YYYY-MM');
 begin
   if exists (select 1 from teams) then return; end if;
   insert into teams(name, is_home, month_default_public) values ('본점팀', true, true) returning id into h;
   update stores set team_id = h where code in ('devil', 'maid', 'matsuri');
   if exists (select 1 from stores where team_id is null) then
-    insert into teams(name) values ('팀 2') returning id into o;
+    -- 이미 손님에게 열려 있던 매장이면 지금 보이는 그대로 이어받아요: 본점 주소에도 보이고, 새 주소는 매장 코드
+    select bool_or(not hidden), min(code) filter (where not hidden) into seen, sl from stores where team_id is null;
+    insert into teams(name, on_home) values ('팀 2', coalesce(seen, false)) returning id into o;
+    begin update teams set slug = sl where id = o; exception when check_violation then null; end;   -- 주소로 못 쓰는 코드면 비워 둬요
     update stores set team_id = o where team_id is null;
   end if;
   -- 근무가 있는 팀에 넣고, 근무가 없는 사람은 본점팀. 다른 팀 근무만 있는 사람은 그 팀에만
@@ -87,6 +91,9 @@ begin
     on conflict (team_id, staff_id) do update set role = 'admin';
   insert into team_months(team_id, ym, published, submit_open, updated_at)
     select h, ym, published, submit_open, updated_at from schedule_status;
+  -- 열려 있던 새 매장은 이번 달부터의 공개 · 제출 상태도 그대로
+  if seen then insert into team_months(team_id, ym, published, submit_open, updated_at) select o, ym, published, submit_open, updated_at from schedule_status where ym >= ym0; end if;
+  -- 새 매장을 고른 답은 새 팀 것이 돼요. 그 사람이 새 팀에 없으면 아무에게도 안 보인 채 남아 있다가, 새 팀에 들면 보여요
   update submission_answers a set team_id = coalesce(
     (select s.team_id from stores s where s.name = a.choice),
     (select s.team_id from submission_night_q q join stores s on s.name = q.workplace where a.qkey = 'n:' || q.id), h);
@@ -206,8 +213,9 @@ begin
       from teams t left join team_members m on m.team_id = t.id and m.staff_id = s.id
      where s.is_admin or m.staff_id is not null;
   else
-    return query select t.id, false, false, null::bigint, true from teams t
-     where case when sl is null then t.is_home else t.slug = sl end
+    -- 기본 팀(옛 화면이 읽는 달 상태)은 언제나 하나: 주소를 연 팀, 주소가 없으면 본점팀
+    return query select t.id, false, false, null::bigint, sl is not null or t.is_home from teams t
+     where case when sl is null then t.is_home or t.on_home else t.slug = sl end
        and exists (select 1 from stores x where x.team_id = t.id and not x.hidden);
   end if;
 end; $function$;
@@ -1605,12 +1613,12 @@ begin
   return np;
 end; $function$;
 create or replace function public.admin_teams(p_admin_id bigint, p_pin text)
-returns table(id bigint, name text, is_home boolean, slug text, title text, og_text text, og_image text, icon_url text, members bigint, admins bigint, stores text[])
+returns table(id bigint, name text, is_home boolean, slug text, title text, og_text text, og_image text, icon_url text, on_home boolean, members bigint, admins bigint, stores text[])
 language plpgsql security definer set search_path to 'public' as $function$
 #variable_conflict use_column
 begin
   perform _need_super(p_admin_id, p_pin);
-  return query select t.id, t.name, t.is_home, t.slug, t.title, t.og_text, t.og_image, t.icon_url,
+  return query select t.id, t.name, t.is_home, t.slug, t.title, t.og_text, t.og_image, t.icon_url, t.on_home,
     (select count(*) from team_members m where m.team_id = t.id), (select count(*) from team_members m where m.team_id = t.id and m.role = 'admin'),
     array(select s.name from stores s where s.team_id = t.id order by s.sort)
     from teams t order by t.is_home desc, t.id;
@@ -1632,7 +1640,8 @@ begin
         title    = case when p_patch ? 'title' then nullif(btrim(p_patch->>'title'), '') else title end,
         og_text  = case when p_patch ? 'og_text' then nullif(btrim(p_patch->>'og_text'), '') else og_text end,
         og_image = case when p_patch ? 'og_image' then nullif(btrim(p_patch->>'og_image'), '') else og_image end,
-        icon_url = case when p_patch ? 'icon_url' then nullif(btrim(p_patch->>'icon_url'), '') else icon_url end
+        icon_url = case when p_patch ? 'icon_url' then nullif(btrim(p_patch->>'icon_url'), '') else icon_url end,
+        on_home  = case when p_patch ? 'on_home' then not is_home and coalesce((p_patch->>'on_home')::boolean, false) else on_home end
       where id = t.id;
   exception when unique_violation then raise exception '이미 쓰는 이름이나 주소예요';
     when check_violation or not_null_violation then raise exception '쓸 수 없는 글자가 있어요'; end;

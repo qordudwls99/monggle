@@ -52,6 +52,7 @@
   const teamKey = () => 'team:' + (A.session ? A.session.id : '');
   function setTeams(rows) {
     A.teamsLive = !!rows; teams = rows || [];
+    if (!A.session) teams = teams.filter(t => t.is_home);                                       // 로그인 전에는 손님처럼: 본점 주소에 보이는 매장을 팀 구분 없이 한 줄로
     if (teamUser !== teamKey()) { teamUser = teamKey(); team = 0; }                             // 다른 사람이 로그인
     let saved = 0; try { saved = Number(localStorage.getItem(teamKey())) || 0; } catch (e) { /* 저장소를 못 쓰면 기본 팀 */ }
     const has = id => teams.some(t => t.id === id);
@@ -59,7 +60,7 @@
   }
   const teamRow = (id = team) => teams.find(t => t.id === id) || null;
   const teamOf = wp => A.teamsLive ? (STORES.get(wp) || {}).team_id || 0 : 0;
-  const inCurrent = wp => !A.teamsLive || teamOf(wp) === team;
+  const inCurrent = wp => !A.teamsLive || !A.session || teamOf(wp) === team;
   const monthDefault = id => A.teamsLive ? !!(teamRow(id) || {}).month_default_public : true;
   const teamArg = () => A.teamsLive ? { p_team: team } : {};                                  // 팀을 받는 rpc 에. 옛 DB 에는 보내지 않아요
   const isSuper = () => !!(A.session && A.session.is_admin);

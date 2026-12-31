@@ -1700,6 +1700,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const teamKey = () => 'team:' + (A.session ? A.session.id : '');
   function setTeams(rows) {
     A.teamsLive = !!rows; teams = rows || [];
+    if (!A.session) teams = teams.filter(t => t.is_home);                                       // 로그인 전에는 손님처럼: 본점 주소에 보이는 매장을 팀 구분 없이 한 줄로
     if (teamUser !== teamKey()) { teamUser = teamKey(); team = 0; }                             // 다른 사람이 로그인
     let saved = 0; try { saved = Number(localStorage.getItem(teamKey())) || 0; } catch (e) { /* 저장소를 못 쓰면 기본 팀 */ }
     const has = id => teams.some(t => t.id === id);
@@ -1707,7 +1708,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
   const teamRow = (id = team) => teams.find(t => t.id === id) || null;
   const teamOf = wp => A.teamsLive ? (STORES.get(wp) || {}).team_id || 0 : 0;
-  const inCurrent = wp => !A.teamsLive || teamOf(wp) === team;
+  const inCurrent = wp => !A.teamsLive || !A.session || teamOf(wp) === team;
   const monthDefault = id => A.teamsLive ? !!(teamRow(id) || {}).month_default_public : true;
   const teamArg = () => A.teamsLive ? { p_team: team } : {};                                  // 팀을 받는 rpc 에. 옛 DB 에는 보내지 않아요
   const isSuper = () => !!(A.session && A.session.is_admin);
@@ -5150,6 +5151,35 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   A.guide = { after, hold, run, open };
 }
 
+// ── js/25-fresh.js ──
+// 새 판이 나오면 열어 둔 화면을 스스로 새로고침해요 (2026-12-31). 홈 화면 앱은 며칠씩 열려 있어서 옛 화면이 새 DB 를 읽게 돼요.
+// 새 판 = staff.html 의 ETag 가 처음 연 때와 다르거나, 팀이 없던 DB 에 팀이 생김. 확인은 화면으로 돌아왔을 때와 3분마다.
+// 적던 것을 잃지 않게: 창이 떠 있거나, 제출을 고르는 중이거나, 글자를 넣는 중이거나, 방금(20초) 만졌으면 다음 번에 해요
+{
+  const A = window.App;
+  const PAGE = '/v2/staff.html', EVERY = 180e3, IDLE = 20e3;
+  let first = null, touched = 0, due = false, asked = 0, busy = false;
+  const tag = async () => { try { const r = await fetch(PAGE, { method: 'HEAD', cache: 'no-store' }); return r.ok ? r.headers.get('etag') : null; } catch (e) { return null; } };
+  const teamsCame = async () => { if (A.teamsLive || !A.storesLive) return false; try { const { error } = await A.supa.from('team_view').select('id').limit(1); return !error; } catch (e) { return false; } };
+  const typing = () => { const e = document.activeElement; return !!e && /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) && !!e.value; };
+  const free = back => !document.querySelector('.sheet-h, .coach, #sbGo') && !typing() && (back || Date.now() - touched > IDLE);
+  async function check(back) {
+    if (busy || document.visibilityState !== 'visible') return;
+    if (!due) {
+      if (Date.now() - asked < 5e3) return;
+      busy = true; asked = Date.now();
+      const [now, came] = await Promise.all([tag(), teamsCame()]); busy = false;
+      due = came || !!(first && now && now !== first);
+    }
+    if (due && free(back) && document.visibilityState === 'visible') location.reload();
+  }
+  tag().then(t => { first = t; });
+  ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(k => window.addEventListener(k, () => { touched = Date.now(); }, { passive: true, capture: true }));
+  document.addEventListener('visibilitychange', () => check(true));
+  setInterval(() => check(false), EVERY);
+  A.fresh = { check };
+}
+
 // ── js/30-submit.js ──
 // 시프트 제출 (운영 staff.html 1355-1401): 달 고르기, 날짜마다 한 번 눌러 고르기 + 야간 가능/불가, 낸 뒤 요약과 고치기
 // 날은 그 달 모든 날. 안 고른 날은 보내지 않아요 (빈칸으로 남음). 야간은 비워 둬도 돼요.
@@ -5958,12 +5988,14 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const teamsSec = list => list.length ? `<section class="sec ad-sec" id="adTeams"><div class="sec-h"><h2>팀</h2></div><div class="menu-list">${list.map(t => mrow(`data-tm="${t.id}"`, esc(t.name), `${(t.stores || []).map(esc).join(', ') || '매장 없음'}<br>직원 ${t.members} · 관리자 ${t.admins}<br>${t.is_home ? 'moetable.com' : t.slug ? 'moetable.com/' + esc(t.slug) : '주소 없음'}`)).join('')}</div></section>` : '';
   function bindTeams(el, list) { el.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => openTeam(list.find(t => String(t.id) === b.dataset.tm))); }
   function openTeam(t) {
-    let busy = false;
+    let busy = false, home = !!t.on_home;
     const F = [['name', '이름', 20, ''], ...(t.is_home ? [] : [['slug', '손님 주소 moetable.com/', 20, '영어 소문자, 숫자'], ['title', '링크 제목', 40, ''], ['og_text', '링크 설명', 120, ''], ['og_image', '링크 그림 주소', 300, 'https://'], ['icon_url', '아이콘 주소', 300, 'https://']])];
-    A.sheet({ title: t.name, html: F.map(([k, l, n, p]) => `<label class="fld-l">${l}<input class="fld" data-k="${k}" maxlength="${n}" autocomplete="off" autocapitalize="none" value="${esc(t[k] || '')}" placeholder="${p}"></label>`).join('') + '<p class="sheet-err" hidden></p>',
+    A.sheet({ title: t.name, html: F.map(([k, l, n, p]) => `<label class="fld-l">${l}<input class="fld" data-k="${k}" maxlength="${n}" autocomplete="off" autocapitalize="none" value="${esc(t[k] || '')}" placeholder="${p}"></label>`).join('') + (t.is_home ? '' : '<div class="fld-l">본점 주소에도 보이기<div class="seg" role="group" aria-label="본점 주소에도 보이기"><button type="button" data-h="0">아니요</button><button type="button" data-h="1">예</button></div></div>') + '<p class="sheet-err" hidden></p>',
+      onOpen: el => { const bs = el.querySelectorAll('[data-h]'), paint = () => bs.forEach(b => { const on = (b.dataset.h === '1') === home; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); bs.forEach(b => b.onclick = () => { home = b.dataset.h === '1'; paint(); }); paint(); },
       actions: [{ label: '취소' }, { label: '저장', kind: 'primary', onClick: async (close, el) => {
         if (busy) return;
         const patch = {}; F.forEach(([k]) => { const v = el.querySelector(`[data-k="${k}"]`).value.trim(); if (v !== (t[k] || '')) patch[k] = v; });
+        if (home !== !!t.on_home) patch.on_home = home;
         if (!Object.keys(patch).length) { close(); return; }
         busy = true; const r = await A.api.rpc('admin_update_team', { p_admin_id: me().id, p_team: t.id, p_patch: patch }); busy = false;
         if (r === false) return;

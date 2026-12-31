@@ -105,5 +105,8 @@ begin
   exception when sqlstate 'ZZ999' then null; end;
   return json_build_object('v', v, 'e', e, 'fp', f, 'c', c);
 end $$;
+-- 두 주소 시험: 본점 주소에도 보이기를 켜고 끄고, 매장 하나를 열어요 (부르는 쪽이 손님이라 관리자 권한으로)
+create function t_home(o boolean, w text) returns text language plpgsql security definer set search_path to 'public' as $$ begin update teams set on_home = o where not is_home; update stores set hidden = false where name = w; return ''; end $$;
+create function t_home(o boolean, w text, q text) returns text language plpgsql as $$ declare v text; begin perform t_home(o, w); execute q into v; return v; end $$;   -- 바꾼 뒤에 손님 역할 그대로 읽기
 create function t_app9() returns bigint language sql security definer as $$ select id from public.slot_applications where applicant_id = 9 $$;
 create function t_own9(k text) returns bigint language sql security definer as $$ select case k when 'd' then (select id from public.shifts where staff_id = 9) else (select id from public.night_members where staff_id = 9) end $$;
