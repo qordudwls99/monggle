@@ -249,7 +249,7 @@ button{font-family:inherit;color:inherit}
 
 /* bottom tab bar: store switch (전체 · 3층 데빌 · 2층 메이드 · 1층 마츠리) */
 .tabbar{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line);padding:6px 4px max(8px,env(safe-area-inset-bottom));position:relative;z-index:20}
-.tab{border:none;background:none;cursor:pointer;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:700;color:var(--muted);transition:color .15s ease,transform .12s ease}
+.tab{min-width:0;white-space:nowrap;border:none;background:none;cursor:pointer;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:700;color:var(--muted);transition:color .15s ease,transform .12s ease}
 .tab img,.tab .tab-ic{width:30px;height:30px;border-radius:50%;object-fit:cover;flex-shrink:0;transition:opacity .15s ease,box-shadow .15s ease}
 .tab img{opacity:.55;box-shadow:0 0 0 1px rgba(0,0,0,.06)}
 .tab img[data-missing]{display:none}
@@ -262,6 +262,7 @@ button{font-family:inherit;color:inherit}
 .tab:active{transform:scale(.95)}
 
 /* 매장 머리줄 → 공식 인스타 링크 */
+.floor-h span.store{display:flex;align-items:center;gap:9px;min-width:0;min-height:44px}
 .floor-h a.store{display:flex;align-items:center;gap:9px;min-width:0;min-height:44px;color:inherit;text-decoration:none;border-radius:12px;transition:opacity .15s ease}
 .floor-h a.store:active{opacity:.6}
 .floor-h .ig-mini{width:22px;height:22px;border-radius:7px;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#fff;background:linear-gradient(45deg,#f09433,#e6683c 25%,#dc2743 50%,#cc2366 75%,#bc1888)}
@@ -711,7 +712,6 @@ const CONFIG = {
   SUPABASE_ANON_KEY: 'sb_publishable_ToHVeUEnJVmlHCcu_-QcnQ_ofP55Q_N',
 };
 
-const WORKPLACES = ['메이드','데빌','마츠리'];
 const DAYS = ['일','월','화','수','목','금','토'];
 const $ = id => document.getElementById(id);
 const esc = s => (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -789,7 +789,7 @@ async function boot(){
   $('mainApp').style.display='flex';
   applyTheme(wpFilter);
   renderChips();
-  await loadBounds(); await loadDraftMonths(); clampSel();
+  await Promise.all([loadStores(), loadBounds(), loadDraftMonths()]); clampSel();
   $('viewSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{
     viewMode=b.dataset.v; navDir=0;
     $('viewSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
@@ -823,7 +823,7 @@ async function boot(){
   $('calModal').onclick = e=>{ if(e.target.id==='calModal') calSheet.close(); };
   render();
   loadEvents().then(()=>{ if(viewMode==='day') drawEvents(); });
-  setupPTR(document.querySelector('.body'), async()=>{ navDir=0; fPeople=[]; await loadBounds(); await loadDraftMonths(); await loadEvents(); render(); });
+  setupPTR(document.querySelector('.body'), async()=>{ navDir=0; fPeople=[]; await Promise.all([loadStores(), loadBounds(), loadDraftMonths()]); await loadEvents(); render(); });
   // 자동 새로고침 제거: 당겨서 새로고침으로 갱신. 근무 상태만 1분마다 다시 따져요
   setInterval(tick, 60000);
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) tick(); });
@@ -941,9 +941,39 @@ const THEMES = {
   '메이드':{key:'maid',   ig:'https://www.instagram.com/moemoekyung_maidcafe/',   c:'#d94079', cs:'#fdedf3', ci:'#b8285f'},
   '마츠리':{key:'matsuri',ig:'https://www.instagram.com/moemoekyung_maturi/',c:'#e0452e', cs:'#fdede8', ci:'#c2381f'},
 };
-// 실제 건물 층 순서: 위에서부터 3층 데빌 · 2층 메이드 · 1층 마츠리
-const FLOORS = [['데빌','3층'],['메이드','2층'],['마츠리','1층']];
+// 매장 목록은 DB(store_view)에서 읽어요. 여기 세 매장은 목록이 오기 전과 뷰가 아직 없을 때 써요.
+const BUILT = {...THEMES};
+const FLOORS = [['데빌','3층'],['메이드','2층'],['마츠리','1층']];   // [이름, 층]. 위에서부터
+let NIGHT = new Set(['데빌']);                                        // 야간이 있는 매장
 const floorOf = wp => (FLOORS.find(f=>f[0]===wp)||[])[1]||'';
+const floorName = wp => `${floorOf(wp)} ${wp}`.trim();
+const themeFor = wp => THEMES[wp] || THEMES['전체'];                   // 화면을 연 뒤에 생긴 매장이어도 멈추지 않게
+const mix = (hex, to, k) => '#'+[1,3,5].map(i=>{ const v=parseInt(hex.slice(i,i+2),16); return Math.round(v+(to-v)*k).toString(16).padStart(2,'0'); }).join('');
+// 그림이 저장소에 없는 매장: DB 의 로고 주소, 없으면 매장 색에 첫 글자
+const letterLogo = (wp, c) => 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g,'%27');
+const logoOf = wp => { const t=themeFor(wp); return t.logo || (BUILT[wp] ? `/v2/assets/logo-${t.key}.jpg` : letterLogo(wp, t.c)); };
+async function loadStores(){
+  let r; try{ r = await supa.from('store_view').select('*').order('sort'); }catch(e){ return; }
+  const rows = ((r&&r.data)||[]).filter(s=>s.name && /^[a-z][a-z0-9-]*$/.test(s.code||'') && /^#[0-9a-f]{6}$/.test(s.color||''));
+  if(r.error || !rows.length) return;
+  FLOORS.splice(0, FLOORS.length, ...rows.map(s=>[s.name, s.floor||'']));
+  NIGHT = new Set(rows.filter(s=>s.night).map(s=>s.name));
+  Object.keys(THEMES).forEach(k=>{ if(!BUILT[k]) delete THEMES[k]; });
+  let css = '';
+  rows.forEach(s=>{
+    if(BUILT[s.name]){ THEMES[s.name] = {...BUILT[s.name], ig:igUrl(s.instagram)}; return; }
+    const c=s.color, ci=mix(c,0,.18), chip=mix(c,255,.84), k=s.code, lt=mix(c,255,.55), dk=mix(c,0,.62);
+    THEMES[s.name] = {key:k, c, cs:mix(c,255,.92), ci, ig:igUrl(s.instagram), logo:/^https:\/\//.test(s.logo_url||'') ? s.logo_url : ''};
+    css += `[data-theme="${k}"]{--acc:${c};--acc-ink:${ci};--acc-soft:${mix(c,255,.92)};--chip-bg:${chip};--chip-ink:${ci};--av-bg:${chip};--av-ink:${ci};--band:${c};--band-ink:#fff;--band-sub:rgba(255,255,255,.7);--band-line:rgba(255,255,255,.2)}
+html[data-appearance="dark"] [data-theme="${k}"]{--acc-ink:${lt};--acc-soft:${dk};--chip-bg:${dk};--chip-ink:${mix(c,255,.75)};--av-bg:${dk};--av-ink:${mix(c,255,.75)}}
+html[data-appearance="dark"] .tab[data-k="${k}"]{--ci:${lt}!important}
+html[data-appearance="dark"] [data-theme="${k}"] .wt-c .ev,html[data-appearance="dark"] [data-theme="${k}"] .mev,html[data-appearance="dark"] [data-theme="${k}"] .dfh .dev{color:${ci}}\n`;
+  });
+  let el=$('storeCss'); if(!el){ el=document.createElement('style'); el.id='storeCss'; document.head.appendChild(el); }
+  el.textContent = css;
+  if(wpFilter!=='전체' && !THEMES[wpFilter]){ wpFilter='전체'; }
+  applyTheme(wpFilter); renderChips();
+}
 const LU = (inner, sw=2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const ICON = {
   alert:LU('<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',1.5),
@@ -960,13 +990,16 @@ function applyTheme(wp){
   document.body.setAttribute('data-theme', t.key);
   const m=document.querySelector('meta[name="theme-color"]'); if(m) m.content=themeColor();
 }
-const BUILDING = '<svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#f3f1f4"/><rect x="8" y="8.4" width="14" height="4.2" rx="2.1" fill="#26211f"/><rect x="8" y="12.9" width="14" height="4.2" rx="2.1" fill="#d94079"/><rect x="8" y="17.4" width="14" height="4.2" rx="2.1" fill="#e0452e"/></svg>';
+// 전체 그림: 매장마다 제 색 막대 하나
+const building = () => { const n=FLOORS.length, h=(13.2-(n-1)*.3)/n;
+  return `<svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#f3f1f4"/>${FLOORS.map(([w],i)=>`<rect x="8" y="${+(8.4+i*(h+.3)).toFixed(2)}" width="14" height="${+h.toFixed(2)}" rx="${+(h/2).toFixed(2)}" fill="${themeFor(w).c}"/>`).join('')}</svg>`; };
 function renderChips(){
   const c = $('wpChips');
+  c.style.gridTemplateColumns = `repeat(${FLOORS.length+1},minmax(0,1fr))`;
   c.innerHTML = ['전체',...FLOORS.map(f=>f[0])].map(w=>{ const t=THEMES[w];
-    const ic = w==='전체' ? `<span class="tab-ic">${BUILDING}</span>` : `<img src="/v2/assets/logo-${t.key}.jpg" alt="" onerror="this.dataset.missing=1">`;
-    const label = w==='전체' ? '전체' : `${floorOf(w)} ${w}`;
-    return `<button class="tab${w===wpFilter?' on':''}" data-w="${w}" style="--c:${t.c};--ci:${t.ci}"${w===wpFilter?' aria-current="true"':''}>${ic}<span>${label}</span></button>`; }).join('');
+    const ic = w==='전체' ? `<span class="tab-ic">${building()}</span>` : `<img src="${esc(logoOf(w))}" alt="" onerror="this.dataset.missing=1">`;
+    const label = w==='전체' ? '전체' : esc(floorName(w));
+    return `<button class="tab${w===wpFilter?' on':''}" data-w="${esc(w)}" data-k="${t.key}" style="--c:${t.c};--ci:${t.ci}"${w===wpFilter?' aria-current="true"':''}>${ic}<span>${label}</span></button>`; }).join('');
   c.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{ wpFilter=b.dataset.w; applyTheme(wpFilter); renderChips(); navDir=0; render(); });
 }
 async function fetchRange(from,to){
@@ -1097,16 +1130,17 @@ function buildDay(){
     if(isClosed) inner = all ? `<div class="none">휴무일이에요</div>` : emptyBox('closed', '휴무일이에요');
     else {
       if(memo) inner += eventHtml(memo);
-      if(nightHrs) inner += dayNightHtml(named, mem, nightHrs, live && wp==='데빌' ? clock : null);
+      if(nightHrs) inner += dayNightHtml(named, mem, nightHrs, live && NIGHT.has(wp) ? clock : null);
       else if(named.length){
         inner += named.map(s=>memberRow(s.display_name||s.staff_name, s.is_guest, s.staff_instagram, s.staff_avatar, false, s.staff_id)).join('');
       }
       else inner += `<div class="none">근무 없음</div>`;
     }
-    const t = THEMES[wp];
+    const t = themeFor(wp);
     const cnt = isClosed ? '휴무' : nightHrs ? `주간 ${named.length} · 야간 ${mem.length}` : `${named.length}명`;
     // 매장 이름(로고)을 누르면 공식 인스타그램으로
-    const head = `<a class="store" href="${t.ig}" target="_blank" rel="noopener" aria-label="${wp} 공식 인스타그램"><img src="/v2/assets/logo-${t.key}.jpg" alt="" onerror="this.remove()"><span class="fl">${floorOf(wp)}</span><b>${wp}</b><span class="ig-mini">${IG_SVG}</span></a>`;
+    const who = `<img src="${esc(logoOf(wp))}" alt="" onerror="this.remove()">${floorOf(wp)?`<span class="fl">${esc(floorOf(wp))}</span>`:''}<b>${esc(wp)}</b>`;
+    const head = t.ig ? `<a class="store" href="${esc(t.ig)}" target="_blank" rel="noopener" aria-label="${esc(wp)} 공식 인스타그램">${who}<span class="ig-mini">${IG_SVG}</span></a>` : `<span class="store">${who}</span>`;
     html += `<section class="floor" data-theme="${t.key}"><div class="floor-h">${head}<span class="cnt">${isClosed?'':guestPill(guests)}${cnt}</span></div>${inner}</section>`;
   });
   return (total===0 || (all && !shown))
@@ -1147,7 +1181,7 @@ const dayDiff = (a,b) => Math.round((Date.parse(a+'T00:00:00Z')-Date.parse(b+'T0
 const addDays = (ds,n) => new Date(Date.parse(ds+'T00:00:00Z')+n*864e5).toISOString().slice(0,10);
 const relDay = (d,today) => { const n=dayDiff(d,today); return n===0?'오늘':n===1?'내일':n===2?'모레':n>0?n+'일 뒤':Math.abs(n)+'일 전'; };
 const dayLabel = ds => { const d=new Date(ds+'T00:00:00'); return `${d.getMonth()+1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})`; };
-const evSwatch = (ws, txt) => `<span class="eb-sw">${ws.map(w=>`<i style="--c:${THEMES[w].c}"></i>`).join('')}<span>${esc(txt)}</span></span>`;
+const evSwatch = (ws, txt) => `<span class="eb-sw">${ws.map(w=>`<i style="--c:${themeFor(w).c}"></i>`).join('')}<span>${esc(txt)}</span></span>`;
 function drawEvents(){
   const eb = $('eb'); if(!eb) return;
   const today = bizClock().date, wkEnd = addDays(today, 6);
@@ -1159,11 +1193,11 @@ function drawEvents(){
   $('ebN').textContent = wk.length;
   $('ebH').setAttribute('aria-expanded', evOpen); $('ebMore').textContent = evOpen ? '접기' : '모두 보기';
   chips.hidden = evOpen; $('ebAll').hidden = !evOpen;
-  chips.innerHTML = wk.map(g=>`<button class="eb-chip${g.d===cur?' cur':''}" data-d="${g.d}"><small>${dayLabel(g.d)} · ${relDay(g.d,today)}</small><b>${esc(g.t)}</b>${evSwatch(g.ws, g.ws.length===3?'모든 층':g.ws.join(' · '))}</button>`).join('');
+  chips.innerHTML = wk.map(g=>`<button class="eb-chip${g.d===cur?' cur':''}" data-d="${g.d}"><small>${dayLabel(g.d)} · ${relDay(g.d,today)}</small><b>${esc(g.t)}</b>${evSwatch(g.ws, g.ws.length===FLOORS.length?(FLOORS.every(f=>f[1])?'모든 층':'전 매장'):g.ws.join(' · '))}</button>`).join('');
   chips.scrollLeft = keep;
   if(!evOpen){ return; }
   const row = (g, p) => { const d=new Date(g.d+'T00:00:00'), w=d.getDay();
-    return `<button class="eb-row${p?' past':''}" data-d="${g.d}"><span class="eb-d${w===6?' sat':w===0?' sun':''}"><small>${DAYS[w]}</small><b>${d.getDate()}</b></span><span class="eb-m"><b>${esc(g.t)}</b>${evSwatch(g.ws, g.ws.length===3?'모든 층':g.ws.map(x=>floorOf(x)+' '+x).join(' · '))}</span><span class="eb-rl">${relDay(g.d,today)}</span></button>`; };
+    return `<button class="eb-row${p?' past':''}" data-d="${g.d}"><span class="eb-d${w===6?' sat':w===0?' sun':''}"><small>${DAYS[w]}</small><b>${d.getDate()}</b></span><span class="eb-m"><b>${esc(g.t)}</b>${evSwatch(g.ws, g.ws.length===FLOORS.length?(FLOORS.every(f=>f[1])?'모든 층':'전 매장'):g.ws.map(floorName).join(' · '))}</span><span class="eb-rl">${relDay(g.d,today)}</span></button>`; };
   let h = '', mm0 = '';
   up.forEach(g=>{ const mm=g.d.slice(5,7); if(mm!==mm0){ mm0=mm; h += `<div class="eb-mh">${+mm}월</div>`; } h += row(g, false); });
   if(past.length) h += `<button class="eb-fold" id="ebPast" aria-expanded="${evPastOpen}">지난 이벤트 ${past.length}개${ICON.chev}</button><div${evPastOpen?'':' hidden'}>${past.map(g=>row(g, true)).join('')}</div>`;
@@ -1254,11 +1288,11 @@ async function renderWeek(){
     return { day, ds, draft, per, off: !draft && groups.every(wp=>!per[wp].any) };
   });
   const head = days.map(x=>`<button class="wt-h${dowCls(x.day)}${x.ds===todayStr?' today':''}" data-goday="${x.ds}"><span class="dow">${DAYS[x.day.getDay()]}</span><span class="dn">${x.day.getDate()}</span>${x.draft?'<span class="st">미공개</span>':x.off?'<span class="st">휴무</span>':''}</button>`).join('');
-  const bands = groups.map(wp=>{ const t=THEMES[wp];
+  const bands = groups.map(wp=>{ const t=themeFor(wp);
     const cells = days.map(x=>{ const p=x.per[wp];
       const names = cellBody(p, 'n', 11.5, 46);
       return `<button class="wt-c${x.off||x.draft?' off':''}" data-goday="${x.ds}">${p.memo?`<span class="ev"${fitName(p.memo, 10, 42)}>${esc(p.memo)}</span>`:''}${names || (x.off||x.draft?'':'<span class="no">휴무</span>')}</button>`; }).join('');
-    return `<div class="wt-band" data-theme="${t.key}"><div class="wt-label"><i></i>${floorOf(wp)} ${wp}</div><div class="wt-row">${cells}</div></div>`; }).join('');
+    return `<div class="wt-band" data-theme="${t.key}"><div class="wt-label"><i></i>${esc(floorName(wp))}</div><div class="wt-row">${cells}</div></div>`; }).join('');
   $('list').innerHTML = `<div class="wt"><div class="wt-row wt-head">${head}</div>${bands}</div>`;
   animList(); goDay($('list'));
 }
@@ -1266,7 +1300,7 @@ async function renderWeek(){
 // 월간 칸의 층 띠: 전체는 이벤트와 세 명만 (게스트 먼저, 더 있으면 + 표시), 한 층을 고르면 이름을 다 보여줘요
 const PLUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>';
 const monthBar = (x, all, w) => {
-  const key = THEMES[x.wp].key, ev = x.memo ? `<span class="mev"${fitName(x.memo, 9.5, w-2)}>${esc(x.memo)}</span>` : '';
+  const key = themeFor(x.wp).key, ev = x.memo ? `<span class="mev"${fitName(x.memo, 9.5, w-2)}>${esc(x.memo)}</span>` : '';
   if(!all) return `<span class="mb full" data-theme="${key}">${ev}${cellBody(x, 'mnm', 11, w)}</span>`;
   const ppl = [...x.filled, ...x.nightList], uniq = [...new Map([...ppl.filter(s=>s.is_guest), ...ppl.filter(s=>!s.is_guest)].map(s=>[nameOf(s), s])).values()];
   const moon = x.night ? ICON.moon : '', more = uniq.length>3 ? `<span class="mmore" role="img" aria-label="더 있어요">${PLUS_SVG}</span>` : '';
@@ -1312,7 +1346,7 @@ async function renderMonth(){
     const bars = info.map(x=>monthBar(x, all, barW)).join('');
     cells += `<button class="mc${dowCls(day)}${ds===todayStr?' today':''}${ds===sel?' sel':''}" data-sel="${ds}"${out?' disabled':''}><span class="mn">${d}</span>${bars || (out?'':'<span class="moff">휴무</span>')}</button>`;
   }
-  const legend = all ? `<div class="mlegend">${FLOORS.map(([wp,fl])=>`<span data-theme="${THEMES[wp].key}"><i></i>${fl} ${wp}</span>`).join('')}</div>` : '';
+  const legend = all ? `<div class="mlegend">${FLOORS.map(([wp])=>`<span data-theme="${themeFor(wp).key}"><i></i>${esc(floorName(wp))}</span>`).join('')}</div>` : '';
   $('list').innerHTML = `${legend}<div class="mdow">${['일','월','화','수','목','금','토'].map((x,i)=>`<span class="${i===0?'sun':i===6?'sat':''}">${x}</span>`).join('')}</div><div class="mgrid">${cells}</div>`;
   $('list').querySelectorAll('[data-sel]').forEach(c=>c.onclick=()=>{
     $('list').querySelectorAll('.mc.sel').forEach(x=>x.classList.remove('sel')); c.classList.add('sel');
@@ -1326,11 +1360,11 @@ function openMonthDetail(ds){
   const d=new Date(ds+'T00:00:00'), info=monthData.byDay[ds]||[];
   const line = (list) => { const gs=list.filter(s=>s.is_guest), st=list.filter(s=>!s.is_guest);
     return (gs.length?`<span class="dg">게스트</span>${gs.map(s=>`<b>${esc(nameOf(s))}</b>`).join('')}${st.length?'<span class="dsep"></span>':''}`:'') + st.map(s=>`<span>${esc(nameOf(s))}</span>`).join(''); };
-  const body = info.length ? info.map(x=>{ const t=THEMES[x.wp];
+  const body = info.length ? info.map(x=>{ const t=themeFor(x.wp);
     const rows = x.night
       ? `<div class="dl"><em>주간</em><div class="dnm">${line(x.filled)||'<span class="no">없음</span>'}</div></div><div class="dl"><em>${ICON.moon}야간</em><div class="dnm">${line(x.nightList)||'<span class="no">미정</span>'}</div></div>`
       : `<div class="dl"><div class="dnm">${line(x.filled)}</div></div>`;
-    return `<div class="dfl" data-theme="${t.key}"><div class="dfh"><i></i>${floorOf(x.wp)} ${x.wp}${x.memo?`<span class="dev">${esc(x.memo)}</span>`:''}<span class="dcnt">${x.filled.length+(x.night?x.nightList.length:0)}명</span></div>${rows}</div>`; }).join('')
+    return `<div class="dfl" data-theme="${t.key}"><div class="dfh"><i></i>${esc(floorName(x.wp))}${x.memo?`<span class="dev">${esc(x.memo)}</span>`:''}<span class="dcnt">${x.filled.length+(x.night?x.nightList.length:0)}명</span></div>${rows}</div>`; }).join('')
     : `<div class="none">전 매장 휴무</div>`;
   $('dTitle').textContent = `${d.getMonth()+1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})`;
   $('dBody').innerHTML = body;
@@ -1384,7 +1418,7 @@ async function openFinder(){
 function drawFinder(){
   if(!fPeople.length) return;
   const q = $('fQ').value, list = fPeople.filter(p=>nameHit(p.name, q));
-  $('fList').innerHTML = list.length ? `<div class="f-grid">${list.map(p=>`<button class="f-tile" data-fid="${esc(p.id)}"><span class="f-pic" style="${avStyle(p.avatar||`/v2/assets/logo-${THEMES[topFloor(p)].key}.jpg`)}"></span><b>${esc(p.name)}</b></button>`).join('')}</div>`
+  $('fList').innerHTML = list.length ? `<div class="f-grid">${list.map(p=>`<button class="f-tile" data-fid="${esc(p.id)}"><span class="f-pic" style="${avStyle(p.avatar||logoOf(topFloor(p)))}"></span><b>${esc(p.name)}</b></button>`).join('')}</div>`
     : `<div class="none">검색 결과가 없어요</div>`;
   // 고른 달에 출근이 없으면 마지막으로 출근한 달을 열어요
   $('fList').querySelectorAll('[data-fid]').forEach(b=>b.onclick=()=>{ const p=fPeople.find(x=>String(x.id)===b.dataset.fid); if(!p) return; const ym=ymOf(selectedDate); fSheet.close(); openPerson(p, p.months.has(ym) ? ym : [...p.months].sort().pop()); });
@@ -1452,7 +1486,7 @@ async function drawPerson(){
   const count = {}; Object.values(days).forEach(l=>l.forEach(x=>{ count[x.wp]=(count[x.wp]||0)+1; }));
   const total = Object.keys(days).length;
   const pills = total
-    ? FLOORS.filter(([w])=>count[w]).map(([w])=>`<span class="p-pill" style="--c:${THEMES[w].c}"><i></i>${w}</span>`).join('')
+    ? FLOORS.filter(([w])=>count[w]).map(([w])=>`<span class="p-pill" style="--c:${themeFor(w).c}"><i></i>${w}</span>`).join('')
     : '<span class="p-pill">출근 없음</span>';
   const [y, m] = ym.split('-').map(Number), first = new Date(y, m-1, 1).getDay(), n = new Date(y, m, 0).getDate(), today = ymd(bizToday());
   let cells = '<span class="pc blank"></span>'.repeat(first);
@@ -1465,7 +1499,7 @@ async function drawPerson(){
     const label = l.map(x=>`<span class="w">${x.day ? esc(x.wp) : ''}${x.night ? ICON.moon + (x.day ? '' : '야간') : ''}</span>`).join('');
     const sub = main.time || ev || '';
     const aria = `${m}월 ${d}일 ${l.map(x=>x.wp + (x.day && x.night ? ' 주간·야간' : x.night ? ' 야간' : '')).join(', ')}${ev ? ' · ' + ev : ''}`;
-    cells += `<button class="${cls.join(' ')}" style="--c:${THEMES[main.wp].c}" data-pday="${ds}" aria-label="${esc(aria)}"><span class="d">${d}</span>${label}${sub ? `<span class="x">${esc(sub)}</span>` : ''}</button>`;
+    cells += `<button class="${cls.join(' ')}" style="--c:${themeFor(main.wp).c}" data-pday="${ds}" aria-label="${esc(aria)}"><span class="d">${d}</span>${label}${sub ? `<span class="x">${esc(sub)}</span>` : ''}</button>`;
   }
   $('pBody').innerHTML = `<div class="p-sum">${pills}</div><div class="cal-dow">${DAYS.map((x,i)=>`<span class="${i===0?'sun':i===6?'sat':''}">${x}</span>`).join('')}</div><div class="pc-grid">${cells}</div>`;
   $('pBody').querySelectorAll('[data-pday]').forEach(b=>b.onclick=()=>{
@@ -1549,7 +1583,7 @@ function monthCanvas(name, ym, data){
       c.fillStyle = col===0 ? '#d92d20' : col===6 ? '#2e6be6' : '#17151a'; c.font = `800 32px ${F}`; c.fillText(String(d), x+CW/2, yy+46);
       continue;
     }
-    rr(x, yy, CW, CH, 16); c.fillStyle = THEMES[l[0].wp].c; c.fill();
+    rr(x, yy, CW, CH, 16); c.fillStyle = themeFor(l[0].wp).c; c.fill();
     c.fillStyle = '#fff'; c.font = `800 34px ${F}`; c.fillText(String(d), x+CW/2, yy+46);
     c.font = `800 24px ${F}`;
     l.slice(0, 2).forEach((v, i)=>{ c.fillText(fit(`${v.day?v.wp:''}${v.night?(v.day?' 야간':'야간'):''}`, CW-12), x+CW/2, yy+78+i*28); });

@@ -331,3 +331,16 @@ The user asked for this: a person typed in by name (because they aren't in the s
   - Row menus have a "'게스트' 표시 끄기/하기" item.
   - Moving a hidden entry between day and night re-applies the hidden label (`keepLabel`).
 - **What uses `gname` instead of `guest`:** kind detection, 직원으로 바꾸기 and the convert flow, so hidden entries still behave as typed-in names.
+
+## Stores from the DB and hiding (2026-12-30)
+- **Source of truth:** table `stores`, read through `store_view` (`supabase-v2-stores.sql`). `A.store.loadStores()` runs before every screen render (cached; refetched when the admin state changes or after `invalidateAll`) and calls `A.setStores(rows)`, which refills `A.FLOORS` and `A.THEMES` **in place**. Never copy `A.FLOORS` at module load; call it inside the render.
+- **Fallback:** when `store_view` is missing the three built-in stores are used, `A.storesLive` is false, the 매장 section is hidden and new RPC params are not sent.
+- **Store data lives only in the DB.** Do not add store names, colours or logos to the code.
+- **Who sees hidden rows:** the ten public views drop them. `00-config.js` adds the header `x-moe-token` (session token) to every signed-in GET under `/rest/v1/` only, not to RPCs or the notify function (its CORS list would reject it). `_req_admin()` checks the token and `staff.is_admin` on every query. No header means hidden.
+- **Views need `security_barrier=true`.** Without it a guest can probe names with a filter that raises an error. Keep it when a view is replaced.
+- Staff RPCs answer for a hidden store exactly as for an id that does not exist. `_add_notifications` skips non-admins; `notify` returns `sent: 0` for comments on a hidden store's request.
+- `admin_set_assignment` keeps hidden-store shifts unless `p_all` is true, so an old open page cannot delete rows it cannot see.
+- Helpers: `A.isHidden`, `A.openStores()`, `A.hasNight`, `A.nightStores()`, `A.hidTag` (plain text 가림), `A.optName`, `A.floorName`, `A.ro` (로/으로).
+- **Images that leave the app** (한눈에, 출근표 이미지) never contain a hidden store, even for admins. Stores without background art get a plain table in their own colour; the three-store art is unchanged.
+- **Known limit:** `Prefer: count=planned` returns the planner's estimate, so someone who already knows a name could guess a rough row count. Left as is.
+- `staff_directory()` leaves out staff whose shifts are all in hidden stores. A new person with no shift yet is still listed by name.

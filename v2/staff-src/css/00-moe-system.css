@@ -58,7 +58,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .today-tag[hidden],.today-btn[hidden]{display:none}
 
 /* 매장 고르기: 실제 로고 칩 (전체 · 3층 데빌 · 2층 메이드 · 1층 마츠리) */
-.chips{display:grid;grid-template-columns:.62fr 1fr 1fr 1fr;gap:6px}
+.chips{display:grid;grid-template-columns:.62fr repeat(var(--n,3),minmax(0,1fr));gap:6px}
 .chip{height:52px;min-width:0;padding:0 6px;border:1px solid var(--line);background:#fff;border-radius:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;color:var(--ink2);transition:border-color .15s ease,background-color .15s ease,color .15s ease,transform .12s ease}
 .chip img{width:30px;height:30px;border-radius:50%;object-fit:cover;flex-shrink:0;box-shadow:0 0 0 1px rgba(0,0,0,.06)}
 .chip .ct{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;min-width:0}
@@ -68,6 +68,15 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .chip.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);background:var(--cs);color:var(--ci)}
 .chip.on .ct small{color:inherit;opacity:.75}
 .chip:active{transform:scale(.97)}
+/* 매장이 넷 이상: 칩이 좁아서 로고를 위로 */
+.chips.many .chip{height:74px;flex-direction:column;gap:3px;padding:0 2px}
+.chips.many .chip img{width:26px;height:26px}
+.chips.many .chip .ct{align-items:center}
+.chips.many .chip .ct b{font-size:13.5px}
+/* 가린 매장: 글자로만 (관리자에게만 보여요) */
+.hid{font-size:12px;font-weight:700;color:var(--ink2);white-space:nowrap}
+.wt-label .hid{color:inherit;opacity:.8;margin-left:6px}
+.gl-h .hid{font-size:11px}
 
 /* ── 출근표: 층 구역 ── */
 .floor{padding:4px 0 6px}

@@ -47,7 +47,7 @@
 .bx-sel:focus-visible{outline:2px solid var(--ink);outline-offset:-1px}
 
 /* ── 희망 달력 ── */
-.tl-chips,.cp-chips{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tl-chips,.cp-chips{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
 .hc .mdow{padding:6px 0 4px}
 .hc-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
 .hc-c{min-width:0;min-height:62px;background:var(--cell);border-radius:8px;padding:3px 2px 6px;display:flex;flex-direction:column;align-items:center;gap:1px}

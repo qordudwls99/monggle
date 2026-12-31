@@ -1,4 +1,4 @@
-// 한눈에 보기: 날짜는 행, 데빌 주간 · 데빌 야간 · 메이드 · 마츠리는 열인 표 한 장. 부족한 칸은 빨간 「부족 N」 표시로만 보여 주고(배경은 흰색 그대로) 이미지로 저장해요.
+// 한눈에 보기: 날짜는 행, 매장(야간이 있으면 주간 · 야간)은 열인 표 한 장. 부족한 칸은 빨간 「부족 N」 표시로만 보여 주고(배경은 흰색 그대로) 이미지로 저장해요.
 // 부족 = 사람 없이 올려 둔 빈 자리(shifts) + 부족 표시(day_short) + 야간 '부족' 자리. 필요 인원 기준은 DB 에 없어서 따로 추정하지 않아요.
 // 읽기만 해요 (A.store.day). 저장 이미지는 기간 전체를 캔버스 한 장으로 그려서 A.capture.deliver 로 보내요.
 {
@@ -6,7 +6,9 @@
   const esc = A.esc;
   const RANGES = [['7', '1주'], ['14', '2주'], ['eom', '월말까지']];
   let rng = '14';
-  const COLS = [['데빌', 'day', '데빌 주간', '3층'], ['데빌', 'night', '데빌 야간', '3층'], ['메이드', 'day', '메이드', '2층'], ['마츠리', 'day', '마츠리', '1층']];
+  // 열: [매장, 'day'|'night', 머리 글자]. 야간 열은 야간이 있는 매장과, 이 기간에 야간이 잡힌 매장에
+  const colsOf = dss => A.FLOORS.flatMap(([w]) => A.hasNight(w) || dss.some(ds => A.store.day(ds, w).night)
+    ? [[w, 'day', `${w} 주간`], [w, 'night', `${w} 야간`]] : [[w, 'day', w]]);
   const addDays = (ds, n) => { const d = A.parse(ds); d.setDate(d.getDate() + n); return A.ymd(d); };
   const monthEnd = ds => { const d = A.parse(ds); return A.ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
   const rangeOf = ds => ({ from: ds, to: rng === 'eom' ? monthEnd(ds) : addDays(ds, +rng - 1) });
@@ -29,18 +31,26 @@
 
   async function model(from, to, admin) {
     if (!(await A.store.ensure(from, to))) return null;
-    const days = [];
+    const days = [], dss = [];
+    for (let ds = from; ds <= to; ds = addDays(ds, 1)) dss.push(ds);
+    const cols = colsOf(dss);
     let hidden = 0, total = 0;
     for (let ds = from; ds <= to; ds = addDays(ds, 1)) {
       total++;
-      const cells = COLS.map(([wp, kind]) => cellOf(ds, wp, kind, admin));
+      const cells = cols.map(([wp, kind]) => cellOf(ds, wp, kind, admin));
       if (cells.every(c => c && c.hide)) { hidden++; continue; }
       if (cells.every(c => !c || c.hide)) continue;      // 전 매장 쉬는 날은 줄이 없어요
       days.push({ ds, dow: A.parse(ds).getDay(), cells });
     }
     let cellN = 0, slotN = 0;
     days.forEach(d => d.cells.forEach(c => { if (isShort(c)) { cellN++; slotN += c.empty; } }));
-    return { from, to, days, cellN, slotN, locked: total > 0 && hidden === total };
+    return { from, to, cols, days, cellN, slotN, locked: total > 0 && hidden === total };
+  }
+
+  // 저장 이미지는 단톡방에 올리는 그림이라 관리자가 만들어도 가린 매장은 빼요
+  function publicOnly(m) {
+    const keep = m.cols.map(c => !A.isHidden(c[0])), pick = l => l.filter((_, i) => keep[i]);
+    return { ...m, cols: pick(m.cols), days: m.days.map(d => ({ ...d, cells: pick(d.cells) })).filter(d => d.cells.some(c => c && !c.hide)) };
   }
 
   // ── 화면 ──
@@ -57,9 +67,9 @@
     return `<div class="gl-c${sh ? ' short' : ''}" aria-label="${lab}"><span class="gl-top"><span class="gl-n">${c.n}명</span>${badge}</span>${ev}${apps}${list(c.names, 'gl-nm')}${list(c.guests, 'gl-nm gl-gs', '게스트')}</div>`;
   }
   function tableHtml(m) {
-    const head = COLS.map(([wp, , lab]) => `<div class="gl-h"><img src="${A.logo(wp)}" alt=""><b>${lab}</b></div>`).join('');
-    const rows = m.days.map(d => `<div class="gl-r" role="button" tabindex="0" data-goday="${d.ds}" aria-label="${A.fmt(d.ds)} 일별로 보기"><span class="gl-d"><b>${md(d.ds)}</b><span class="${dowCls(d.dow).trim()}">${A.DAYS[d.dow]}</span></span>${d.cells.map((c, i) => cellHtml(c, `${md(d.ds)} ${COLS[i][2]}`)).join('')}</div>`).join('');
-    return `<div class="gl"><div class="gl-row gl-head"><span></span>${head}</div>${rows}</div>`;
+    const head = m.cols.map(([wp, , lab]) => `<div class="gl-h"><img src="${A.logo(wp)}" alt=""><b>${esc(lab)}</b>${A.hidTag(wp)}</div>`).join('');
+    const rows = m.days.map(d => `<div class="gl-r" role="button" tabindex="0" data-goday="${d.ds}" aria-label="${A.fmt(d.ds)} 일별로 보기"><span class="gl-d"><b>${md(d.ds)}</b><span class="${dowCls(d.dow).trim()}">${A.DAYS[d.dow]}</span></span>${d.cells.map((c, i) => cellHtml(c, `${md(d.ds)} ${m.cols[i][2]}`)).join('')}</div>`).join('');
+    return `<div class="gl${m.cols.length > 4 ? ' many' : ''}" style="--n:${m.cols.length}"><div class="gl-row gl-head"><span></span>${head}</div>${rows}</div>`;
   }
   const X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   const barHtml = big => `<div class="gl-bar">${big ? `<button class="gl-x" data-glx aria-label="닫기">${X_SVG}</button>` : ''}<div class="seg gl-rng" role="group" aria-label="기간">${RANGES.map(([k, l]) => `<button data-rng="${k}" class="${rng === k ? 'on' : ''}" aria-pressed="${rng === k}">${l}</button>`).join('')}</div>${big ? '' : '<button class="btn sm gl-big" data-glfull>크게 보기</button>'}<button class="btn sm gl-save" data-save>이미지로 저장</button></div>`;
@@ -68,7 +78,7 @@
     root.querySelectorAll('[data-rng]').forEach(b => b.onclick = () => { if (rng === b.dataset.rng) return; rng = b.dataset.rng; onRange(); });
     root.querySelectorAll('[data-goday]').forEach(b => { b.onclick = () => onDay(b.dataset.goday); b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }; });
     const save = root.querySelector('[data-save]');
-    save.disabled = !m.days.length;
+    save.disabled = !publicOnly(m).days.length;
     save.onclick = async () => {
       save.disabled = true;
       try { await saveImage(m); } catch (e) { console.warn('glance image failed', e); A.toast('이미지를 만들지 못했어요', true); }
@@ -144,19 +154,19 @@
   }
   const bodyX = PAD + LAB_W, bodyW = W - PAD - bodyX;
   // 날짜 하나의 배치와 높이 (그리기 전에 재요)
-  function dayBlock(ctx, d) {
+  function dayBlock(ctx, d, cols) {
     ctx.font = font(800, MPX); const mw = ctx.measureText('부족 99').width + MPX * 0.8 + 16;
     ctx.font = font(600, Math.round(NPX * 0.78)); const gw = ctx.measureText('게스트').width + NPX * 0.45;
     ctx.font = font(500, NPX);
     const lines = [], off = [];
     d.cells.forEach((c, i) => {
-      if (!c || c.hide) { off.push(COLS[i][2]); return; }
+      if (!c || c.hide) { off.push(cols[i][2]); return; }
       const sh = isShort(c), maxW = bodyW - (sh ? mw : 0);
       const nm = c.names.length ? wrapNames(ctx, c.names, maxW) : [];
       const gs = c.guests.length ? wrapNames(ctx, c.guests, maxW - gw) : [];
       lines.push({ i, c, sh, nm, gs, gw, h: 16 + 44 + Math.max(1, nm.length + gs.length) * NLH + 14 });
     });
-    return { d, lines, off, h: 78 + lines.reduce((a, l) => a + l.h, 0) + (off.length ? 56 : 0) + 10 };
+    return { d, cols, lines, off, h: 78 + lines.reduce((a, l) => a + l.h, 0) + (off.length ? 56 : 0) + 10 };
   }
   function drawPage(blocks, label) {
     const H = TITLE_H + blocks.reduce((a, b) => a + b.h, 0) + FOOT_H;
@@ -167,7 +177,7 @@
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
     ctx.fillStyle = INK; ctx.font = font(800, 50); ctx.fillText(label, PAD, 90);
     let y = TITLE_H;
-    blocks.forEach(({ d, lines, off, h }) => {
+    blocks.forEach(({ d, cols, lines, off, h }) => {
       ctx.fillStyle = INK; ctx.fillRect(PAD, y, W - PAD * 2, 3);
       ctx.font = font(800, 42); ctx.fillText(md(d.ds), PAD, y + 56);
       const dw = ctx.measureText(md(d.ds)).width;
@@ -175,7 +185,7 @@
       let ly = y + 78;
       lines.forEach(({ i, c, sh, nm, gs, gw, h: lh }, k) => {
         if (k) { ctx.fillStyle = RULE; ctx.fillRect(PAD, ly, W - PAD * 2, 1.5); }
-        ctx.fillStyle = INK; ctx.font = font(800, 32); ctx.fillText(COLS[i][2], PAD + 12, ly + 48);
+        ctx.fillStyle = INK; ctx.font = font(800, 32); ctx.fillText(cols[i][2], PAD + 12, ly + 48);
         // 첫 줄: 인원(작은 회색) · 데이 이름 · 신청
         let ex = bodyX;
         ctx.fillStyle = GREY; ctx.font = font(500, 30); ctx.fillText(`${c.n}명`, ex, ly + 48); ex += ctx.measureText(`${c.n}명`).width + 20;
@@ -205,9 +215,10 @@
     return cv;
   }
   // 이미지 한 장: 기간의 모든 날짜를 아래로 이어 붙여요
-  function drawImage(m) {
+  function drawImage(all) {
+    const m = publicOnly(all);
     const probe = document.createElement('canvas').getContext('2d');
-    const blocks = m.days.map(d => dayBlock(probe, d));
+    const blocks = m.days.map(d => dayBlock(probe, d, m.cols));
     const from = m.days[0].ds, to = m.days[m.days.length - 1].ds;
     return drawPage(blocks, `${from === to ? md(from) : `${md(from)}~${md(to)}`} 스케줄`);
   }

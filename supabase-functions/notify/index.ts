@@ -140,8 +140,12 @@ Deno.serve(async (req) => {
     } else {
       // 댓글 알림 (요청자 + 그 글에 댓글 단 사람들, 작성자 본인 제외) · 작성자 이름은 DB 에서
       const { request_id, body: cbody } = payload;
-      const { data: reqRow } = await supa.from('swap_requests').select('requester_id').eq('id', request_id).maybeSingle();
+      const { data: reqRow } = await supa.from('swap_requests').select('requester_id,shift_id').eq('id', request_id).maybeSingle();
       if (!reqRow) return json({ sent: 0 });
+      // 가린 매장의 글이면 없는 글과 똑같이 (supabase-v2-stores.sql). 매장 표가 아직 없는 DB 는 가린 매장도 없어요
+      const { data: sh } = await supa.from('shifts').select('workplace').eq('id', reqRow.shift_id).maybeSingle();
+      const { data: store, error: storeErr } = await supa.from('stores').select('hidden').eq('name', sh?.workplace ?? '').maybeSingle();
+      if (store?.hidden || (storeErr && !['42P01', 'PGRST205'].includes(storeErr.code))) return json({ sent: 0 });
       if (reqRow.requester_id) ids.add(reqRow.requester_id);
       const { data: coms } = await supa.from('swap_comments').select('author_id').eq('request_id', request_id);
       (coms || []).forEach((c: any) => c.author_id && ids.add(c.author_id));
