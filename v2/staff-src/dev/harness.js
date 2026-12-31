@@ -81,6 +81,8 @@
   const DEMO = q.get('demo');
   const demoStores = DEMO ? [['데빌', 'devil', '3층', '#26211f', true], ['메이드', 'maid', '2층', '#d94079', false], ['마츠리', 'matsuri', '1층', '#e0452e', false], ['별빛', 'demo-star', '4층', '#1f7a80', false], ['달빛', 'demo-moon', null, '#6b5b95', false, true]]
     .map(([name, code, floor, color, night, hidden], i) => ({ name, code, floor, sort: i * 10, color, instagram: null, logo_url: null, night, hidden: !!hidden })) : null;
+  // 요일별 기본 인원 (이 화면 안에서만). 쉬는 요일 뷰와 하루만 다르게는 흉내 내지 않아요: 그쪽은 로컬 DB 로 봐요
+  const demoWeek = {}, demoPlan = (from, to) => { const out = []; for (let d = new Date(from + 'T00:00:00'); A.ymd(d) <= to; d.setDate(d.getDate() + 1)) for (const [workplace, w] of Object.entries(demoWeek)) { const x = w.find(k => k.dow === (d.getDay() || 7)); if (x && (x.day != null || x.night != null)) out.push({ work_date: A.ymd(d), workplace, day_need: x.day, night_need: x.night, day_base: x.day, night_base: x.night, auto_ids: [] }); } return out; };
   const uploads = window.__uploads = {};
   const LOGO_RE = /^https:\/\/izpotztbvjazfvcntqyh\.supabase\.co\/storage\/v1\/object\/public\/avatars\/[0-9]+-[0-9]+\.jpg$/;   // supabase-v2-store-logo.sql 과 같은 규칙
 
@@ -140,7 +142,10 @@
       if (fn === 'mateyou_join' && name === '모모') return ok([{ err: '이미 있는 닉네임이에요.' }]);
       return ok([{ id: 900005, name, is_admin: false, avatar_url: null, pin_temp: false, token: 'tk_dev', err: null }]);
     }
+    if (fn === 'staff_day_plan') return demoStores ? ok(demoPlan(args.p_from, args.p_to)) : missing(fn);
+    if (fn === 'admin_store_week') return demoStores ? ok({ days: demoWeek[args.p_name] || [1, 2, 3, 4, 5, 6, 7].map(dow => ({ dow, open: true, day: null, night: null })), shifts: 0, nights: 0, hopes: 0 }) : missing(fn);
     log(fn, args);
+    if (demoStores && fn === 'admin_set_store_week') { demoWeek[args.p_name] = args.p_days; return ok(null); }
     if (demoStores && !FAIL_STALE && (fn === 'admin_update_store' || fn === 'admin_set_store_hidden')) {
       const row = demoStores.find(x => x.name === args.p_name), patch = { ...args.p_patch };
       if (patch.logo_url && !LOGO_RE.test(patch.logo_url)) return Promise.resolve({ data: null, error: { message: 'P0001: 로고 주소가 올바르지 않아요' }, status: 400 });

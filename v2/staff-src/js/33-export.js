@@ -53,8 +53,11 @@
   const hasMonth = (ds, wp) => {
     const near = TH[wp] ? arts().map(a => a.wp) : [wp];
     const d = A.parse(ds), first = A.ymd(new Date(d.getFullYear(), d.getMonth(), 1)), n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    return span(first, n).some(x => near.some(w => { const i = A.store.day(x, w); return i.closed || isOpen(i); }));
+    return span(first, n).some(x => near.some(w => { const i = A.store.day(x, w); return (i.closed && !i.rest) || isOpen(i); }));
   };
+
+  // 요일표를 쓰는 매장은 닫은 날만 휴무. 여는 날에 근무가 없으면 비워 둬요
+  const isOff = (d, ds, wp) => A.weekStores && A.weekStores.has(wp) ? d.closed : hasMonth(ds, wp);
 
   const rangeOf = o => {
     if (o.scope === '1d') return [o.ds, o.ds];
@@ -135,7 +138,7 @@
   };
   const dayLines = (ds, wp, dn) => {
     const d = A.store.day(ds, wp);
-    return [line('date', dn), ...(d.event ? [line('ev', d.event)] : []), ...(isOpen(d) ? people(d.shifts) : hasMonth(ds, wp) ? [line('off', thOf(wp).off)] : [])];
+    return [line('date', dn), ...(d.event ? [line('ev', d.event)] : []), ...(isOpen(d) ? people(d.shifts) : isOff(d, ds, wp) ? [line('off', thOf(wp).off)] : [])];
   };
   // 夜 칸: 그 주의 야간을 날짜마다 이어서 (금 · 토 이틀이면 두 묶음, 2026-11-25).
   // 이 칸이 길어져도 다른 칸 글자는 그대로 두고, 夜 칸만 따로 줄 간격을 좁히고(0.8배까지) 그래도 넘치면 글자를 줄여요(12까지)
@@ -259,7 +262,7 @@
     const [px, py, pw, ph] = p, inX = px + 34, inW = pw - 68, name = fs0 * .64;
     whiten(c, p);
     let top = py + 22, h = ph - 44;
-    if (!isOpen(d)) { if (hasMonth(ds, wp)) { c.font = fontOf(F.body, fs0 * .8); c.fillStyle = th.sub; c.fillText(th.off, px + pw / 2, py + ph / 2); } return; }
+    if (!isOpen(d)) { if (isOff(d, ds, wp)) { c.font = fontOf(F.body, fs0 * .8); c.fillStyle = th.sub; c.fillText(th.off, px + pw / 2, py + ph / 2); } return; }
     if (d.event) { c.font = fontOf(F.body, fs0 * .56); c.fillStyle = th.ev; c.fillText(d.event, px + pw / 2, top + fs0 * .4); top += fs0 * .8; h -= fs0 * .8; }
     if (!night.length) { nameDots(c, [inX, top, inW, h], d.shifts, th, name); return; }
     const colW = (inW - 44) / 2, labelH = fs0 * .86, listH = h - labelH;

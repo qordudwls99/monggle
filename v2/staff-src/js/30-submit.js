@@ -8,8 +8,21 @@
   const ANY = '상관없음', NO = '출근불가능';
   const N_OK = '가능', N_NO = '불가능';              // DB 값 (화면 글자는 가능 / 불가)
   let subYM = null;                                  // 고른 달 (처음엔 startYM)
-  const picks = {};                                  // '직원id|ym' → {qkey: choice} (다시 그려도 고른 값 유지)
-  const editing = {};                                // '직원id|ym' → 고치기를 눌렀음
+  const picks = {};                                  // '직원id|팀|ym' → {qkey: choice} (다시 그려도 고른 값 유지)
+  const editing = {};                                // '직원id|팀|ym' → 고치기를 눌렀음
+  // 새로고침(25-fresh.js)이나 앱을 나갔다 와도 고르던 것이 남게 이 창의 저장소에 둬요. 제출하면 지워요
+  const KEEP = 'submit_picks';
+  try { const k = JSON.parse(sessionStorage.getItem(KEEP) || '{}'); Object.assign(picks, k.picks); Object.assign(editing, k.editing); } catch (e) { /* 저장소를 못 쓰면 메모리만 */ }
+  const keep = () => { try { sessionStorage.setItem(KEEP, JSON.stringify({ picks, editing })); } catch (e) { /* 이번만 */ } };
+  // 팀이 생기기 전에 고르던 것(팀 0)은 본점팀 것으로 옮겨요. 이제 다른 팀이 된 매장을 고른 칸은 빼요
+  function adopt(id, ym, key) {
+    const old = `${id}|0|${ym}`;
+    if (!A.teamsLive || key === old || !picks[old] || picks[key] || !((A.teamRow() || {}).is_home || A.teams().length === 1)) return;
+    const mine = new Set([...STORES(), ANY, NO]);
+    picks[key] = Object.fromEntries(Object.entries(picks[old]).filter(([q, v]) => !q.startsWith('d:') || mine.has(v)));
+    if (editing[old]) editing[key] = true;
+    delete picks[old]; delete editing[old]; keep();
+  }
   let busy = false;
 
   const nextYM = () => A.ymShift(A.ymOf(A.today()), 1);
@@ -34,9 +47,10 @@
     el.querySelectorAll('.sb-mbar [data-m]').forEach(b => b.onclick = () => { subYM = A.ymShift(subYM, +b.dataset.m); A.render(); });
   }
 
-  function choiceBtn(ds, v, cur) {
+  function choiceBtn(ds, v, cur, rest) {
     const on = cur === v, label = A.fmt(ds);
     if (STORES().includes(v)) {
+      if (rest.has(ds + '|' + v)) return `<button class="sb-c off" disabled aria-label="${label} ${esc(A.storeName(v))} 휴무"><img src="${A.logo(v)}" alt=""><span>휴무</span></button>`;
       const t = A.THEMES[v];
       return `<button class="sb-c" data-d="${ds}" data-c="${esc(v)}" aria-pressed="${on}" aria-label="${label} ${esc(A.storeName(v))}" style="--c:${t.cl || t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(v)}" alt=""><span>${esc(v)}</span></button>`;
     }
@@ -51,9 +65,10 @@
     return `<div class="sb-row sb-n" role="group" aria-label="${n.date ? A.fmt(n.date) : esc(n.label)} 야간">${head}<div class="sb-ans">${ans(N_OK)}${ans(N_NO)}</div></div>`;
   }
 
-  function renderForm(el, ym, dates, nights, map, key) {
+  function renderForm(el, ym, dates, nights, map, key, rest) {
     const m = monOf(ym);
-    const rows = dates.map(ds => `<div class="sb-row sb-d" role="group" aria-label="${A.fmt(ds)}">${dateLbl(ds)}<div class="sb-cs" style="--n:${STORES().length + 2}">${[...STORES(), ANY, NO].map(v => choiceBtn(ds, v, map['d:' + ds])).join('')}</div></div>`).join('');
+    dates.forEach(ds => { if (rest.has(ds + '|' + map['d:' + ds])) delete map['d:' + ds]; });   // 고른 뒤에 쉬는 요일이 된 날은 다시 골라요 (서버도 받지 않아요)
+    const rows = dates.map(ds => `<div class="sb-row sb-d" role="group" aria-label="${A.fmt(ds)}">${dateLbl(ds)}<div class="sb-cs" style="--n:${STORES().length + 2}">${[...STORES(), ANY, NO].map(v => choiceBtn(ds, v, map['d:' + ds], rest)).join('')}</div></div>`).join('');
     el.innerHTML = `${A.pageHead(`${m}월 시프트 제출`)}${monthBar(ym)}
       <div class="sb-stat"><span class="tag green">제출 받는 중</span><b data-s="cnt"></b></div>
       <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${dates.length}" aria-label="고른 날"><i></i></div>
@@ -77,12 +92,14 @@
     el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
       const q = 'd:' + b.dataset.d, v = b.dataset.c;
       if (map[q] === v) delete map[q]; else map[q] = v;
+      keep();
       b.closest('.sb-cs').querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', String(map[q] === x.dataset.c)));
       stats();
     });
     el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
       const q = 'n:' + b.dataset.n, v = b.dataset.a;
       if (map[q] === v) delete map[q]; else map[q] = v;
+      keep();
       b.closest('.sb-ans').querySelectorAll('[data-a]').forEach(x => x.setAttribute('aria-pressed', String(map[q] === x.dataset.a)));
       stats();
     });
@@ -103,7 +120,7 @@
     const r = await A.api.rpc('submit_shift', { p_staff_id: s.id, p_ym: ym, p_answers: answers, ...A.teamArg() });
     busy = false; btn.removeAttribute('aria-busy');
     if (r === false) return;
-    delete editing[key]; delete picks[key];
+    delete editing[key]; delete picks[key]; keep();
     await A.render({ keep: true });
     A.toast(`${monOf(ym)}월 시프트를 제출했어요`);
   }
@@ -124,7 +141,7 @@
         ${row('가능', nOk, '건')}${row('불가', nNo, '건')}${nNone ? row('미선택', nNone, '건') : ''}</section>` : ''}
       <div class="cta"><button class="btn lg" id="sbEdit">수정하기</button></div>`;
     el.querySelector('#sbEdit').onclick = () => {
-      editing[key] = true; picks[key] = { ...saved };
+      editing[key] = true; picks[key] = { ...saved }; keep();
       A.render({ keep: true });
       A.toast('수정 후 다시 제출해 주세요');
     };
@@ -152,12 +169,13 @@
         bindMonthBar(el);
         return;
       }
-      const [allNights, saved] = await Promise.all([A.store.nightQuestions(ym), A.store.submission(ym)]);
+      const [allNights, saved, rest] = await Promise.all([A.store.nightQuestions(ym), A.store.submission(ym), A.store.restDays(ym)]);
       const nights = allNights.filter(n => A.teamsLive || !A.isHidden(n.wp));
       const dates = monthDates(ym), key = `${s.id}|${A.teamId()}|${ym}`;
+      adopt(s.id, ym, key);
       if (Object.keys(saved).length && !editing[key]) { renderDone(el, ym, dates, nights, saved, key); return; }
       const map = picks[key] || (picks[key] = { ...saved });
-      renderForm(el, ym, dates, nights, map, key);
+      renderForm(el, ym, dates, nights, map, key, rest);
     },
   });
 }

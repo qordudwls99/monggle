@@ -13,7 +13,7 @@
 -- 직원이 보는 화면은 그대로예요. 공개 전 달은 화면에서도 이미 숨겼고, 제출(본인 답 · 야간 문항)과 대타 게시판은 로그인해서 읽어요.
 --
 -- 먼저 있어야 하는 것
---   supabase-v2-stores.sql (_req_admin, 매장 가리기). 없으면 멈춰요
+--   supabase-v2-stores.sql (_req_admin, 매장 가리기), supabase-v2-store-week.sql (요일별 기본 인원). 없으면 멈춰요
 --   로그인한 직원이 x-moe-token 을 보내는 화면. 화면이 나가고 며칠 뒤에 넣어요. 옛 화면이 열린 채면 대타와 야간 문항이 비어 보여요
 --   넣기 직전에 관리자들이 화면을 새로고침해야 해요
 --
@@ -26,6 +26,7 @@ set local lock_timeout = '5s';
 
 do $do$ begin
   if to_regprocedure('public._req_admin()') is null then raise exception 'supabase-v2-stores.sql 을 먼저 넣어 주세요'; end if;
+  if to_regclass('public.store_week') is null then raise exception 'supabase-v2-store-week.sql 을 먼저 넣어 주세요'; end if;
 end $do$;
 
 -- 로그인한 사람의 세션 토큰이 머리글에 있을 때만 true (관리자 포함)
@@ -281,6 +282,25 @@ begin
   end loop;
   return json_build_object('inserted', cnt, 'new_staff', created, 'skipped', skipped, 'from', mind, 'to', maxd);
 end; $function$;
+
+-- 요일별 기본 인원(supabase-v2-store-week.sql)도 줄이 없는 앞으로의 달을 공개 전으로 봐요
+create or replace function public._need_month(p_date date)
+returns boolean language sql stable security definer set search_path to 'public' as $function$
+  select coalesce((select z.published from schedule_status z where z.ym = to_char(p_date, 'YYYY-MM')),
+                  to_char(p_date, 'YYYY-MM') <= _open_until());
+$function$;
+create or replace view public.rest_day_view with (security_barrier = true) as
+  select d.d::date as work_date, w.workplace
+    from store_week w
+    join stores s on s.name = w.workplace
+    cross join generate_series((current_date - 400)::timestamp, (current_date + 400)::timestamp, interval '1 day') d(d)
+   where not w.open and w.dow = extract(isodow from d.d)
+     and ((select _req_admin()) or not s.hidden)
+     and not exists (select 1 from store_day_plan p where p.work_date = d.d::date and p.workplace = w.workplace and p.open)
+     and not (((select _req_admin()) or coalesce((select z.published from schedule_status z where z.ym = to_char(d.d, 'YYYY-MM')), to_char(d.d, 'YYYY-MM') <= _open_until()))
+              and (exists (select 1 from shifts x where x.work_date = d.d::date and x.workplace = w.workplace)
+                or exists (select 1 from night_days n where n.work_date = d.d::date and n.workplace = w.workplace)
+                or exists (select 1 from night_members m where m.work_date = d.d::date and m.workplace = w.workplace)));
 
 -- 사진 목록: 화면은 올리기(insert)와 공개 주소만 써요. 덮어쓰기(upsert)는 원래도 막혀 있어요
 drop policy if exists avatars_read on storage.objects;

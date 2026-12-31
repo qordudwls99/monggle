@@ -24,7 +24,7 @@ drop database if exists teams_tpl with (force);`);
 psql('postgres', 'create database teams_tpl template template0;'); psql('postgres', 'alter role postgres set jit = off;');
 const sqlFile = f => readFileSync(join(ROOT, f), 'utf8');
 psql('teams_tpl', readFileSync(join(HERE, 'base.sql'), 'utf8'));
-psql('teams_tpl', sqlFile('supabase-v2-stores.sql')); psql('teams_tpl', sqlFile('supabase-v2-store-logo.sql')); psql('teams_tpl', sqlFile('supabase-v2-private-reads.sql'));
+psql('teams_tpl', sqlFile('supabase-v2-stores.sql')); psql('teams_tpl', sqlFile('supabase-v2-store-logo.sql')); psql('teams_tpl', sqlFile('supabase-v2-store-week.sql')); psql('teams_tpl', sqlFile('supabase-v2-private-reads.sql'));
 psql('teams_tpl', readFileSync(join(HERE, 'seed.sql'), 'utf8'));
 const before = psql('teams_tpl', "select (select count(*) from shifts)||','||(select count(*) from submission_answers)||','||(select count(*) from schedule_status)").trim();
 psql('teams_tpl', sqlFile('supabase-v2-teams.sql')); psql('teams_tpl', sqlFile('supabase-v2-teams.sql'));
@@ -32,7 +32,7 @@ const after = psql('teams_tpl', "select (select count(*) from shifts)||','||(sel
 const migrated = JSON.parse(psql('teams_tpl', `select json_build_object('home',(select count(*) from team_members m join teams t on t.id=m.team_id where t.is_home),'two',(select json_agg(s.name order by s.name) from team_members m join teams t on t.id=m.team_id join staff s on s.id=m.staff_id where not t.is_home),'admins',(select json_agg(s.name order by s.name) from team_members m join staff s on s.id=m.staff_id where m.role='admin'),'t2ans',(select count(*) from submission_answers a join teams t on t.id=a.team_id where not t.is_home))`));
 // 새 매장이 이미 손님에게 열려 있고 본점 직원이 그 매장을 고른 답이 있는 채로 나누기
 psql('postgres', 'drop database if exists teams_open with (force);'); psql('postgres', 'create database teams_open template template0;');
-for (const f of [join(HERE, 'base.sql'), ...['stores', 'store-logo', 'private-reads'].map(f => join(ROOT, `supabase-v2-${f}.sql`)), join(HERE, 'seed.sql')]) psql('teams_open', readFileSync(f, 'utf8'));
+for (const f of [join(HERE, 'base.sql'), ...['stores', 'store-logo', 'store-week', 'private-reads'].map(f => join(ROOT, `supabase-v2-${f}.sql`)), join(HERE, 'seed.sql')]) psql('teams_open', readFileSync(f, 'utf8'));
 psql('teams_open', "update stores set hidden = false where name = '시험점'; insert into submission_answers(staff_id, ym, qkey, choice) values (4, '2027-01', 'd:2027-01-30', '시험점'); insert into closures values ('2027-01-18', '시험점');");
 const shown = "(select string_agg(work_date||workplace, ',' order by work_date, workplace) from shift_view where work_date >= '2027-01-01')||(select string_agg(work_date||workplace, ',') from closure_view)", asGuest = q => psql('teams_open', `set role anon; select ${q}`).trim();
 const open0 = asGuest(shown); psql('teams_open', sqlFile('supabase-v2-teams.sql')); const open1 = asGuest(shown);
@@ -66,10 +66,12 @@ const A = {
   apply_slot: { w: 1, a: t => [t.slot] }, request_sub: { a: t => [t.shift, 'r'] }, accept_sub: { w: 1, a: t => [t.req] }, cancel_sub: { a: t => [t.req] }, add_swap_comment: { w: 1, a: t => [t.req, 'c'] }, delete_swap_comment: { a: t => [t.cm] },
   set_my_shift_time: { a: t => ['day', t.shift, '10:00', '11:00'] }, staff_day_shorts: { a: () => ['2027-01-01', '2027-02-28'] }, my_notifications: { a: () => [30] }, mark_my_notifications_read: { a: () => [null] },
   my_submission: { a: t => ['2027-02', t.team] }, submit_shift: { w: 1, a: t => ['2027-02', [{ qkey: 'd:2027-02-09', choice: t.wp }, { qkey: 'n:' + t.nq, choice: '가능' }], t.team] },
+  staff_day_plan: { a: () => ['2027-01-10', '2027-02-10'] }, apply_open_slot: { w: 1, a: t => ['2027-01-19', t.wp] },
+  admin_store_week: { a: t => [t.wp, null] }, admin_set_store_week: { w: 1, a: t => [t.wp, [1, 2, 3, 4, 5, 6, 7].map(dow => ({ dow, open: dow > 1, day: 4, night: null }))] }, admin_set_day_plan: { w: 1, a: t => ['2027-01-19', t.wp, 9, null] },
   my_profile: { a: () => [] }, cancel_application: { a: t => [t.slot] },
 };
 const J = v => v; // submit_shift 의 답은 배열이지만 jsonb
-const argSql = (fn, l) => l.map(v => Array.isArray(v) && fn === 'submit_shift' ? `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb` : lit(J(v))).join(',');
+const argSql = (fn, l) => l.map(v => Array.isArray(v) && ['submit_shift', 'admin_set_store_week'].includes(fn) ? `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb` : lit(J(v))).join(',');
 const call = (fn, role, t) => `${fn}(${ID[role]},'tk_${role}'${A[fn].a(T[t]).length ? ',' + argSql(fn, A[fn].a(T[t])) : ''})`;
 
 function buildCases() {
@@ -120,6 +122,15 @@ function buildCases() {
   const sub = (...l) => `submit_shift(4,'tk_homeStaff','2027-02','${JSON.stringify(l.map(([qkey, choice]) => ({ qkey, choice })))}'::jsonb)`, nq = 'n:' + X.home.nq, day = ['d:2027-02-09', '데빌'], ans = "select string_agg(qkey||choice,',' order by qkey) from submission_answers where staff_id=4 and ym='2027-02'";
   S('야간 문항을 못 받은 화면의 재제출', 'homeStaff', `select ${sub(day, [nq, '가능'])}::text||${sub(day)}`, ans); S('야간 답을 지우고 재제출', 'homeStaff', `select ${sub(day, [nq, '가능'])}::text||${sub(day, [nq, ''])}`, ans);
   // 상태 줄이 없는 달
+  // 요일별 기본 인원: after.sql 이 두 팀 매장에 똑같이 넣어 둠 (모두 열고 주간 3명, 둘째 매장은 월요일 닫음)
+  const plan = (id, tk) => `select string_agg(distinct workplace || ' ' || to_char(work_date,'MM'), ',' order by workplace || ' ' || to_char(work_date,'MM')) from staff_day_plan(${id},'tk_${tk}','2027-01-25','2027-02-05')`;
+  for (const [n, id, tk] of [['본점 직원', 4, 'homeStaff'], ['새 팀 직원', 5, 't2Staff'], ['새 팀 관리자', 3, 't2Admin'], ['기다리는 사람', 7, 'waiting']]) S(`기본 인원: ${n}`, tk, plan(id, tk));
+  S('빈자리 신청: 두 번', 'homeStaff', `select apply_open_slot(4,'tk_homeStaff','2027-01-19','${X.home.wp}')::text||apply_open_slot(4,'tk_homeStaff','2027-01-19','${X.home.wp}')`);
+  S('빈자리 신청: 줄은 하나', 'homeStaff', `select apply_open_slot(4,'tk_homeStaff','2027-01-19','${X.home.wp}')`, "select (select count(*) from shifts where work_date='2027-01-19')||'/'||(select count(*) from auto_slots)||'/'||(select count(*) from slot_applications a join auto_slots s using(shift_id) where applicant_id=4)");
+  S('빈자리 신청: 남의 팀', 'homeStaff', `select apply_open_slot(4,'tk_homeStaff','2027-01-19','${X.t2.wp}')`); S('빈자리 신청: 없는 매장', 'homeStaff', "select apply_open_slot(4,'tk_homeStaff','2027-01-19','없는곳')"); S('빈자리 신청: 공개 전 달', 'homeStaff', `select apply_open_slot(4,'tk_homeStaff','2027-02-16','${X.home.wp}')`); S('빈자리 신청: 팀 관리자는 공개 전 달도', 'homeAdmin', `select apply_open_slot(2,'tk_homeAdmin','2027-02-16','${X.home.wp}')::text`, "select count(*) from auto_slots");
+  S('신청으로 생긴 줄: 휴무로 했다 풀어도', 'homeAdmin', `select apply_open_slot(2,'tk_homeAdmin','2027-01-19','${X.home.wp}')::text||admin_set_day_off(2,'tk_homeAdmin','2027-01-19','${X.home.wp}',true)::text||admin_set_day_off(2,'tk_homeAdmin','2027-01-19','${X.home.wp}',false)::text`, "select (select count(*) from auto_slots)||'/'||(select count(*) from slot_applications a join auto_slots s using(shift_id))");
+  S('쉬는 요일에 넣기', 't2Admin', `select admin_add_shift(3,'tk_t2Admin','2027-01-25','${X.t2.wp2}','','',null)`); S('쉬는 요일을 그날만 열기', 't2Admin', `select admin_set_day_off(3,'tk_t2Admin','2027-01-25','${X.t2.wp2}',false)`, `select open from store_day_plan where work_date='2027-01-25' and workplace='${X.t2.wp2}'`);
+  add('sp:쉬는 날: 짜는 중인 달은 근무가 있어도 쉬는 날로만', 'homeStaff', `select count(*) from rest_day_view where work_date='2027-02-22' and workplace='${X.home.wp2}'`, { 'x-moe-token': 'tk_homeStaff' }); add('sp:쉬는 날: 관리자에게는 근무가 있는 날', 'homeAdmin', `select count(*) from rest_day_view where work_date='2027-02-22' and workplace='${X.home.wp2}'`, { 'x-moe-token': 'tk_homeAdmin' });
   // 본점 주소에도 보이기 (after.sql 은 꺼진 채). 켜면 본점 주소의 손님에게도 새 팀의 열린 매장이 보이고, 직원에게는 그대로 나뉘어요
   const guest = `(select string_agg(distinct workplace, ',' order by workplace) from shift_view where work_date='2027-01-13')||'/'||(select count(*) from schedule_status_view where ym='2027-01')||'/'||(select count(*) from shift_view where memo like '%DRAFT')`;
   S('두 주소: 끄면 본점만', 'guest', `select t_home(false, ${lit(X.t2.wp)}, ${lit('select ' + guest)})`); S('두 주소: 켜면 둘 다', 'guest', `select t_home(true, ${lit(X.t2.wp)}, ${lit('select ' + guest)})`);
@@ -190,7 +201,7 @@ async function suite(db, par = 4, only = null) {
     if (!['store_view', 'team_view', 'staff_directory', 'schedule_status_view', 'team_month_view', 'swap_view', 'swap_comment_view', 'submission_night_view'].includes(v)) for (const t of ['home', 't2']) if (!(ADMIN[r] || []).includes(t)) ok(`뷰 ${v} ${r}: ${t} 공개 전 없음`, !s.includes(MARK[t] + 'DRAFT'), s.slice(0, 80));
     // 보여야 하는 사람에게는 보여야
     const must = v === 'submission_answer_view' ? ADMIN[r] || [] : r === 'waiting' ? [] : may;
-    for (const t of must) ok(`뷰 ${v} ${r}: ${t} 보임`, v.includes('status') || v === 'team_month_view' ? s.includes('2027') : v === 'night_view' || v === 'closure_view' ? s.includes(T[t].wp) : v === 'store_view' || v === 'team_view' ? s.length > 5 : s.includes(MARK[t]), s.slice(0, 100));
+    for (const t of must) ok(`뷰 ${v} ${r}: ${t} 보임`, v.includes('status') || v === 'team_month_view' ? s.includes('2027') : v === 'night_view' || v === 'closure_view' || v === 'week_store_view' ? s.includes(T[t].wp) : v === 'rest_day_view' ? s.includes(`"${T[t].wp2}"`) : v === 'store_view' || v === 'team_view' ? s.length > 5 : s.includes(MARK[t]), s.slice(0, 100));
   }
   const sp = k => R['sp:' + k], same = (a, b) => ok(`${a} = ${b}`, sp(a).e && sp(a).e === sp(b).e, `${sp(a).e ?? sp(a).v} / ${sp(b).e ?? sp(b).v}`);
   for (const w of ['넣기', '바꿔 넣기', '야간', '희망']) same(`남의 팀 사람 ${w}`, `없는 사람 ${w}`);
@@ -202,6 +213,10 @@ async function suite(db, par = 4, only = null) {
   for (const k of ['두 번 넣기', '두 번 넣기: 한쪽만 시간', '야간 두 번']) er(k, '1월 12일 데빌에 이미 들어가 있어요' + (k === '야간 두 번' ? '' : '. 나눠 서면 두 근무의 시작 시간을 모두 적어 주세요')); er('두 번 넣기: 같은 시간', '1월 12일 데빌에 이미 들어가 있어요'); eq('나눠 서기', '2'); eq('겹친 날의 휴무 풀기', '2');
   eq('야간 문항을 못 받은 화면의 재제출', `d:2027-02-09데빌,n:${X.home.nq}가능`); eq('야간 답을 지우고 재제출', 'd:2027-02-09데빌');
   eq('로고 저장, 다른 칸만 고치면 그대로', 'https://izpotztbvjazfvcntqyh.supabase.co/storage/v1/object/public/avatars/3-17.jpg3층'); eq('로고 지우기', '없음'); er('남의 주소 로고', '로고 주소가 올바르지 않아요');
+  eq('기본 인원: 본점 직원', '데빌 01'); eq('기본 인원: 새 팀 직원', `${X.t2.wp} 01`); eq('기본 인원: 새 팀 관리자', `${X.t2.wp} 01,${X.t2.wp} 02`); ok('기본 인원: 기다리는 사람', !sp('기본 인원: 기다리는 사람').v && !sp('기본 인원: 기다리는 사람').e);
+  eq('빈자리 신청: 줄은 하나', '1/1/1'); er('빈자리 신청: 두 번', '이미 신청했어요'); for (const k of ['남의 팀', '없는 매장', '공개 전 달']) er(`빈자리 신청: ${k}`, '근무를 찾을 수 없습니다'); eq('빈자리 신청: 팀 관리자는 공개 전 달도', '1');
+  eq('신청으로 생긴 줄: 휴무로 했다 풀어도', '1/1');
+  er('쉬는 요일에 넣기', `1월 25일은 ${X.t2.wp2} 쉬는 요일이에요`); eq('쉬는 요일을 그날만 열기', 'true'); eq('쉬는 날: 짜는 중인 달은 근무가 있어도 쉬는 날로만', '1'); eq('쉬는 날: 관리자에게는 근무가 있는 날', '0');
   eq('두 주소: 끄면 본점만', '데빌/1/0'); eq('두 주소: 켜면 둘 다', `데빌,${X.t2.wp}/1/0`); eq('두 주소: 새 주소에는 새 팀만', `${X.t2.wp}/1/0`); eq('두 주소: 본점 직원에게는 안 보임', '데빌/1/0'); eq('두 주소: 가린 매장은 켜도 안 보임', '데빌/1/0'); eq('두 주소 켜기', 'true'); eq('두 주소: 본점팀에는 없는 값', 'false');
   eq('줄 없는 달: 지난 달은 보임', '1'); eq('줄 없는 달: 앞으로의 달', '0false0'); eq('줄 없던 달 처음 공개: 알림', 'true'); eq('본점 지난 달 제출 열기: 공개인 채', 'true');
   eq('잠긴 종합 관리자: 메이트유로는 들어옴', 'true|계정이 잠겼어요. 관리자에게 문의하세요.|총괄/true/false'); eq('첫 팀: PIN 그대로', 'true'); eq('빼면 앞날은 빈 자리, 지난 날은 그대로', '0/1/0'); er('본인 종합 관리자 내리기', '본인 권한은 내릴 수 없어요');
@@ -246,7 +261,7 @@ if (process.argv.includes('--mutate') && !bad) {
   const SAME = new Set(['f:my_submission _my_team']);   // 빼도 본인 답만 읽어서 다른 팀 것이 나오지 않아요
   const M = []; for (const d of defs) { if (REG.functions[d.n.slice(2)] === 'inner') continue; /* 밖에서 못 불러요 */ for (const [re, to, g] of RULE) { const l = [...d.d.matchAll(re)]; l.forEach((m, i) => { let c = 0; const n = `${d.n} ${g}${l.length > 1 ? ' #' + (i + 1) : ''}`; if (!SAME.has(n)) M.push({ n, sql: d.d.replace(re, x => c++ === i ? to : x) }); }); } }
   // 문지기는 아니지만 빠지면 새는 줄
-  for (const [n, a, b] of [['_req_teams', 't.is_home or t.on_home', 't.is_home'], ['_req_teams', 'sl is not null or t.is_home', 'true'], ['_fresh_login', 'delete from push_subscriptions where staff_id = p_target;', ''], ['admin_set_member', "p_role = 'admin' and cur <> 'admin'", 'false'], ['submit_shift', "a.qkey not like 'n:%' or", 'true or'], ['submit_shift', "a.qkey not like 'n:%' or exists", "a.qkey not like 'n:%' or not exists"],
+  for (const [n, a, b] of [['staff_day_plan', '_store_month(p.workplace, p.work_date)', 'true'], ['apply_open_slot', '_store_month(p_workplace, p_date)', 'true'], ['_req_teams', 't.is_home or t.on_home', 't.is_home'], ['_req_teams', 'sl is not null or t.is_home', 'true'], ['_fresh_login', 'delete from push_subscriptions where staff_id = p_target;', ''], ['admin_set_member', "p_role = 'admin' and cur <> 'admin'", 'false'], ['submit_shift', "a.qkey not like 'n:%' or", 'true or'], ['submit_shift', "a.qkey not like 'n:%' or exists", "a.qkey not like 'n:%' or not exists"],
     ['admin_set_submit_open', 'and p_ym <= _open_until()', ''], ['admin_set_published', 'and p_ym <= _open_until()', ''], ['_shift_once', 'if dup then', 'if false then'], ['_shift_once', 'closure_shift_backup b where b.shift_id = new.id', 'closure_shift_backup b where false'],
     ['admin_set_member', 'not s.waiting', 'exists (select 1 from team_members where staff_id = p_target_id and team_id <> t)'], ['admin_set_member', 'not s.waiting', 'false'], ['admin_set_role', 'then _fresh_login(p_target_id) end', 'then null end'],
     ['_fresh_login', 'mateyou_member_id = null', 'mateyou_member_id = mateyou_member_id'], ['_fresh_login', 'delete from staff_sessions where staff_id = p_target;', '']]) { const d = defs.find(x => x.n === 'f:' + n).d; if (d.split(a).length !== 2) throw new Error(`${n}: ${a}`); M.push({ n: `f:${n} ${a.slice(0, 24)}→${b.slice(0, 12)}`, sql: d.replace(a, b) }); }

@@ -51,7 +51,7 @@
     // ── 달 ──
     const MONTHS = ['2027-02', '2027-03', '2027-04'], team_months = [];
     teams.forEach(t => MONTHS.forEach(ym => team_months.push({ team_id: t.id, ym, published: ym < '2027-04' && !(t.id > 3 && ym === '2027-03' && t.id % 2), submit_open: ym === '2027-04' && t.id === 1, submit_until: ym === '2027-04' && t.id === 1 ? '2027-03-20' : null })));
-    const shifts = [], nightDays = [], nightMembers = [], nightQ = [], answers = [], apps = [], swaps = [], comments = [], closures = [], events = [], shorts = new Set(), dayPlans = new Map(), log = [];
+    const shifts = [], nightDays = [], nightMembers = [], nightQ = [], answers = [], apps = [], swaps = [], comments = [], closures = [], events = [], shorts = new Set(), dayPlans = new Map(), openOnly = new Set(), log = [];
     let nid = 5000; const next = () => ++nid;
     const HRS = '주간 16:00~23:00 · 야간 23:00~익일 05:00';
     const openDow = (wp, d) => { const w = week[wp]; if (w) return w[d]; return { 데빌: [[6], null, null, [5], [5], [6, 4], [7, 5]], 메이드: [[7], null, [5], null, [5], [6], [7]], 마츠리: [[5], null, [4], [4], null, [5], [5]] }[wp][d]; };
@@ -126,7 +126,9 @@
       swap_comment_view: () => comments.map(c => ({ ...c, author_name: nameOf(c.author_id), avatar: null })),
       submission_night_view: () => nightQ.filter(n => sees(teamOf(n.workplace))),
       submission_answer_view: () => answers.filter(a => canEdit(a.team_id) && inTeam(a.staff_id, a.team_id)).map(a => ({ ...a, staff_name: nameOf(a.staff_id) })),
-      rest_day_view: () => [],
+      // 요일별 기본 인원 (supabase-v2-store-week.sql): 쉬는 요일이라도 근무가 있거나 그날만 열면 쉬는 날이 아니에요
+      rest_day_view: () => { const o = []; MONTHS.forEach(ym => daysOf(ym).forEach(ds => stores.forEach(st => { if (week[st.name] && !week[st.name][dow(ds)] && sees(st.team_id) && !openOnly.has(ds + '|' + st.name) && !shifts.some(x => x.work_date === ds && x.workplace === st.name)) o.push({ work_date: ds, workplace: st.name }); }))); return o; },
+      week_store_view: () => stores.filter(st => week[st.name] && sees(st.team_id)).map(st => ({ workplace: st.name })),
     };
     const DELAY = +q.get('slow') || 0, later = v => new Promise(r => setTimeout(r, DELAY, v));
     const query = rows => { let lim = 0; const ord = []; const o = {
@@ -168,7 +170,7 @@
       admin_set_night: a => { needStore(a.p_workplace); drop(nightDays, n => n.work_date === a.p_date && n.workplace === a.p_workplace); if (a.p_on) nightDays.push({ work_date: a.p_date, workplace: a.p_workplace, hours: a.p_hours || HRS }); else drop(nightMembers, n => n.work_date === a.p_date && n.workplace === a.p_workplace); },
       admin_add_night_member: a => { needStore(a.p_workplace); needWorks(a.p_staff_id, a.p_workplace); if (a.p_staff_id && nightMembers.some(n => n.work_date === a.p_date && n.workplace === a.p_workplace && n.staff_id === a.p_staff_id)) err('이미 이 날 야간에 있어요'); addNm(a.p_date, a.p_workplace, a.p_staff_id ?? null, a.p_name); note(teamOf(a.p_workplace), `${md(a.p_date)} ${a.p_workplace} 야간에 ${nameOf(a.p_staff_id) ? nameOf(a.p_staff_id) + '님' : a.p_name} 넣음`); },
       admin_remove_night_member: a => { const n = nightMembers.find(x => x.id === a.p_id); if (!n || !canEdit(teamOf(n.workplace))) err('찾을 수 없습니다'); drop(nightMembers, x => x === n); note(teamOf(n.workplace), `${md(n.work_date)} ${n.workplace} 야간에서 ${nameOf(n.staff_id) || n.member_name} 뺌`); },
-      admin_set_day_off: a => { needStore(a.p_workplace); drop(closures, c => c.work_date === a.p_date && c.workplace === a.p_workplace); if (a.p_off) closures.push({ work_date: a.p_date, workplace: a.p_workplace }); note(teamOf(a.p_workplace), `${md(a.p_date)} ${a.p_workplace} ${a.p_off ? '휴무로' : '휴무 풀기'}`); },
+      admin_set_day_off: a => { needStore(a.p_workplace); drop(closures, c => c.work_date === a.p_date && c.workplace === a.p_workplace); const k = a.p_date + '|' + a.p_workplace; openOnly.delete(k); if (a.p_off) closures.push({ work_date: a.p_date, workplace: a.p_workplace }); else openOnly.add(k); note(teamOf(a.p_workplace), `${md(a.p_date)} ${a.p_workplace} ${a.p_off ? '휴무로' : '휴무 풀기'}`); },
       admin_set_day_event: a => { needStore(a.p_workplace); drop(events, c => c.work_date === a.p_date && c.workplace === a.p_workplace); if (a.p_event) events.push({ work_date: a.p_date, workplace: a.p_workplace, event: a.p_event }); },
       admin_set_day_short: a => { needStore(a.p_workplace); shorts[a.p_on ? 'add' : 'delete'](a.p_date + '|' + a.p_workplace); },
       admin_set_guest_label: a => { needStore(a.p_workplace); [...shifts, ...nightMembers].forEach(x => { if (x.work_date === a.p_date && x.workplace === a.p_workplace && (x.guest_name || x.member_name) === a.p_name) x.show_guest = a.p_show; }); return 1; },
@@ -197,7 +199,7 @@
       admin_set_store_team: a => { needSuper(); if (shifts.some(s => s.workplace === a.p_name)) err('근무나 제출이 있는 매장은 팀을 바꿀 수 없어요'); Object.assign(stores.find(s => s.name === a.p_name), { team_id: a.p_team, hidden: true }); },
       admin_set_store_hidden: a => { needStore(a.p_name); stores.find(s => s.name === a.p_name).hidden = a.p_hidden; note(teamOf(a.p_name), `${a.p_name} ${a.p_hidden ? '가림' : '보임'}`); },
       admin_update_store: a => { needStore(a.p_name); Object.assign(stores.find(s => s.name === a.p_name), a.p_patch); note(teamOf(a.p_name), `${a.p_name} 정보 고침`); },
-      staff_day_plan: () => [],
+      staff_day_plan: a => { const o = []; MONTHS.forEach(ym => daysOf(ym).forEach(ds => { if (ds < a.p_from || ds > a.p_to) return; stores.forEach(st => { const w = week[st.name], base = w && w[dow(ds)], pl = dayPlans.get(ds + '|' + st.name) || []; if (!canEdit(st.team_id) && !(sees(st.team_id) && pub(st.team_id, ds))) return; const db = base ? base[0] : null, nb = base ? base[1] ?? null : null; if (db != null || nb != null || pl.length) o.push({ work_date: ds, workplace: st.name, day_need: pl[0] ?? db, night_need: pl[1] ?? nb, day_base: db, night_base: nb, auto_ids: [] }); }); })); return o; },
       admin_store_week: a => { needStore(a.p_name); const w = week[a.p_name]; return { days: [1, 2, 3, 4, 5, 6, 0].map((d, i) => ({ dow: i + 1, open: w ? !!w[d] : true, day: w && w[d] ? w[d][0] : null, night: w && w[d] ? w[d][1] ?? null : null })), shifts: 0, nights: 0, hopes: 0 }; },
       admin_set_store_week: a => { needStore(a.p_name); const w = []; a.p_days.forEach(d => { w[d.dow % 7] = d.open ? [d.day ?? 0, ...(d.night ? [d.night] : [])] : null; }); week[a.p_name] = w; note(teamOf(a.p_name), `${a.p_name} 기본 인원 바꿈`); },
       admin_set_day_plan: a => { needStore(a.p_workplace); const k = a.p_date + '|' + a.p_workplace; if (a.p_day == null && a.p_night == null) dayPlans.delete(k); else dayPlans.set(k, [a.p_day, a.p_night]); },
@@ -218,22 +220,6 @@
       const f = FN[fn] || (!OLD && NEW[fn]);
       if (!f) return { data: null, error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` }, status: 404 };
       try { const r = f(a); return { data: r === undefined ? null : JSON.parse(JSON.stringify(r)), error: null, status: 200 }; } catch (e) { return { data: null, error: { message: e.message }, status: 400 }; }
-    });
-
-    // 요일별 기본 인원 (supabase-v2-store-week.sql 이 들어오면 store.day 가 스스로 해요): 모자란 만큼 빈자리를 셈해요
-    queueMicrotask(() => {
-      const day0 = A.store.day;
-      if (A.setNeed) return;
-      A.setNeed = async (ds, wp, k, v) => { const i = A.store.day(ds, wp), keep = x => i[x + 'Need'] === i[x + 'Base'] ? null : i[x + 'Need'], val = v === i[k + 'Base'] ? null : v; return await A.api.rpc('admin_set_day_plan', { p_date: ds, p_workplace: wp, p_day: k === 'day' ? val : keep('day'), p_night: k === 'night' ? val : keep('night') }) !== false; };
-      A.store.day = (ds, wp) => {
-        const i = day0(ds, wp), w = week[wp]; if (!w || i.closed) return { ...i, dayNeed: null, nightNeed: null };
-        const base = w[dow(ds)], pl = dayPlans.get(ds + '|' + wp) || []; if (!base && !i.shifts.length && !i.slots.length) return { ...i, closed: true, rest: true, night: null };
-        const dayBase = base ? base[0] : null, nightBase = base ? base[1] ?? null : null, dayNeed = pl[0] ?? dayBase, nightNeed = pl[1] ?? nightBase, live = ds >= TODAY;
-        const gap = live && dayNeed != null ? Math.max(0, dayNeed - i.shifts.length - i.slots.length) : 0, slots = [...i.slots, ...Array.from({ length: gap }, (_, n) => ({ id: `v|${ds}|${wp}|${n}`, date: ds, wp, name: '', staffId: null, empty: true, virtual: true, guest: false, start: '', end: '', status: 'confirmed', applicants: [] }))];
-        let night = i.night; if (!night && live && nightNeed > 0) night = { hours: HRS, auto: true, members: [] };
-        if (night && nightNeed != null && live) night = { ...night, members: [...night.members, ...Array.from({ length: Math.max(0, nightNeed - night.members.length) }, (_, n) => ({ id: `vn|${ds}|${wp}|${n}`, date: ds, wp, name: '부족', staffId: null, short: true, virtual: true, guest: false }))] };
-        return { ...i, slots, night, dayNeed, nightNeed, dayBase, nightBase };
-      };
     });
 
     window.__db = { staff, members, teams, stores, shifts, nightMembers, nightQ, answers, apps, swaps, team_months, log };

@@ -38,11 +38,11 @@
   function count(g) {
     g.cnt = {}; g.load = {};
     const add = (k, id, ds, n) => { g.cnt[k] = (g.cnt[k] || 0) + 1; const l = g.load[id] = g.load[id] || { d: new Set(), n: 0, by: {} }; l.d.add(ds); if (n) l.n++; };
-    Object.entries(g.day).forEach(([k, l]) => { const [id, ds] = k.split('|'); l.forEach(w => { add(`${ds}|${w}|d`, id, ds); const b = g.load[id].by; b[w] = (b[w] || 0) + 1; }); });
+    Object.entries(g.day).forEach(([k, l]) => { const [id, ds] = k.split('|'); new Set(l).forEach(w => { add(`${ds}|${w}|d`, id, ds); const b = g.load[id].by; b[w] = (b[w] || 0) + 1; }); });
     Object.entries(g.night).forEach(([k, w]) => { if (!w) return; const [id, ds] = k.split('|'); add(`${ds}|${w}|n`, id, ds, true); });
     g.days.forEach(ds => g.wps.forEach(w => { const i = g.info[ds + '|' + w]; const gd = i.shifts.filter(s => s.staffId == null).length, gn = i.night ? i.night.members.filter(m => m.staffId == null && !m.short).length : 0; if (gd) g.cnt[`${ds}|${w}|d`] = (g.cnt[`${ds}|${w}|d`] || 0) + gd; if (gn) g.cnt[`${ds}|${w}|n`] = (g.cnt[`${ds}|${w}|n`] || 0) + gn; }));
   }
-  const need = (ds, w, k) => { const i = G.info[ds + '|' + w]; if (i.closed) return null; if (k === 'n') return i.nightNeed ?? (i.night ? i.night.members.filter(m => !m.virtual).length || null : null); const hand = i.slots.filter(s => !s.virtual).length; return i.dayNeed != null ? i.dayNeed : hand ? i.shifts.length + hand : null; };
+  const need = (ds, w, k) => { const i = G.info[ds + '|' + w]; if (i.closed) return null; if (k === 'n') return i.nightNeed ?? (i.night ? i.night.members.filter(m => !m.virtual).length || null : null); const hand = i.slots.filter(s => !s.virtual).length; return i.dayNeed != null ? Math.max(i.dayNeed, hand ? i.shifts.length + hand : 0) : hand ? i.shifts.length + hand : null; };
   const have = (ds, w, k) => G.cnt[`${ds}|${w}|${k}`] || 0;
   const lack = (ds, w, k) => { const n = need(ds, w, k); return n == null || ds < A.today() ? 0 : Math.max(0, n - have(ds, w, k)); };
   const closed = (ds, w, k) => { const i = G.info[ds + '|' + w]; return i.closed || (k === 'n' && !i.night && !i.nightNeed); };
@@ -156,7 +156,7 @@
     if (!d && !n && np && !G.busy.has(k) && (!p || p === '출근불가능')) return '<i class="cnw">야</i>';   // 야간만 된다고 한 날
     const dot = np && !n ? '<u></u>' : '';
     if (d && n) return `<b class="cd half" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${esc(letter(d[0]))}</b><b class="cn half">야</b>`;
-    if (d) return `<b class="cd" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${esc(d.map(letter).join(''))}</b>${dot}`;
+    if (d) return `<b class="cd" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${esc([...new Set(d)].map(letter).join(''))}</b>${dot}`;
     if (n) return '<b class="cn">야</b>';
     if (G.busy.has(k)) return '<i class="cb">다</i>';
     if (!p) return dot;

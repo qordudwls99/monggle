@@ -163,8 +163,8 @@
     el.querySelector('#adNightDow').onclick = () => openNightDow(ym, nights);
   }
   // 요일로 추가 (2026-11-21 사장님: 토요일 데빌만 되던 것을 매장 · 요일을 골라서). 이미 있는 날은 빼고 넣어요
-  function openNightDow(ym, nights) {
-    const days = daysOf(ym), dows = new Set([6]);
+  async function openNightDow(ym, nights) {
+    const rest = await A.store.restDays(ym), days = daysOf(ym), dows = new Set([6]);
     let busy = false;
     const md = ds => { const d = A.parse(ds); return `${d.getMonth() + 1}/${d.getDate()}`; };
     A.sheet({
@@ -176,11 +176,11 @@
       onOpen: el => {
         const targets = () => {
           const wp = el.querySelector('[data-wp]').value, taken = new Set(nights.filter(n => n.wp === wp).map(n => n.date));
-          return days.filter(ds => dows.has(A.parse(ds).getDay()) && !taken.has(ds));
+          return days.filter(ds => dows.has(A.parse(ds).getDay()) && !taken.has(ds) && !rest.has(ds + '|' + wp));
         };
         const draw = () => {
           const t = targets(), all = days.filter(ds => dows.has(A.parse(ds).getDay())).length;
-          el.querySelector('[data-pv]').textContent = !dows.size ? '요일을 골라 주세요' : t.length ? `${t.map(md).join(', ')} · ${t.length}일` : all ? '이미 모두 추가했어요' : '';
+          el.querySelector('[data-pv]').textContent = !dows.size ? '요일을 골라 주세요' : t.length ? `${t.map(md).join(', ')} · ${t.length}일` : all ? '추가할 날이 없어요' : '';
           el.querySelector('.sheet-err').hidden = true;
         };
         el._targets = targets;
@@ -318,13 +318,14 @@
     // 로고: undefined 그대로 · null 지우기 · Blob 새 그림. 저장을 눌러야 올려요. sent 는 저장이 실패했을 때 다시 올리지 않게 기억한 주소
     let pic, picUrl = '', sent = '';
     const setPic = v => { if (picUrl) URL.revokeObjectURL(picUrl); pic = v; sent = ''; picUrl = v ? URL.createObjectURL(v) : ''; };
-    let cp = null;
+    let cp = null, wk = null;
     A.sheet({
       title: w,
       html: `<div class="fld-l">로고<div class="ad-logo"><button type="button" class="ad-lgb" data-pic aria-label="로고 사진 고르기"><img alt=""></button><button type="button" class="btn sm hit" data-pic data-pict></button><button type="button" class="btn sm hit danger" data-picx>${built ? '원래 로고로' : '지우기'}</button></div></div>
         <label class="fld-l">층 (선택)<input class="fld" data-fl maxlength="6" autocomplete="off" value="${esc(s.floor || '')}" placeholder="예: 3층"></label>
         <label class="fld-l">인스타그램 (선택)<input class="fld" data-ig maxlength="200" autocomplete="off" autocapitalize="none" value="${esc(s.instagram || '')}" placeholder="아이디 또는 링크"></label>
         <div class="fld-l">야간<div class="seg" role="group" aria-label="야간"><button type="button" data-n="0">없음</button><button type="button" data-n="1">있음</button></div></div>
+        ${A.weekEdit.html()}
         ${A.colorPick.html()}
         <p class="sheet-err" hidden></p>`,
       onClose: () => { shut = true; if (picUrl) URL.revokeObjectURL(picUrl); },
@@ -339,8 +340,9 @@
         };
         el.querySelectorAll('[data-pic]').forEach(b => b.onclick = () => { if (!busy) A.account.pickLogo({ color: A.contrast(color, '#ffffff') < 2 ? '#17151a' : color, onBlob: v => { if (!busy && !shut) { setPic(v); paint(); cp.logoChanged(); } } }); });
         el.querySelector('[data-picx]').onclick = () => { if (!busy) { setPic(null); paint(); cp.logoChanged(); el.querySelector('[data-pict]').focus(); } };
-        el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { night = b.dataset.n === '1'; paint(); });
+        el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { night = b.dataset.n === '1'; paint(); wk.paint(); });
         paint();
+        wk = A.weekEdit.bind(el, { name: w, night: () => night });
         cp = A.colorPick.bind(el, { name: w, color, logo: logoNow, own: () => ownNow() || (built ? A.baseLogo(w) : ''), onChange: c => { color = c; if (!ownNow()) paint(); } });
       },
       actions: [{ label: '취소' }, { label: '저장', kind: 'primary', onClick: async (close, el) => {
@@ -352,7 +354,8 @@
         if (night !== !!s.night) patch.night = night;
         if (color !== s.color) patch.color = color;
         if (pic === null && s.logo_url) patch.logo_url = null;
-        if (!pic && !Object.keys(patch).length) { close(); return; }
+        const week = wk.changed();
+        if (!pic && !week && !Object.keys(patch).length) { close(); return; }
         const btn = el.querySelector('.sheet-a .primary');
         busy = true; btn.setAttribute('aria-busy', 'true');
         try {
@@ -361,7 +364,8 @@
             if (!sent || shut) return;
             patch.logo_url = sent;
           }
-          if (await A.api.rpc('admin_update_store', { p_admin_id: me().id, p_name: w, p_patch: patch }) === false) return;
+          if (Object.keys(patch).length && await A.api.rpc('admin_update_store', { p_admin_id: me().id, p_name: w, p_patch: patch }) === false) return;
+          if (week && await A.api.rpc('admin_set_store_week', { p_admin_id: me().id, p_name: w, p_days: week }) === false) return;
         } finally { busy = false; btn.removeAttribute('aria-busy'); }
         close();
         await after(null);
