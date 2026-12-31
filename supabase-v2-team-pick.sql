@@ -111,6 +111,7 @@ end $function$;
 create or replace trigger staff_member_kept after insert or update of mateyou_member_id on public.staff for each row when (new.mateyou_member_id is not null) execute function public._staff_member_kept();
 insert into public.mateyou_members(staff_id, member_id) select id, mateyou_member_id from public.staff where mateyou_member_id is not null on conflict do nothing;
 
+-- 이미 빠진 팀은 뺄 때 적혀 있지만 한 번 더 적어요
 create or replace function public._staff_deleted()
 returns trigger language plpgsql security definer set search_path to 'public' as $function$
 begin
