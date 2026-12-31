@@ -37,6 +37,7 @@ is('본점 관리자가 새 팀 공개 알림을 못 보냄', await push('homeAd
 { const r = await push('homeAdmin', { event: 'published', ym: '2027-02' }); ok('본점 공개(팀 안 보냄) → 본점만', /HMK직원/.test(r.to) && !/TMK/.test(r.to), r.to); }
 is('같은 알림은 한 번만', await push('homeAdmin', { event: 'published', ym: '2027-02' }), ''); ok('직원은 공개 알림 못 보냄', (await push('homeStaff', { event: 'published', ym: '2027-02' })).s === 403);
 { ps(DB, `select admin_remind_mateyou_link(3,'tk_t2Admin')`); is('새 팀 연결 알림을 본점 관리자가 못 가져감', await push('homeAdmin', { event: 'remind_mateyou_link' }), ''); const r = await push('t2Admin', { event: 'remind_mateyou_link', team: X.t2.team }); ok('새 팀 연결 알림', /TMK직원/.test(r.to) && !/HMK/.test(r.to), r.to); }
+{ ps(DB, `select admin_send_notice(3,'tk_t2Admin',${X.t2.team},'회의',null)`); is('새 팀 공지를 본점 관리자가 못 가져감', await push('homeAdmin', { event: 'notice', team: X.t2.team }), ''); is('공지: 팀을 안 보내면 아무에게도', await push('t2Admin', { event: 'notice' }), ''); ok('직원은 공지 못 보냄', (await push('t2Staff', { event: 'notice', team: X.t2.team })).s === 403); const r = await push('t2Admin', { event: 'notice', team: X.t2.team }); ok('공지는 그 팀에만', /TMK직원/.test(r.to) && !/HMK|총괄/.test(r.to), r.to); is('공지는 한 번만', await push('t2Admin', { event: 'notice', team: X.t2.team }), ''); }
 { const app = X.t2.app; ps(DB, `select admin_approve_application(3,'tk_t2Admin',${app})`); is('남의 팀 신청 결정 알림', await push('homeAdmin', { event: 'application_decided', app_id: app }), ''); is('우리 팀 신청 결정 알림', await push('t2Admin', { event: 'application_decided', app_id: app }), 'TMK사람'); }
 
 // ── 페이지 함수 ──

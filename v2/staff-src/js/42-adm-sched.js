@@ -146,7 +146,7 @@
   function stages() {
     const m = +G.ym.slice(5), st = G.st, sent = G.people.filter(p => G.sent.has(p.id)).length, lk = totalLack(), started = Object.keys(G.day).length > 0;
     const now = st.submit_open ? 0 : st.published ? 3 : sent || started ? 1 : 0;
-    const step = (i, k, t, v, bad) => `<button class="ad-step${i < now || (i === 2 && st.published) ? ' done' : i === now ? ' now' : ''}" data-step="${k}"><i>${i < now || (i === 2 && st.published) ? I.check : i + 1}</i><span>${t}</span>${v ? `<em class="${bad ? 'red' : ''}">${v}</em>` : ''}</button>`;
+    const ok = i => (i < now && !(i === 1 && lk)) || (i === 2 && st.published), step = (i, k, t, v, bad) => `<button class="ad-step${ok(i) ? ' done' : i === now ? ' now' : ''}" data-step="${k}"><i>${ok(i) ? I.check : i + 1}</i><span>${t}</span>${v ? `<em class="${bad ? 'red' : ''}">${v}</em>` : ''}</button>`;
     const main = st.submit_open ? ['close', '희망 마감'] : !st.published ? (sent || started ? ['publish', `${m}월 공개`] : ['open', '희망 받기']) : null;
     return `<div class="ad-steps">${step(0, 'hope', '희망', `${sent}/${G.people.length}${st.submit_open && G.until ? ` ${D.ddayText(G.until)}` : ''}`)}${step(1, 'make', '짜기', lk ? `모자람 ${lk}` : !started ? '' : hasNeed() ? '다 찼어요' : `${totalPut()}자리`, lk && now > 0)}${step(2, 'pub', '공개', st.published ? '' : '공개 전')}</div>${main ? `<button class="btn primary" data-main="${main[0]}">${main[1]}</button>` : ''}`;
   }

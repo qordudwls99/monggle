@@ -9,6 +9,7 @@
 //    { event:'swap_taken', request_id }         대타를 맡은 본인만 · 10분 안 · 그 요청의 swap_taken 행
 //    { event:'published', ym, team }            관리자만 · 공개된 달 · 그 달 schedule_published 행
 //    { event:'remind_submission', ym, team }    관리자만 · 제출 기간 · 그 달 submission_reminder 행
+//    { event:'notice', team }                   관리자만 · 10분 안 · 직원 공지 행 (supabase-v2-admin.sql). team 이 없으면 아무에게도 안 감
 //    { event:'remind_mateyou_link', team }      관리자만 · 10분 안 · mateyou_link_reminder 행 (supabase-v2-mateyou-remind.sql)
 //
 // 배포 방법은 PUSH_SETUP.md 참고. 필요한 Secrets:
