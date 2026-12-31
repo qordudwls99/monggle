@@ -560,6 +560,7 @@ begin
   if not found then raise exception '매장을 찾을 수 없습니다'; end if;
 end; $function$;
 
+-- 로고(logo_url)는 supabase-v2-store-logo.sql 이 이 함수를 다시 만들면서 더해요. 이 파일을 다시 돌리면 그 파일도 다시 돌려요
 -- p_patch 에 든 칸만 고쳐요 (floor, instagram, color, night). 두 사람이 다른 칸을 고치면 둘 다 남아요
 create or replace function public.admin_update_store(p_admin_id bigint, p_pin text, p_name text, p_patch jsonb)
 returns void

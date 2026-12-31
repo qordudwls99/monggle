@@ -3,6 +3,8 @@
 // - 읽기(뷰 select, staff_directory)는 실서버 그대로. 관리자·내 정보 읽기 RPC 는 가짜 값.
 // - ?as=admin|staff|out 으로 가짜 세션(tk_dev)을 심어요. &id=<직원 id> &name=<이름> &temp=1 (임시 PIN) &fail=stale (토큰 죽음 흉내)
 // - &db=old : v2 DB 함수(supabase-v2.sql)와 admin_guest_to_staff 가 실서버처럼 '없는 함수' 오류. 기본은 v2 DB 가 있는 것처럼 가짜 값
+// - &demo=1 : 매장 목록에 지어낸 매장 '별빛'(보임)과 '달빛'(가림)를 더해요. 매장 고치기가 이 화면 안에서만 저장돼요. &demo=oldsql 은 logo_url 을 모르는 옛 함수 흉내
+//   올린 그림은 window.__uploads[주소] 에 있어요. 실제 주소에는 없으니 시험할 때 그 주소의 요청에 이 그림을 돌려주세요
 // - 가짜 로그인: 이름 '없는사람' → 빈 결과, PIN 000000 → 틀린 PIN 문구, 그 밖은 성공 (이름에 '관리'가 있으면 관리자)
 {
   const A = window.App;
@@ -75,6 +77,13 @@
     { id: 7001, kind: 'schedule_published', title: '11월 스케줄이 공개됐어요', body: '내 근무를 확인해 주세요', link: { tab: 'schedule', ym: '2026-11' }, created_at: ago(50), read_at: ago(40) },
   ];
 
+  // 지어낸 매장 (&demo). 원래 세 매장도 고칠 수 있게 줄을 통째로 가지고 있어요
+  const DEMO = q.get('demo');
+  const demoStores = DEMO ? [['데빌', 'devil', '3층', '#26211f', true], ['메이드', 'maid', '2층', '#d94079', false], ['마츠리', 'matsuri', '1층', '#e0452e', false], ['별빛', 'demo-star', '4층', '#1f7a80', false], ['달빛', 'demo-moon', null, '#6b5b95', false, true]]
+    .map(([name, code, floor, color, night, hidden], i) => ({ name, code, floor, sort: i * 10, color, instagram: null, logo_url: null, night, hidden: !!hidden })) : null;
+  const uploads = window.__uploads = {};
+  const LOGO_RE = /^https:\/\/izpotztbvjazfvcntqyh\.supabase\.co\/storage\/v1\/object\/public\/avatars\/[0-9]+-[0-9]+\.jpg$/;   // supabase-v2-store-logo.sql 과 같은 규칙
+
   const devShorts = new Set(['2026-11-27|메이드']);
   supa.rpc = (fn, args = {}, opts) => {
     if (fn === 'staff_day_shorts') return q.get('db') === 'old' ? missing(fn) : ok([...devShorts].map(k => ({ work_date: k.split('|')[0], workplace: k.split('|')[1] })).filter(r => r.work_date >= args.p_from && r.work_date <= args.p_to));
@@ -132,6 +141,13 @@
       return ok([{ id: 900005, name, is_admin: false, avatar_url: null, pin_temp: false, token: 'tk_dev', err: null }]);
     }
     log(fn, args);
+    if (demoStores && !FAIL_STALE && (fn === 'admin_update_store' || fn === 'admin_set_store_hidden')) {
+      const row = demoStores.find(x => x.name === args.p_name), patch = { ...args.p_patch };
+      if (patch.logo_url && !LOGO_RE.test(patch.logo_url)) return Promise.resolve({ data: null, error: { message: 'P0001: 로고 주소가 올바르지 않아요' }, status: 400 });
+      if (DEMO === 'oldsql') delete patch.logo_url;
+      Object.assign(row, fn === 'admin_update_store' ? patch : { hidden: args.p_hidden });
+      return ok(null);
+    }
     if (fn === 'staff_signout') return ok(null);
     if (FAIL_STALE) return stale();
     if (ID_FNS.has(fn)) return ok(++nextId);
@@ -144,7 +160,7 @@
 
   // 표 읽기는 그대로, 표 쓰기는 막기
   const TABLE_WRITES = new Set(['insert', 'update', 'upsert', 'delete']);
-  supa.from = table => new Proxy(realFrom(table), {
+  supa.from = table => demoStores && table === 'store_view' ? { select: () => ({ order: () => ok(demoStores.filter(s => !s.hidden || (me() || {}).is_admin).map(s => ({ ...s }))) }) } : new Proxy(realFrom(table), {
     get(t, k) {
       if (TABLE_WRITES.has(k)) return (...a) => { log(`from:${table}.${k}`, a[0]); return ok(null); };
       const v = Reflect.get(t, k);
@@ -162,7 +178,7 @@
       const b = realStorage.from(bucket);
       return {
         getPublicUrl: (...a) => b.getPublicUrl(...a),
-        upload: (path, blob, o) => { log(`storage.upload:${bucket}`, { path, size: blob && blob.size, contentType: o && o.contentType }); return ok({ path }); },
+        upload: (path, blob, o) => { uploads[b.getPublicUrl(path).data.publicUrl] = blob; log(`storage.upload:${bucket}`, { path, size: blob && blob.size, contentType: o && o.contentType }); return ok({ path }); },
         update: path => { log(`storage.update:${bucket}`, { path }); return ok({ path }); },
         remove: paths => { log(`storage.remove:${bucket}`, { paths }); return ok([]); },
         move: (a, b2) => { log(`storage.move:${bucket}`, { from: a, to: b2 }); return ok(null); },
