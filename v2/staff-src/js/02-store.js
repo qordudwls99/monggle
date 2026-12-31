@@ -122,11 +122,11 @@
     if (storesP && storesKey === key) return storesP;
     storesKey = key;
     const p = storesP = (async () => {
-      let r, t, wk; try { [r, t, wk] = await Promise.all([A.supa.from('store_view').select('*').order('sort'), A.supa.from('team_view').select('*').order('id'), A.supa.from('week_store_view').select('*')]); } catch (e) { r = { error: e }; }
+      let r, t, wk, gs = []; try { [r, t, wk, gs] = await Promise.all([A.supa.from('store_view').select('*').order('sort'), A.supa.from('team_view').select('*').order('id'), A.supa.from('week_store_view').select('*'), s ? guestRead('store_view', 'select=*&order=sort').catch(() => []) : []]); } catch (e) { r = { error: e }; }
       const missing = x => !!(x && x.error) && /42P01|PGRST205/.test(String(x.error.code || ''));
       if (storesP !== p) return storesP;
       A.weekStores = new Set((wk && Array.isArray(wk.data) ? wk.data : []).map(x => x.workplace));   // 요일표를 쓰는 매장
-      if (!r.error && t && !t.error) { A.setTeams(t.data || []); A.setStores(r.data || [], true); return true; }   // 팀이 없는 사람은 둘 다 비어요
+      if (!r.error && t && !t.error) { A.setTeams(t.data || []); A.setStores(r.data || [], true, gs); return true; }   // 팀이 없는 사람은 둘 다 비어요
       if (!r.error && !missing(t)) { storesP = null; return false; }
       A.setTeams(null);
       if (r.error || !(r.data || []).length) {
@@ -138,6 +138,44 @@
       return true;
     })();
     return p;
+  }
+
+  // ── 다른 팀 매장 (보기만) ── 토큰 없이, 본점 주소의 손님으로 읽어요. 그래서 공개한 달만, 「본점 주소에도 보이기」가 켜진 팀만 와요.
+  // 손님 화면이 쓰는 칸만 받고, 빈 자리와 「부족」 줄은 받지 않아요. 근무 번호를 안 받으니 이 줄로는 아무것도 부를 수 없어요
+  async function guestRead(view, query) {
+    const k = A.CONFIG.SUPABASE_ANON_KEY, r = await fetch(`${A.CONFIG.SUPABASE_URL}/rest/v1/${view}?${query}`, { headers: { apikey: k, authorization: `Bearer ${k}` } });
+    if (!r.ok) throw new Error(`${view} ${r.status}`);
+    return r.json();
+  }
+  const lookMonths = new Map();   // '팀|ym' -> {p, data}
+  async function loadLook(ym, wps) {
+    const range = (v, cols, more = '') => guestRead(v, `select=${cols}&work_date=gte.${ym}-01&work_date=lte.${monthEnd(ym)}&workplace=in.(${encodeURIComponent(wps.map(w => `"${w}"`).join(','))})${more}`);
+    const [sh, cl, rs, ni, ev, nm, tm] = await Promise.all([
+      range('shift_view', 'work_date,workplace,staff_id,display_name,guest_name,is_guest,staff_instagram,staff_avatar', '&or=(staff_id.not.is.null,guest_name.not.is.null)'),
+      range('closure_view', 'work_date,workplace'), range('rest_day_view', 'work_date,workplace'), range('night_view', 'work_date,workplace,hours'), range('day_event_view', 'work_date,workplace,event'),
+      range('night_member_view', 'work_date,workplace,staff_id,member_name,is_guest,instagram,avatar', `&or=(staff_id.not.is.null,member_name.neq.${encodeURIComponent('부족')})`),
+      guestRead('team_month_view', `select=team_id,published&ym=eq.${ym}`),
+    ]);
+    const key = r => r.work_date + '|' + r.workplace, group = l => { const m = new Map(); l.forEach(([k, v]) => m.set(k, [...(m.get(k) || []), v])); return m; };
+    const who = (r, name, insta, avatar) => [key(r), { id: null, date: r.work_date, wp: r.workplace, name: name || '', staffId: r.staff_id ?? null, guest: !!r.is_guest, insta: insta || null, avatar: avatar || null, start: '', end: '', status: 'confirmed' }];
+    return { shifts: group(sh.map(r => who(r, r.display_name, r.staff_instagram, r.staff_avatar))), members: group(nm.map(r => who(r, r.member_name, r.instagram, r.avatar))),
+      closed: new Set([...cl, ...rs].map(key)), nights: new Map(ni.map(r => [key(r), r.hours])), events: new Map(ev.map(r => [key(r), r.event])), drafts: new Set(tm.filter(r => r.published === false).map(r => r.team_id)) };
+  }
+  // 못 읽어도 내 팀 화면은 그대로 나와요. 읽은 매장만 look() 이 돌려줘요
+  async function ensureLook(from, to = from) {
+    const wps = A.lookStores(); if (!wps.length) return;
+    await Promise.all(monthsIn(from, to).map(ym => {
+      const k = `${A.teamId()}|${ym}`; let e = lookMonths.get(k);
+      if (!e) { e = { data: null }; lookMonths.set(k, e); e.p = loadLook(ym, wps).then(d => { e.data = d; }, err => { console.warn('store: other team failed', ym, err && err.message); if (lookMonths.get(k) === e) lookMonths.delete(k); }); }
+      return e.p;
+    }));
+  }
+  function look(ds, wp) {
+    const d = (lookMonths.get(`${A.teamId()}|${ymOf(ds)}`) || {}).data, key = ds + '|' + wp; if (!d) return null;
+    const base = { ds, wp, look: true, closed: false, event: null, shifts: [], slots: [], night: null, draft: d.drafts.has(A.teamOf(wp)), short: false };
+    if (base.draft) return base;
+    if (d.closed.has(key)) return { ...base, closed: true };
+    return { ...base, event: d.events.get(key) || null, shifts: (d.shifts.get(key) || []).slice().sort(byGuestFirst), night: d.nights.has(key) ? { hours: d.nights.get(key), members: (d.members.get(key) || []).slice().sort(byGuestFirst) } : null };
   }
 
   // ── 달 단위 스케줄 ──
@@ -242,7 +280,7 @@
     if (from > to) [from, to] = [to, from];
     monthsIn(from, to).forEach(ym => months.delete(ym));
   }
-  function invalidateAll() { months.clear(); statusP = null; dirP = null; storesP = null; }
+  function invalidateAll() { months.clear(); lookMonths.clear(); statusP = null; dirP = null; storesP = null; }
 
   // ── 화면별 읽기 (캐시 없음) ──
   // 대타: {status:'open'|'completed'|…, requesterId, shiftId, since(ISO), limit}. open 은 근무일 순, 그 밖은 최근 글 순
@@ -322,7 +360,7 @@
   }
 
   A.store = {
-    ensure, day, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff, roleIn, busy,
+    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff, roleIn, busy,
     invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers, restDays,
   };
 }

@@ -33,11 +33,12 @@
 
   // ── 스케줄 화면 ──
   function chipsHtml() {
+    const looks = S.view === 'glance' ? [] : A.lookStores(), list = [...A.FLOORS, ...looks.map(w => [w, A.floorOf(w)])];   // 내 팀 매장 먼저, 다른 팀 매장은 보기만
     const chip = (wp, inner, cls = '') => { const t = A.THEMES[wp];
       return `<button class="chip${cls}${S.wp === wp ? ' on' : ''}" data-chip="${wp}" aria-pressed="${S.wp === wp}" style="--c:${t.cl || t.c};--cs:${t.cs};--ci:${t.ci}">${inner}</button>`; };
-    const n = A.FLOORS.length;
+    const n = list.length;
     if (n < 2) return '';                                  // 매장이 하나면 고를 것이 없어요
-    return `<div class="chips${n > 3 ? ' many' : ''}" style="--n:${n}" role="group" aria-label="매장">${chip('전체', '<b>전체</b>', ' all')}${A.FLOORS.map(([wp, fl]) =>
+    return `<div class="chips${n > 3 ? ' many' : ''}" style="--n:${n}" role="group" aria-label="매장">${chip('전체', '<b>전체</b>', ' all')}${list.map(([wp, fl]) =>
       chip(wp, `<img src="${A.logo(wp)}" alt=""><span class="ct"><b>${esc(wp)}</b>${fl || A.isHidden(wp) ? `<small>${[esc(fl), A.isHidden(wp) ? '가림' : ''].filter(Boolean).join(' ')}</small>` : ''}</span>`)).join('')}</div>`;
   }
 
@@ -57,7 +58,7 @@
     q('[data-cal]').setAttribute('aria-label', `${title} · 눌러서 날짜 고르기`);
     q('[data-today-tag]').textContent = tagT; q('[data-today-tag]').hidden = !now;
     q('[data-today]').textContent = btnT; q('[data-today]').hidden = now;
-    el.querySelectorAll('.sched-h [data-v]').forEach(b => b.onclick = () => { if (S.view === b.dataset.v) return; S.view = b.dataset.v; S.dir = 0; A.render(); });
+    el.querySelectorAll('.sched-h [data-v]').forEach(b => b.onclick = () => { if (S.view === b.dataset.v) return; S.view = b.dataset.v; S.dir = 0; if (S.view === 'glance' && A.looking(S.wp)) S.wp = '전체'; A.render(); });
     el.querySelectorAll('.chips [data-chip]').forEach(b => b.onclick = () => { if (S.wp === b.dataset.chip) return; S.wp = b.dataset.chip; S.dir = 0; A.render(); });
     el.querySelectorAll('.datebar [data-step]').forEach(b => b.onclick = () => { const dir = +b.dataset.step; S.date = nav.step(S.date, dir); S.dir = dir; A.render(); });
     q('[data-today]').onclick = () => { const t = A.today(); S.dir = A.ymd(S.date) < t ? 1 : -1; S.date = A.parse(t); A.render(); };
@@ -117,12 +118,12 @@
     let tail, hasSub = false;
     if (ctx.edit) tail = igBtn(p) + moreBtn(p, night, p.name);
     else {
-      const sub = !night && mine && !ctx.admin && p.status === 'confirmed'
+      const sub = !night && mine && !ctx.look && !ctx.admin && p.status === 'confirmed'
         ? `<button class="btn sm sub-btn" data-sub="${p.id}" aria-label="${esc(where(p.date, p.wp))} 대타 구하기">${sm ? '대타' : '대타 구하기'}</button>` : '';
       hasSub = !!sub;
       tail = sub && sm ? sub : sub + igBtn(p);   // 좁은 칸: 내 줄은 대타 버튼만
     }
-    return `<div class="row${sm ? ' sm' : ''}${mine ? ' me' : ''}"${itemAttrs(p, night)}>${A.avatar({ name: p.name, avatar: p.guest ? null : p.avatar })}<span class="nm">${esc(p.name)}</span>${p.guest ? '<span class="gbadge">게스트</span>' : ''}${mine && !(sm && hasSub) ? '<span class="mybadge">나</span>' : ''}${seek}${tail}</div>`;
+    return `<div class="row${sm ? ' sm' : ''}${mine ? ' me' : ''}"${ctx.look ? '' : itemAttrs(p, night)}>${A.avatar({ name: p.name, avatar: p.guest ? null : p.avatar })}<span class="nm">${esc(p.name)}</span>${p.guest ? '<span class="gbadge">게스트</span>' : ''}${mine && !(sm && hasSub) ? '<span class="mybadge">나</span>' : ''}${seek}${tail}</div>`;
   }
   function slotRow(s, ctx) {
     let side = '', sub = '';
@@ -238,9 +239,25 @@
     } finally { hoping = false; }
   }
 
+  // 다른 팀 매장 한 곳. 단추와 숫자 없이 손님 화면에 나오는 것만. 전체에서는 쉬는 곳과 빈 곳을 빼요
+  const LOOK = { admin: false, edit: false, look: true };
+  function lookFloor(info, all) {
+    const { wp: w, closed, night } = info, empty = !info.shifts.length && !night;
+    if (all && (info.draft || closed || empty)) return '';
+    const guests = [...info.shifts, ...(night ? night.members : [])].filter(p => p.guest).length;
+    const inner = closed ? A.emptyBox('closed', '휴무일이에요') : (info.event ? `<div class="event"><span class="ev-tag">이벤트</span><span class="ev-name">${esc(info.event)}</span></div>` : '')
+      + (night ? dnHtml(info, LOOK) : info.shifts.map(p => memberRow(p, LOOK, false)).join('') || '<div class="none">근무 없음</div>');
+    return `<section class="floor" data-theme="${A.themeKey(w)}" data-look="${esc(w)}"><div class="floor-h"><span class="store"><img src="${A.logo(w)}" alt="">${A.floorOf(w) ? `<span class="fl">${esc(A.floorOf(w))}</span>` : ''}<b>${esc(w)}</b></span><span class="cnt">${!closed && guests ? `<span class="gcount">게스트 ${guests}</span>` : ''}${closed ? '휴무' : night ? `주간 ${info.shifts.length} · 야간 ${night.members.length}` : `${info.shifts.length}명`}</span></div>${inner}</section>`;
+  }
+  const lookOne = info => !info ? A.emptyBox('cal', '불러오지 못했어요', '당겨서 새로고침해 주세요') : info.draft ? A.lockedMonth() : lookFloor(info, false);
+
   async function renderDayList(list, { ds, wp, admin, edit, inPanel = false }) {
-    const ok = await A.store.ensure(ds, ds);
-    if (A.store.isDraft(ds) && !admin) { list.innerHTML = A.lockedMonth(); return; }
+    const looks = inPanel ? [] : wp === '전체' ? A.lookStores() : A.looking(wp) ? [wp] : [];
+    const [ok] = await Promise.all([A.store.ensure(ds, ds), looks.length ? A.store.ensureLook(ds, ds) : null]);
+    const others = looks.map(w => A.store.look(ds, w)).filter(Boolean);
+    if (looks[0] === wp) { list.innerHTML = lookOne(others[0]); return; }
+    const seen = others.map(x => lookFloor(x, true)).join('');
+    if (A.store.isDraft(ds) && !admin) { list.innerHTML = seen || A.lockedMonth(); return; }
     if (!ok) { list.innerHTML = A.emptyBox('cal', '불러오지 못했어요', '당겨서 새로고침해 주세요'); return; }
     const all = wp === '전체';
     edit = !!(admin && edit);
@@ -268,7 +285,8 @@
       const cnt = info.closed ? '휴무' : info.night ? `주간 ${info.shifts.length} · 야간 ${nightPeople.length}` : `${info.shifts.length}명`;
       html += `<section class="floor" data-theme="${A.themeKey(w)}" data-drop-wp="${w}" data-date="${ds}"><div class="floor-h"><span class="store"><img src="${A.logo(w)}" alt="">${A.floorOf(w) ? `<span class="fl">${esc(A.floorOf(w))}</span>` : ''}<b>${esc(w)}</b>${A.hidTag(w)}</span><span class="cnt">${!info.closed && info.short ? '<span class="tag red">부족</span>' : ''}${!info.closed && guests ? `<span class="gcount">게스트 ${guests}</span>` : ''}${cnt}</span></div>${inner}</section>`;
     });
-    if (!shown) html += closedAll ? A.emptyBox('closed', '전 매장 휴무') : A.emptyBox('cal', '등록된 근무가 없어요');
+    html += seen;
+    if (!shown && !seen) html += closedAll ? A.emptyBox('closed', '전 매장 휴무') : A.emptyBox('cal', '등록된 근무가 없어요');
     list.innerHTML = html;
     bindDay(list, ds);
     if (!inPanel) A.drag?.bind?.(list);
