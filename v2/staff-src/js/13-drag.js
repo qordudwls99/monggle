@@ -18,8 +18,9 @@
   async function move(d, target) {
     if (!d || !target || d.wp === target) return;
     if (!await A.confirm({ title: `${d.name}님을 ${A.storeName(target)}${A.ro(target)} 옮길까요?`, text: `${A.fmt(d.date)} ${d.wp} → ${target}`, ok: '옮기기' })) return;
-    if (await A.api.rpc('admin_move_shift', { p_admin_id: A.session.id, p_shift_id: Number(d.id), p_workplace: target }) === false) return;
-    await after(d.date, `${d.name}님을 ${A.storeName(target)}${A.ro(target)} 옮겼어요`);
+    const write = () => A.api.rpc('admin_move_shift', { p_admin_id: A.session.id, p_shift_id: Number(d.id), p_workplace: target }), s = A.store.day(d.date, d.wp).shifts.find(x => String(x.id) === String(d.id));
+    const x = await (!s || s.staffId == null ? write() : A.twice.put({ ds: d.date, wp: target, id: s.staffId, name: d.name, start: s.start, end: s.end, except: s.id, after: true, write })); if (x === false) return;
+    await after(d.date, x && x.left ? A.twice.said(x, d.name, target) : `${d.name}님을 ${A.storeName(target)}${A.ro(target)} 옮겼어요`);
   }
   async function remove(d) {
     if (!d) return;

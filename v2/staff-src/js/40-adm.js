@@ -126,6 +126,9 @@
     const q = v => A.supa.from(v).select('*'), rows = r => { if (r.error) bad.push(r.error); return r.data || []; };
     const [ans, nq, sw, wait, months] = await Promise.all([allAnswers(ym), q('submission_night_view').gte('work_date', today).then(rows), A.store.swaps({ status: 'open' }),
       A.teamsLive ? A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [], A.teamsLive ? q('team_month_view').eq('ym', ym).then(rows) : [], A.store.directory()]);
+    await A.store.ensureLook(today, daysOf(ym).pop());
+    const span = []; for (let ds = today; ds <= daysOf(ym).pop(); ds = addDays(ds, 1)) span.push(ds);
+    const two = [...A.twice.scan(span)].map(([k, l]) => { const [pid, ds] = k.split('|'); return { key: k, id: +pid, ds, name: (A.store.everyone().find(p => Number(p.id) === +pid) || l[0].shift).name, l }; }).sort((a, b) => a.ds.localeCompare(b.ds));   // 같은 날 두 매장
     const ans0 = nq.some(n => A.ymOf(n.work_date) === ym0) ? await allAnswers(ym0) : [];
     if (bad.length || ans.failed || ans0.failed || sw.failed) return null;
     return teams.map(id => {
@@ -138,7 +141,7 @@
       const nights = nq.filter(n => wps.includes(n.workplace) && A.canEdit(n.workplace)).map(n => { const yes = (A.ymOf(n.work_date) === ym ? ans : ans0).filter(a => a.qkey === 'n:' + n.id && a.choice === '가능'), i = A.store.day(n.work_date, n.workplace); return { id: n.id, date: n.work_date, wp: n.workplace, hours: n.hours, label: n.label, yes, set: !!(i.night && i.night.members.some(m => !m.short)) }; }).filter(n => !n.set && n.yes.length).sort((a, b) => a.date.localeCompare(b.date));
       const open = sw.filter(x => wps.includes(x.wp) && new Date(x.date + 'T16:00:00') > Date.now());
       const locked = people.filter(p => p.locked);
-      const o = { id, team: t, wps, today: week.filter(v => v.ds === today), week, later: week.filter(v => v.ds !== today), apps: week.flatMap(v => v.apps.map(a => ({ ...a, v }))), swaps: open, ym, st, until, sent: sent.size, total: people.length, missing: people.filter(p => !sent.has(p.id)), lack, put, nights, locked, waiting: wait };
+      const o = { id, team: t, wps, today: week.filter(v => v.ds === today), week, later: week.filter(v => v.ds !== today), apps: week.flatMap(v => v.apps.map(a => ({ ...a, v }))), swaps: open, twice: two.filter(x => x.l.some(p => p.edit && wps.includes(p.wp))), ym, st, until, sent: sent.size, total: people.length, missing: people.filter(p => !sent.has(p.id)), lack, put, nights, locked, waiting: wait };
       o.todayN = o.today.reduce((a, v) => a + (v.n || 1), 0); o.laterN = o.later.reduce((a, v) => a + (v.n || 1), 0);
       o.stage = stageOf(o); o.top = topOf(o); return o;
     });
@@ -159,6 +162,7 @@
     if (!o.st.published && left <= 7) return { rank: 1, red: true, text: `${+o.ym.slice(5)}월 공개 전`, n: `${left}일 남음`, go: 'sched' };
     const soon = o.later.filter(v => dday(v.ds) <= 2).reduce((a, v) => a + (v.n || 1), 0);
     if (soon) return { rank: 2, text: '모레까지 빈자리', n: soon, go: 'week' };
+    if (o.twice.length) return { rank: 2.5, text: '같은 날 두 매장', n: o.twice.length, go: 'twice' };
     if (o.st.submit_open && o.until && dday(o.until) <= 3 && miss) return { rank: 3, text: '희망 미제출', n: miss, go: 'hope' };
     if (o.apps.length + o.swaps.length) return { rank: 4, text: '답할 신청과 대타', n: o.apps.length + o.swaps.length, go: 'reply' };
     if (o.laterN) return { rank: 5, text: '이번 주 빈자리', n: o.laterN, go: 'week' };

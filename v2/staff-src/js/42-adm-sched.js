@@ -21,7 +21,7 @@
   async function load(ym) {
     const days = D.daysOf(ym), s = me(), team = A.teamId(), kinds = kindsOf(), names = wps();
     const none = { data: [] }, [ok, ans, nq, busy, mon] = await Promise.all([A.store.ensure(days[0], days[days.length - 1]), D.allAnswers(ym), A.store.nightQuestions(ym),
-      A.teamsLive ? A.api.direct('admin_busy', { p_admin_id: s.id, p_pin: s.pin, p_team: team, p_from: days[0], p_to: days[days.length - 1] }) : none, A.teamsLive ? A.supa.from('team_month_view').select('*').eq('ym', ym) : none]);
+      A.teamsLive ? A.api.direct('admin_busy', { p_admin_id: s.id, p_pin: s.pin, p_team: team, p_from: days[0], p_to: days[days.length - 1] }) : none, A.teamsLive ? A.supa.from('team_month_view').select('*').eq('ym', ym) : none, A.store.ensureLook(days[0], days[days.length - 1])]);
     if (!ok || ans.failed || nq.failed || busy.error || mon.error || A.teamId() !== team) return null;
     const g = { ym, team, days, st: A.store.status(ym), until: ((mon.data || []).find(m => m.team_id === team) || {}).submit_until || null, nq, pref: {}, npref: {}, day: {}, night: {}, sent: new Set(), busy: new Set((busy.data || []).map(b => b.staff_id + '|' + b.work_date)), kinds, wps: names, L: lineOf(team, ym) };
     const qn = Object.fromEntries(nq.map(n => ['n:' + n.id, n]));
@@ -36,7 +36,7 @@
   }
   // 저장소 → 표. day[sid|ds] = [매장…], night[sid|ds] = 매장
   function read(g) {
-    g.day = {}; g.night = {}; g.info = {};
+    g.day = {}; g.night = {}; g.info = {}; g.two = A.twice.scan(g.days);          // two: 같은 날 두 매장 (서버에 있는 것)
     g.days.forEach(ds => g.wps.forEach(w => { const i = A.store.day(ds, w); g.info[ds + '|' + w] = i;
       i.shifts.forEach(s => { if (s.staffId != null) (g.day[s.staffId + '|' + ds] = g.day[s.staffId + '|' + ds] || []).push(w); });
       if (i.night) i.night.members.forEach(m => { if (m.staffId != null) g.night[m.staffId + '|' + ds] = w; }); }));
@@ -198,13 +198,16 @@
   const brushBar = () => `<div class="ad-brs" role="radiogroup" aria-label="붓">${brushes().map(([k, t, l], i) => { const [w, kk] = k.split('|'); return `<button role="radio" aria-checked="${brush === k}" class="ad-br${brush === k ? ' on' : ''}" data-br="${esc(k)}" title="${i + 1}">${l ? `<i class="${kk === 'n' ? 'cn' : 'cd'}"${kk === 'n' ? '' : ` style="background:${A.THEMES[w].c};color:${A.THEMES[w].on || '#fff'}"`}>${l}</i>` : ''}${esc(t)}</button>`; }).join('')}</div>`;
 
   // ── 표 ──
+  // 같은 날 두 매장인 칸. 방금 칠해서 한 매장이 된 칸은 저장되기 전에도 빼요. 다른 팀 매장과 겹친 것은 그대로예요
+  const twoAt = k => { const l = G.two.get(k), d = G.day[k]; return l && d && (new Set(d).size > 1 || l.some(p => A.teamsLive && p.team !== G.team)) ? l : null; };
   const cellHtml = (id, ds) => {
     const k = id + '|' + ds, d = G.day[k], n = G.night[k], p = G.pref[k], np = G.kinds.some(([w, kk]) => kk === 'n' && G.npref[`${k}|${w}`] === '가능');
     const T = w => A.THEMES[w];
     if (!d && !n && np && !G.busy.has(k) && (!p || p === '출근불가능')) return `<i class="cnw">${MOON}</i>`;   // 야간만 된다고 한 날
     const dot = np && !n && !d ? `<u>${MOON}</u>` : '';
-    if (d && n) return `<b class="cd half" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${letter(d[0])}</b><b class="cn half">${MOON}</b>`;
-    if (d) return `<b class="cd" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${[...new Set(d)].map(letter).join('')}</b>${dot}`;
+    const tw = (d && new Set(d).size > 1 ? ' w2' : '') + (twoAt(k) ? ' tw' : '');
+    if (d && n) return `<b class="cd half${tw}" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${[...new Set(d)].map(letter).join('')}</b><b class="cn half">${MOON}</b>`;
+    if (d) return `<b class="cd${tw}" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${[...new Set(d)].map(letter).join('')}</b>${dot}`;
     if (n) return `<b class="cn">${MOON}</b>`;
     if (G.busy.has(k)) return '<i class="cb">다</i>';
     if (!p) return dot;
@@ -212,7 +215,7 @@
     if (p === '상관없음') return `<i class="ca">${O}</i>${dot}`;
     return `<i class="ch" style="background:${T(p) ? T(p).cs : '#f4f2f5'};color:${T(p) ? T(p).ci : '#17151a'}">${wish(p)}</i>${dot}`;
   };
-  const cellLabel = (id, ds) => { const k = id + '|' + ds, d = G.day[k], n = G.night[k]; return [...(d || []), n ? n + ' 야간' : ''].filter(Boolean).join(', ') || (G.pref[k] ? '희망 ' + G.pref[k] : '희망 없음'); };
+  const cellLabel = (id, ds) => { const k = id + '|' + ds, d = G.day[k], n = G.night[k]; return [...(d || []), n ? n + ' 야간' : '', twoAt(k) ? '같은 날 두 매장' : ''].filter(Boolean).join(', ') || (G.pref[k] ? '희망 ' + G.pref[k] : '희망 없음'); };
   function rowsNow() {
     let l = G.rows.filter(p => A.nameHit(p.name, find));
     if (only === 'sent') l = l.filter(p => G.sent.has(p.id)); if (only === 'in') l = l.filter(p => G.load[p.id]);
@@ -233,7 +236,7 @@
   }
   const rowHtml = p => { const l = G.load[p.id]; return `<tr data-s="${p.id}"${selWho() === p.id ? ' class="sel"' : ''}><th class="nm" scope="row"><button data-who="${p.id}">${A.nm(p.name)}${p.gone ? `<small>${p.gone}</small>` : !G.sent.has(p.id) && !G.st.published ? '<small>미제출</small>' : ''}</button></th>${G.days.map(ds => `<td class="c${ds < A.today() ? ' past' : ''}"${p.gone ? '' : ` tabindex="-1" data-c="${p.id}|${ds}"`}>${cellHtml(p.id, ds)}</td>`).join('')}<td class="tot">${l ? l.d.size : ''}</td><td class="tot">${l && l.n ? l.n : ''}</td></tr>`; };
   const keyBar = () => { const w = G.wps[0], T = A.THEMES[w], one = G.wps.length === 1, it = (c, m, t, st = '') => `<span><i class="${c}"${st ? ` style="${st}"` : ''}>${m}</i>${t}</span>`;
-    return `<div class="ad-key">${one ? it('', I.check, '근무', `background:${T.c};color:${T.on || '#fff'}`) + it('', O, '희망', `background:${T.cs};color:${T.ci}`) : it('', esc(short(w)), '근무', `background:${T.c};color:${T.on || '#fff'}`) + it('', esc(short(w)), '희망', `background:${T.cs};color:${T.ci}`) + it('ca', O, '상관없음')}${G.kinds.some(x => x[1] === 'n') ? it('cn', MOON, '야간') + it('cnw', MOON, '야간 가능') : ''}${it('cx', '×', '출근 불가')}${G.busy.size ? it('cb', '다', '다른 근무') : ''}</div>`; };
+    return `<div class="ad-key">${one ? it('', I.check, '근무', `background:${T.c};color:${T.on || '#fff'}`) + it('', O, '희망', `background:${T.cs};color:${T.ci}`) : it('', esc(short(w)), '근무', `background:${T.c};color:${T.on || '#fff'}`) + it('', esc(short(w)), '희망', `background:${T.cs};color:${T.ci}`) + it('ca', O, '상관없음')}${G.kinds.some(x => x[1] === 'n') ? it('cn', MOON, '야간') + it('cnw', MOON, '야간 가능') : ''}${it('cx', '×', '출근 불가')}${G.busy.size ? it('cb', '다', '다른 근무') : ''}${G.two.size ? it('tw', '', '같은 날 두 매장') : ''}</div>`; };
   const gridHtml = () => { const l = rowsNow(); return `<div class="ad-gw" data-keep="grid"><table class="ad-g${G.people.length < 17 ? ' roomy' : ''}" style="--d:${G.days.length}"><thead>${headHtml()}</thead><tbody>${l.map(rowHtml).join('')}</tbody></table>${l.length ? '' : '<p class="tl-none">해당하는 사람이 없어요</p>'}</div>${keyBar()}`; };
   const root = () => document.querySelector('#screen .ad-sched');
   function paintHead() { const r = root(); if (!r) return; const s = r.querySelector('.ad-stw'); if (s) { s.innerHTML = stages(); bindStages(r); } }
@@ -311,9 +314,10 @@
     p.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { off(); items[+b.dataset.i].go(); }); const f = p.querySelector('button'); if (f) f.focus({ preventScroll: true });
   }
   function cellMenu(td) {
-    const [s, ds] = td.dataset.c.split('|'), id = +s, k = td.dataset.c, p = G.people.find(x => x.id === id);
-    const items = G.kinds.filter(([w, kk]) => !closed(ds, w, kk)).map(([w, kk]) => { const on = kk === 'n' ? G.night[k] === w : (G.day[k] || []).includes(w), l = lack(ds, w, kk); return { on, h: `<span class="ad-kn"><i class="${kk === 'n' ? 'cn' : 'cd'}"${kk === 'n' ? '' : ` style="background:${A.THEMES[w].c}"`}></i>${esc(D.kindName(w, kk))}</span>${l ? `<em class="red">${l}자리</em>` : ''}`, go: () => apply([kk === 'n' ? { s: id, d: ds, night: w, on: !on } : { s: id, d: ds, w: on ? null : w }]) }; });
-    if (!items.length) { A.toast('쉬는 날이에요'); return; }
+    const [s, ds] = td.dataset.c.split('|'), id = +s, k = td.dataset.c, p = G.people.find(x => x.id === id), two = twoAt(k), dbl = [...new Set(G.day[k] || [])];
+    const items = G.kinds.filter(([w, kk]) => !closed(ds, w, kk) && !(kk === 'd' && dbl.length > 1 && dbl.includes(w))).map(([w, kk]) => { const on = kk === 'n' ? G.night[k] === w : dbl.includes(w), l = lack(ds, w, kk); return { on, h: `<span class="ad-kn"><i class="${kk === 'n' ? 'cn' : 'cd'}"${kk === 'n' ? '' : ` style="background:${A.THEMES[w].c}"`}></i>${esc(D.kindName(w, kk))}</span>${l ? `<em class="red">${l}자리</em>` : ''}`, go: () => apply([kk === 'n' ? { s: id, d: ds, night: w, on: !on } : { s: id, d: ds, w: on ? null : w }]) }; });
+    if (!items.length && !two) { A.toast('쉬는 날이에요'); return; }
+    if (two) items.unshift(...(dbl.length > 1 ? dbl.map(w => ({ t: `${w}만 남기기`, go: () => apply([{ s: id, d: ds, w }]) })) : []), { t: '시간 나눠 적기', go: async () => { await flush(); if (await A.twice.divide(ds, id, p.name)) { await renew(); A.toast('시간을 적었어요'); } } });
     if (G.day[k] || G.night[k]) items.push({ t: '빼기', go: () => apply([...(G.night[k] ? [{ s: id, d: ds, night: G.night[k], on: false }] : []), ...(G.day[k] ? [{ s: id, d: ds, w: null }] : [])]) });
     popMenu(td, items, `${p.name}님 ${A.fmtShort(ds)}${G.pref[k] ? `, ${G.pref[k]}` : ''}`);
   }
@@ -328,13 +332,13 @@
         const guests = (isN ? (i.night ? i.night.members : []) : i.shifts).filter(x => x.staffId == null && !x.short), n = need(ds, w, k), h = have(ds, w, k), l = lack(ds, w, k), apps = isN ? [] : i.slots.flatMap(s => s.applicants || []);
         const free = p => !G.day[p.id + '|' + ds] && !G.busy.has(p.id + '|' + ds), byLoad = (a, b) => ((G.load[a.id] || { d: [] }).d.size || 0) - ((G.load[b.id] || { d: [] }).d.size || 0) || coll.compare(a.name, b.name);
         const want = isN ? G.people.filter(p => G.npref[`${p.id}|${ds}|${w}`] === '가능' && !G.night[p.id + '|' + ds]).sort(byLoad) : G.people.filter(p => G.pref[p.id + '|' + ds] === w && free(p)).sort(byLoad), any = isN ? [] : G.people.filter(p => G.pref[p.id + '|' + ds] === '상관없음' && free(p)).sort(byLoad);
-        const chip = (p, on) => p.gone ? `<span class="ad-chip in ro">${A.nm(p.name)}</span>` : `<button class="ad-chip${on ? ' in' : ''}" data-tg="${p.id}|${esc(w)}|${k}|${on ? 0 : 1}" aria-label="${esc(p.name)}님 ${on ? '빼기' : '넣기'}">${A.nm(p.name)}${on ? I.x : `<small>${G.load[p.id] ? G.load[p.id].d.size : 0}</small>`}</button>`;
+        const chip = (p, on) => p.gone ? `<span class="ad-chip in ro">${A.nm(p.name)}</span>` : `<button class="ad-chip${on ? ' in' : ''}${on && !isN && twoAt(p.id + '|' + ds) ? ' tw' : ''}" data-tg="${p.id}|${esc(w)}|${k}|${on ? 0 : 1}" aria-label="${esc(p.name)}님 ${on ? '빼기' : '넣기'}">${A.nm(p.name)}${on ? `${!isN && twoAt(p.id + '|' + ds) ? `<small>${esc([...new Set(twoAt(p.id + '|' + ds).map(x => x.wp))].filter(x => x !== w).join(', '))}</small>` : ''}${I.x}` : `<small>${G.load[p.id] ? G.load[p.id].d.size : 0}</small>`}</button>`;
         return `<section class="ad-ds"><div class="ad-dh"><img src="${A.logo(w)}" alt=""><b>${esc(D.kindName(w, k))}</b><span class="${l ? 'red' : ''}">${i.closed ? '휴무' : `${h}${n != null ? `/${n}` : ''}명`}</span>${isN ? '' : `<button class="more" data-daym="${esc(w)}" aria-label="${esc(w)} ${esc(A.fmtShort(ds))} 메뉴">${I.more}</button>`}</div>
           ${i.event && !isN ? `<p class="ad-ev">${esc(i.event)}</p>` : ''}${i.closed ? '' : `<div class="ad-chips">${inn.map(p => chip(p, true)).join('')}${guests.map(g => `<span class="ad-chip g">${A.nm(g.name)}<small>게스트</small></span>`).join('')}</div>
           ${apps.length ? `<button class="ad-applink" data-fill="${esc(w)}|${k}">신청 ${apps.length}명${I.chev}</button>` : ''}
           ${want.length ? `<h4>${isN ? '가능' : '희망'}</h4><div class="ad-chips">${want.map(p => chip(p)).join('')}</div>` : ''}${any.length && (l || !want.length) ? `<h4>상관없음</h4><div class="ad-chips">${any.slice(0, 24).map(p => chip(p)).join('')}</div>` : ''}`}</section>`; };
       box.innerHTML = G.kinds.map(kindSec).join('');
-      box.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const [id, w, k, on] = b.dataset.tg.split('|'); apply([k === 'n' ? { s: +id, d: ds, night: w, on: on === '1' } : { s: +id, d: ds, w: on === '1' ? w : null }]); });
+      box.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const [id, w, k, on] = b.dataset.tg.split('|'); apply([k === 'n' ? { s: +id, d: ds, night: w, on: on === '1' } : { s: +id, d: ds, w: on === '1' ? w : (G.day[id + '|' + ds] || []).find(x => x !== w) || null }]); });
       box.querySelectorAll('[data-fill]').forEach(b => b.onclick = async () => { await flush(); D.fill(ds, ...b.dataset.fill.split('|')); });
       box.querySelectorAll('[data-daym]').forEach(b => b.onclick = async () => { await flush(); A.dayEdit(ds, b.dataset.daym); });
     });
