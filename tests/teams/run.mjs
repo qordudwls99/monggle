@@ -66,6 +66,9 @@ const ss = { d0: defs0() }, SS = 'supabase-v2-shift-status'; puts(SS + '.sql'); 
 // 근무를 내야 하는 사람: 되돌리면 함수와 권한이 앞과 같아요. team_view 의 끝 칸과 정해 둔 값은 남아요
 const sb = {}, SB = 'supabase-v2-submits', offs = () => psql('teams_tpl', "select string_agg(staff_id::text, ',' order by staff_id) from team_members where not submits").trim(), noTv = () => psql('teams_tpl', DEFS.replace("c.relkind='v'", "c.relkind='v' and c.relname<>'team_view'")).trim();
 sb.b0 = noTv(); puts(SB + '.sql'); sb.d1 = defs0(); sb.off = offs(); psql('teams_tpl', 'update team_members set submits = false where staff_id = 4'); puts(SB + '.sql'); sb.d2 = defs0(); puts(SB + '-rollback.sql'); sb.back = noTv(); puts(SB + '-rollback.sql'); sb.back2 = noTv(); puts(SB + '.sql'); sb.d3 = defs0(); sb.keep = offs(); psql('teams_tpl', 'update team_members set submits = true');
+// 제출 단위: 되돌리면 정의와 권한이 앞과 같고, 이것이 들어 있으면 근무를 내야 하는 사람 SQL 은 되돌리지 못해요
+const pd = { d0: defs0() }, PD = 'supabase-v2-periods'; puts(PD + '.sql'); pd.d1 = defs0(); puts(PD + '.sql'); pd.d2 = defs0(); try { puts(SB + '-rollback.sql'); pd.stop = '돌아감'; } catch (e) { pd.stop = /periods-rollback/.test(String(e.stderr)) ? '멈춤' : String(e.stderr).slice(0, 160); }
+puts(PD + '-rollback.sql'); pd.back = defs0(); puts(PD + '-rollback.sql'); pd.back2 = defs0(); puts(PD + '.sql'); pd.d3 = defs0();
 const after = psql('teams_tpl', "select (select count(*) from shifts)||','||(select count(*) from submission_answers)||','||(select count(*) from team_months)").trim();
 const migrated = JSON.parse(psql('teams_tpl', `select json_build_object('home',(select count(*) from team_members m join teams t on t.id=m.team_id where t.is_home),'two',(select json_agg(s.name order by s.name) from team_members m join teams t on t.id=m.team_id join staff s on s.id=m.staff_id where not t.is_home),'admins',(select json_agg(s.name order by s.name) from team_members m join staff s on s.id=m.staff_id where m.role='admin'),'t2ans',(select count(*) from submission_answers a join teams t on t.id=a.team_id where not t.is_home))`));
 // 새 매장이 이미 손님에게 열려 있고 본점 직원이 그 매장을 고른 답이 있는 채로 나누기
@@ -110,11 +113,12 @@ const A = {
   admin_store_week: { a: t => [t.wp, null] }, admin_set_store_week: { w: 1, a: t => [t.wp, [1, 2, 3, 4, 5, 6, 7].map(dow => ({ dow, open: dow > 1, day: 4, night: null }))] }, admin_set_day_plan: { w: 1, a: t => ['2027-01-19', t.wp, 9, null] },
   admin_removed: { a: t => [t.team] }, admin_restore_member: { a: t => [t.team, 9] },
   admin_rename_same: { w: 1, a: t => [t.person, '바꾼이름', false] }, admin_merge_staff: { a: t => [t.person, 1] },
+  submit_period: { w: 1, a: t => [t.team, '2027-04-05', [{ qkey: 'd:2027-04-08', choice: t.wp }]] }, admin_set_period: { w: 1, a: t => [t.team, '2027-04-05', { published: true }] }, admin_remind_period: { a: t => [t.team, '2027-04-05'] }, admin_set_submit_rule: { w: 1, a: t => [t.team, '2027-06-01', 2, 7] },
   my_team_choices: { a: () => [] }, join_teams: { a: t => [[t.team]] },
   my_profile: { a: () => [] }, cancel_application: { a: t => [t.slot] },
 };
 const J = v => v; // submit_shift 의 답은 배열이지만 jsonb
-const argSql = (fn, l) => l.map(v => Array.isArray(v) && ['submit_shift', 'admin_set_store_week', 'admin_set_assignments'].includes(fn) ? `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb` : lit(J(v))).join(',');
+const argSql = (fn, l) => l.map(v => Array.isArray(v) && ['submit_shift', 'submit_period', 'admin_set_store_week', 'admin_set_assignments'].includes(fn) ? `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb` : lit(J(v))).join(',');
 const call = (fn, role, t) => `${fn}(${ID[role]},'tk_${role}'${A[fn].a(T[t]).length ? ',' + argSql(fn, A[fn].a(T[t])) : ''})`;
 
 const UNDOS = ['move', 'drop', 'free', 'back', 'ndrop', 'nfree'];
@@ -431,7 +435,7 @@ async function suite(db, par = 4, only = null) {
   }
   const sees = { guest: [], guestT2: [], guestBad: [], dead: [], ...MEMBER };
   for (const v of [...Object.keys(REG.views), 'staff_directory', 'staff_photos']) if (mine('view:' + v + '|')) for (const r of Object.keys(sees)) {
-    const x = R[`view:${v}|${r}|`], s = x.v || '', pub = ['guest', 'dead', 'gone'].includes(r) && !['application_view', 'swap_view', 'swap_comment_view', 'submission_night_view', 'submission_answer_view', 'staff_directory', 'staff_photos'].includes(v) ? ['home'] : [];
+    const x = R[`view:${v}|${r}|`], s = x.v || '', pub = ['guest', 'dead', 'gone'].includes(r) && !['application_view', 'swap_view', 'swap_comment_view', 'submission_night_view', 'submission_answer_view', 'submit_send_view', 'submit_rule_view', 'staff_directory', 'staff_photos'].includes(v) ? ['home'] : [];
     const may = sees[r].length ? sees[r] : pub;
     ok(`뷰 ${v} ${r}: 오류 없음`, !x.e, x.e);
     for (const t of ['home', 't2']) { if (!may.includes(t)) ok(`뷰 ${v} ${r}: ${t} 표식 없음`, !s.includes(MARK[t]) && !s.includes(`"team_id": ${X[t].team}`) && !(t === 't2' && s.includes(X.t2.wp)), s.slice(Math.max(0, s.indexOf(MARK[t]) - 40), s.indexOf(MARK[t]) + 60)); }
@@ -439,8 +443,8 @@ async function suite(db, par = 4, only = null) {
     // 공개 전 달은 그 팀 관리자만
     if (!['store_view', 'team_view', 'staff_directory', 'staff_photos', 'schedule_status_view', 'team_month_view', 'swap_view', 'swap_comment_view', 'submission_night_view'].includes(v)) for (const t of ['home', 't2']) if (!(ADMIN[r] || []).includes(t)) ok(`뷰 ${v} ${r}: ${t} 공개 전 없음`, !s.includes(MARK[t] + 'DRAFT'), s.slice(0, 80));
     // 보여야 하는 사람에게는 보여야
-    const must = v === 'submission_answer_view' ? ADMIN[r] || [] : r === 'waiting' ? [] : may;
-    for (const t of must) ok(`뷰 ${v} ${r}: ${t} 보임`, v.includes('status') || v === 'team_month_view' ? s.includes('2027') : v === 'night_view' || v === 'closure_view' || v === 'week_store_view' ? s.includes(T[t].wp) : v === 'rest_day_view' ? s.includes(`"${T[t].wp2}"`) : v === 'store_view' || v === 'team_view' ? s.length > 5 : s.includes(MARK[t]), s.slice(0, 100));
+    const must = v === 'submit_send_view' ? [] : ['submission_answer_view', 'submit_rule_view'].includes(v) ? ADMIN[r] || [] : r === 'waiting' ? [] : may;
+    for (const t of must) ok(`뷰 ${v} ${r}: ${t} 보임`, v.includes('status') || v === 'team_month_view' || v.startsWith('submit_') ? s.includes('2027') : v === 'night_view' || v === 'closure_view' || v === 'week_store_view' ? s.includes(T[t].wp) : v === 'rest_day_view' ? s.includes(`"${T[t].wp2}"`) : v === 'store_view' || v === 'team_view' ? s.length > 5 : s.includes(MARK[t]), s.slice(0, 100));
   }
   const sp = k => R['sp:' + k], same = (a, b) => ok(`${a} = ${b}`, sp(a).e && sp(a).e === sp(b).e, `${sp(a).e ?? sp(a).v} / ${sp(b).e ?? sp(b).v}`);
   for (const w of ['넣기', '바꿔 넣기', '야간', '희망']) same(`남의 팀 사람 ${w}`, `없는 사람 ${w}`);
@@ -547,7 +551,7 @@ let bad = 0; const show = (t, n, F) => { console.log(`${F.length ? '실패' : '�
   if (a.leave !== '넣어짐 true,truetruetrue / 넣어짐 true,falsetruetrue / 넣어짐 true,truetruetrue') F.push('퇴사 처리 파일을 다시 넣고 되돌린 뒤: ' + a.leave);
   if (a.stop) F.push('같은 이름이 있는데 멈추지 않음: ' + a.stop); if (a.again !== '넣어짐' || a.halt !== '넣어짐') F.push(`같은 이름이 있을 때 다시 넣기 ${a.again}, 새로 받기만 멈추기 ${a.halt}`); if (a.login !== 't') F.push('멈춘 뒤 PIN 로그인: ' + a.login); show('같은 이름 SQL: 넣기 · 되돌리기 · 멈추기', 8, F); }
 { const F = [], a = lv; if (a.d1 !== a.d2) F.push('두 번 넣으면 달라짐'); if (a.back !== ev.d3) F.push(`되돌린 뒤 정의가 다름 ${ev.d3} → ${a.back}`); if (a.d3 !== a.d1) F.push('되돌리고 다시 넣으면 달라짐'); if (a.open.length || a.d4 !== a.d1) F.push('막은 것을 푸는 옛 파일이 돌아감: ' + a.open); show('퇴사 처리 SQL: 넣기 · 되돌리기', 4, F); }
-for (const [name, a] of [['직원 정보', si], ['사진', ph], ['근무 상태', ss]]) { const F = []; if (a.d1 === a.d0) F.push('바뀐 것이 없음'); if (a.d1 !== a.d2) F.push('두 번 넣으면 달라짐'); if (a.back !== a.d0 || a.back2 !== a.d0) F.push('되돌린 뒤 정의가 다름'); if (a.d3 !== a.d1) F.push('되돌리고 다시 넣으면 달라짐'); show(name + ' SQL: 넣기 · 되돌리기', 4, F); }
+for (const [name, a] of [['직원 정보', si], ['사진', ph], ['근무 상태', ss], ['제출 단위', pd]]) { const F = []; if (a.d1 === a.d0) F.push('바뀐 것이 없음'); if (a.d1 !== a.d2) F.push('두 번 넣으면 달라짐'); if (a.back !== a.d0 || a.back2 !== a.d0) F.push('되돌린 뒤 정의가 다름'); if (a.d3 !== a.d1) F.push('되돌리고 다시 넣으면 달라짐'); if (a.stop && a.stop !== '멈춤') F.push('앞의 SQL 을 먼저 되돌릴 때: ' + a.stop); show(name + ' SQL: 넣기 · 되돌리기', 4, F); }
 show('목록 대조', Object.keys(REG.functions).length + Object.keys(REG.views).length, registry('teams_reg'));
 { const r = await suite('teams_tpl'); show('역할 표와 표식', r.n, r.F); }
 // 이벤트: 근무를 어떻게 옮기고 넣어도 손님에게는 day_events 에 적힌 매장에만

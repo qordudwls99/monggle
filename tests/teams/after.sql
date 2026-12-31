@@ -120,6 +120,8 @@ create function t_fp() returns json language sql as $$
     (select string_agg(x.id || x.body, ',' order by x.id) from swap_comments x join swap_requests r on r.id = x.request_id join shifts h on h.id = r.shift_id join stores s on s.name = h.workplace where s.team_id = t.id),
     (select string_agg(x.shift_id || '-' || x.applicant_id || x.status, ',' order by x.id) from slot_applications x join shifts h on h.id = x.shift_id join stores s on s.name = h.workplace where s.team_id = t.id),
     (select string_agg(x.ym || x.published || x.submit_open || coalesce(x.submit_until::text, ''), ',' order by x.ym) from team_months x where x.team_id = t.id),
+    (select string_agg(x.starts || '~' || x.ends || x.weeks || x.due_before, ',' order by x.starts) from submit_rules x where x.team_id = t.id), (select string_agg(x.starts || coalesce(x.submit_open::text, '') || coalesce(x.submit_until::text, '') || x.published, ',' order by x.starts) from submit_periods x where x.team_id = t.id),
+    (select string_agg(x.starts || '-' || x.staff_id, ',' order by x.starts, x.staff_id) from submit_sends x where x.team_id = t.id),
     (select string_agg(x::text, ',' order by x::text) from store_week x join stores s on s.name = x.workplace where s.team_id = t.id),
     (select string_agg(x::text, ',' order by x::text) from store_day_plan x join stores s on s.name = x.workplace where s.team_id = t.id),
     (select string_agg(to_jsonb(x)::text, ',' order by x.name) from stores x where x.team_id = t.id), to_jsonb(t)::text,
@@ -262,3 +264,8 @@ declare h text; p text; k text := (select decrypted_secret from vault.decrypted_
   select * into r from mateyou_partner_sync(h || '.' || p || '.' || rtrim(translate(encode(extensions.hmac(h || '.' || p, k, 'sha256'), 'base64'), E'+/\n', '-_'), '=')); return coalesce(r.err, ''); end $$;
 -- 1월 14일 10번의 근무(대타 구하는 중)를 관리자가 고침
 create function t_edit14(st text, who bigint) returns text language plpgsql security definer set search_path to 'public' as $$ begin perform admin_update_shift(2, 'tk_homeAdmin', (select id from shifts where staff_id = 10 and work_date = '2027-01-14' and status = 'seeking_sub'), st, '', who, null); return ''; end $$;
+
+-- 제출 단위 (supabase-v2-periods.sql). 두 팀 모두 4월의 두 주만 2주 단위로 열어 둬요. 다른 달은 예전 그대로예요. 자세한 것은 period.mjs
+create or replace function _biz_today() returns date language sql stable security definer set search_path to 'public' as $$ select '2026-12-31'::date $$;
+insert into submit_rules(team_id, starts, ends, weeks) select id, '2027-04-05', '2027-04-18', 2 from teams;
+insert into submit_periods(team_id, starts, ends, submit_open) select id, '2027-04-05', '2027-04-18', true from teams;
