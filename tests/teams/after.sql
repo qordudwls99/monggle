@@ -124,7 +124,7 @@ create function t_fp() returns json language sql as $$
     (select string_agg(x::text, ',' order by x::text) from store_day_plan x join stores s on s.name = x.workplace where s.team_id = t.id),
     (select string_agg(to_jsonb(x)::text, ',' order by x.name) from stores x where x.team_id = t.id), to_jsonb(t)::text,
     -- 이 팀에만 있는 사람 (두 팀 사람은 양쪽이 바꿀 수 있어서 빼요)
-    (select string_agg(to_jsonb(p)::text || m.role, ',' order by p.id) from staff p join team_members m on m.staff_id = p.id where m.team_id = t.id and p.id not in (1, 6)))))
+    (select string_agg(to_jsonb(p)::text || m.role || m.submits, ',' order by p.id) from staff p join team_members m on m.staff_id = p.id where m.team_id = t.id and p.id not in (1, 6)))))
   from teams t;
 $$;
 -- 손님 역할로 한 번 부르고 되돌려요. {v: 답, e: 오류, fp: 부른 뒤 지문, c: 되돌리기 전에 읽은 확인값}

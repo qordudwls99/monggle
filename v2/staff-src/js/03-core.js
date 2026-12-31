@@ -178,11 +178,11 @@
   // ── 직원 고르기: 찾기 칸 + 목록. 고른 id 는 숨은 input(attr)에 담겨서 .value 로 읽어요 ──
   // staffPick({ staff, sel, attr: 'data-f="staff"', wrap: 'data-p="staff"' }) → html, bindStaffPick(el) 로 연결
   const koColl = new Intl.Collator('ko');
-  const staffPick = ({ staff = [], sel = null, attr = '', wrap = '', label = '직원', note = null }) => {
+  const staffPick = ({ staff = [], sel = null, attr = '', wrap = '', label = '직원', note = null, quiet = null }) => {   // quiet: 이름을 칠 때만 나오는 사람
     const list = staff.slice().sort((a, b) => koColl.compare(String(a.name || ''), String(b.name || '')) || a.id - b.id);
     const cur = list.find(s => sel != null && String(s.id) === String(sel));
     const rows = list.map(s => { const on = cur === s;
-      return `<button type="button" class="lrow spk-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-id="${esc(s.id)}" data-n="${esc(s.name)}">${avatar(s)}<span class="lm"><span class="lt">${nm(s.name)}</span></span>${note && note(s) ? `<span class="spk-n">${esc(note(s))}</span>` : ''}<span class="spk-ck">${ICON.check}</span></button>`; }).join('');
+      return `<button type="button" class="lrow spk-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-id="${esc(s.id)}" data-n="${esc(s.name)}"${quiet && !on && quiet(s) ? ' data-quiet hidden' : ''}>${avatar(s)}<span class="lm"><span class="lt">${nm(s.name)}</span></span>${note && note(s) ? `<span class="spk-n">${esc(note(s))}</span>` : ''}<span class="spk-ck">${ICON.check}</span></button>`; }).join('');
     return `<div class="spk" data-spk ${wrap}><input type="hidden" ${attr} value="${cur ? esc(cur.id) : ''}">
       <div class="spk-h"><span>${esc(label)}</span><b data-spk-cur>${cur ? esc(cur.name) : ''}</b></div>
       <input class="fld" type="search" data-spk-q placeholder="이름, 초성 검색" aria-label="${esc(label)} 이름 찾기" autocomplete="off" enterkeyhint="done">
@@ -198,7 +198,7 @@
     rows.forEach(r => r.onclick = () => pick(r));
     q.oninput = () => {
       let n = 0;
-      rows.forEach(r => { const hit = nameHit(r.dataset.n, q.value); r.hidden = !hit; if (hit) n++; });
+      rows.forEach(r => { const hit = nameHit(r.dataset.n, q.value) && (q.value.trim() !== '' || !('quiet' in r.dataset) || r.classList.contains('on')); r.hidden = !hit; if (hit) n++; });
       none.hidden = !!n; none.textContent = '검색 결과가 없어요'; box.scrollTop = 0;
     };
     q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const r = rows.find(x => !x.hidden); if (r) pick(r); } };

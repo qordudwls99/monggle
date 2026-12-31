@@ -526,11 +526,26 @@
     const body = `<div class="menu-list">${row('person', `${admYM ? +admYM.slice(5) + '월 ' : ''}제출 내용`)}
       ${s.locked ? row('unlock', '잠금 풀기') : ''}
       ${self ? '' : pinRow}${!self && A.isSuper() && firstOf(s) ? row('merge', '같은 사람 계정 합치기') : ''}
-      ${row('rename', '이름 바꾸기')}${row('ig', '인스타그램', '손님 출근표에 공개')}
+      ${subRows(s)}${row('rename', '이름 바꾸기')}${row('ig', '인스타그램', '손님 출근표에 공개')}
       ${A.teamsLive ? (A.isSuper() ? row('teams', '팀과 관리자') : '') : self ? '' : row('role', admin ? '직원으로 바꾸기' : '관리자로 바꾸기')}</div>
       ${self ? '<p class="sheet-p">내 PIN은 내 정보에서 바꿀 수 있어요.</p>' : ''}`;
     const actions = self ? [] : A.teamsLive && !A.isSuper() ? (roleTag(s) ? [] : [{ label: '팀에서 빼기', kind: 'danger', onClick: c => { c(); leave(s); } }]) : A.teamsLive ? [{ label: '퇴사 처리', kind: 'danger', onClick: c => { c(); quit(s); } }] : [{ label: '직원 삭제', kind: 'danger', onClick: c => { c(); del(s); } }];
     return { title: `${s.name}님`, html: head + when + body, actions };
+  }
+  // 근무 제출 켜고 끄기: 팀마다 한 줄 (모든 팀에서 보면 팀 이름을 붙여요)
+  function subRows(s) {
+    if (!A.teamsLive || !A.store.hasSubmits()) return '';
+    const all = A.adm.isAll(), ts = (all ? A.teams() : [A.teamRow()]).filter(t => t && t.can_edit && A.store.roleIn(s, t.id));
+    return ts.map(t => { const on = A.store.submits(s, t.id); return `<button class="menu-row" data-act="sub:${t.id}" role="switch" aria-checked="${on}">${all ? `${esc(t.name)} ` : ''}근무 제출<small>${on ? '켜짐' : '꺼짐'}</small></button>`; }).join('');
+  }
+  // 여러 명을 한 번에. 되돌리기는 이번에 바뀐 사람만 앞의 값으로
+  async function setSubmits(team, l, on) {
+    const who = l.filter(p => A.store.submits(p, team) !== on), ids = who.map(p => Number(p.id)), word = on ? '켰어요' : '껐어요', put = v => A.api.rpc('admin_set_submits', { p_admin_id: me().id, p_team: team, p_staff_ids: ids, p_on: v });
+    if (!ids.length) { A.toast(`이미 모두 ${on ? '켜져' : '꺼져'} 있어요`); return true; }
+    if (await put(on) === false) return false;
+    await after(null);
+    A.adm.say(`${who.length === 1 ? `${who[0].name}님` : `${who.length}명`}의 근무 제출을 ${word}`, async () => { if (await put(!on) === false) return; await after('되돌렸어요'); });
+    return true;
   }
   function openStaff(s, staff) {
     if (!s) return;
@@ -543,6 +558,7 @@
     if (k === 'unlock') { unlock(s); return; }
     if (k === 'merge') { merge(s); return; }
     if (k === 'teams') { openTeams(s); return; }
+    if (k.startsWith('sub:')) { const t = +k.slice(4); await setSubmits(t, [s], !A.store.submits(s, t)); return; }
     if (k === 'rename') {
       const nm = await A.prompt({ title: '이름 바꾸기', label: '새 이름', value: s.raw ?? s.name, maxlength: 30, validate: v => v ? '' : '이름을 입력해 주세요' });
       if (nm === null || nm === (s.raw ?? s.name)) return;
@@ -733,7 +749,7 @@
 
   // 화면은 40-adm.js 부터가 그려요. 여기는 창과 쓰기만
   A.adminActs = {
-    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, OUT, openGone, rejoin, del, setMember, applyRoles, act, need, loginTag, dateOf, dayText, roleTag, after, withBusy, v2db,
+    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, quit, setSubmits, OUT, openGone, rejoin, del, setMember, applyRoles, act, need, loginTag, dateOf, dayText, roleTag, after, withBusy, v2db,
     setMonth: ym => { admYM = ym; },
   };
 }
