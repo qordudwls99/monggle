@@ -11,9 +11,9 @@
 -- 되돌리기: supabase-v2-admin-rollback.sql. 다섯 기능을 한 트랜잭션으로 넣고 빼요. 여러 번 돌려도 같아요
 begin;
 set local lock_timeout = '5s';   -- 누가 쓰는 중이면 기다리다 멈춰요. 바뀐 것 없이 끝나니 다시 넣으면 돼요
--- 같은 이름이 생긴 뒤에는 넣지 않아요
+-- 같은 이름 받기를 넣은 뒤에는 넣지 않아요 (아직 같은 이름이 없어도, 나중에 생기면 로그인이 막혀요)
 do $do$ begin
-  if exists (select 1 from public.staff group by name having count(*) > 1) then raise exception '같은 이름을 쓰는 직원이 있어 멈췄어요. 이 파일의 로그인 · PIN 정의는 이름이 하나뿐이던 때 것이에요 (supabase-v2-same-name.sql)'; end if;
+  if to_regclass('public.staff_name_pin_key') is not null then raise exception '같은 이름 받기가 들어 있어 멈췄어요. 이 파일의 로그인 · PIN 정의는 이름이 하나뿐이던 때 것이라, 넣으면 PIN 쓰는 사람이 못 들어올 수 있어요 (supabase-v2-same-name.sql)'; end if;
 end $do$;
 do $do$
 begin

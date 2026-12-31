@@ -26,7 +26,10 @@ end $do$;
 create or replace function pg_temp.sn_patch(f text, a text, b text) returns void language plpgsql as $patch$
 declare d text := pg_get_functiondef(f::regprocedure);
 begin
-  if position(b in d) > 0 then return; end if;
+  if position(b in d) > 0 then
+    if position(a in replace(d, b, '')) > 0 then raise exception '% 에 고친 줄과 안 고친 줄이 함께 있어요: %', f, a; end if;
+    return;
+  end if;
   if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception '% 의 정의가 기대와 달라서 고치지 않았어요: %', f, a; end if;
   execute replace(d, a, b);
 end $patch$;
@@ -49,6 +52,9 @@ begin
     if had then raise exception 'PIN을 쓰는 사람은 이미 있는 이름으로 바꿀 수 없어요'; end if;
     raise exception '같은 이름이 있어서 PIN을 만들 수 없어요';
   end if;
+  -- PIN 없이 메이트유로만 쓰던 사람에게 PIN 이 생겨도 연결은 그대로예요 (표식이 PIN 으로 만들어져서 새로 적어요). PIN 을 바꾸거나 초기화하면 예전처럼 끊겨요
+  if tg_op = 'UPDATE' and old.pin is null and new.mateyou_member_id is not null and new.mateyou_member_id = old.mateyou_member_id and old.mateyou_pin_tag is not distinct from _mateyou_pin_tag(null) then
+    new.mateyou_pin_tag := _mateyou_pin_tag(new.pin); end if;
   -- 그만둔 사람이 PIN 자리를 쥐고 있으면 비워요. 메이트유 연결이 살아 있으면 표식도 새로 적어서, 다시 들어왔을 때 메이트유로 로그인돼요
   update staff o set pin = null, pin_temp = false, failed_attempts = 0, locked = false,
          mateyou_pin_tag = case when o.mateyou_member_id is not null and o.mateyou_pin_tag is not distinct from _mateyou_pin_tag(o.pin) then _mateyou_pin_tag(null) else o.mateyou_pin_tag end
@@ -109,13 +115,14 @@ select pg_temp.sn_patch($q$public.admin_set_default_pin(bigint,text,text)$q$, $q
      and not exists (select 1 from staff o where o.id <> staff.id and normalize(o.name, NFC) = normalize(staff.name, NFC) and not _gone(o) and (o.pin is not null or o.id < staff.id));$q$);
 
 -- ── 6. 구분 글 ── 내가 볼 수 있는 사람 가운데 이름이 같은 사람만. 같은 이름이 없으면 빈 답
--- 매장은 shift_view 로 읽어서 볼 수 없는 매장과 공개 전 달은 나오지 않아요. 팀을 기다리는 사람은 넣지 않아요 (관리자에게도 이름만 보여요)
+-- 매장은 shift_view 로 읽어서 볼 수 없는 매장과 공개 전 달은 나오지 않아요. 팀을 기다리는 사람은 종합 관리자에게만 나와요 (팀 관리자에게는 이름만)
 create or replace function public.same_names()
 returns table(id bigint, hint text, since text, avatar_url text) language sql stable security definer set search_path to 'public' as $function$
-  with g as (select team_id, adm from _req_teams() where signed),
+  with g as (select team_id, adm, staff_id from _req_teams() where signed),
   w as (select staff_id, workplace, work_date from shift_view where staff_id is not null and exists (select 1 from g)
         union all select staff_id, workplace, work_date from night_member_view where staff_id is not null and exists (select 1 from g)),
-  people as (select m.staff_id as id from g join team_members m using (team_id) union select r.staff_id from g join team_removed r using (team_id) where g.adm union select staff_id from w),
+  people as (select m.staff_id as id from g join team_members m using (team_id) union select r.staff_id from g join team_removed r using (team_id) where g.adm union select staff_id from w
+             union select s.id from staff s where exists (select 1 from g join staff me on me.id = g.staff_id where me.is_admin)),   -- 종합 관리자는 팀을 고르기 전인 사람도. 새 계정과 원래 사람을 헷갈려 지우지 않게
   named as (select s.id, normalize(s.name, NFC) as name, s.avatar_url, s.created_at at time zone 'Asia/Seoul' as at from staff s join people using (id)),
   twin as (select n.*, (select workplace from w where w.staff_id = n.id and work_date between current_date - 60 and current_date + 45 group by workplace order by count(*) desc, workplace limit 1) as st
              from named n where n.name in (select name from named group by name having count(*) > 1)),
@@ -148,6 +155,7 @@ begin
     end;
   end loop;
   -- 못 옮긴 줄: 주간은 빈 자리로, 야간은 지워요. 휴무로 담아 둔 근무는 풀 때 먼저 있던 사람에게 돌아가게
+  update swap_requests set status = 'cancelled', resolved_at = now() where status = 'open' and shift_id in (select id from shifts where staff_id = a.id);   -- 남겨 두면 다른 직원이 수락해 그 자리에 들어가요
   update shifts set staff_id = null, status = 'confirmed' where staff_id = a.id;
   delete from night_members where staff_id = a.id;
   update closure_shift_backup set shift_row = jsonb_set(shift_row, '{staff_id}', to_jsonb(b.id)) where (shift_row->>'staff_id')::bigint = a.id;

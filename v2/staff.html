@@ -6871,7 +6871,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // 실수로 하나 더 만든 계정: 근무와 희망을 같은 이름의 먼저 있던 사람에게 옮기고 지워요
   const firstOf = s => A.store.isTwin(s.id) ? A.store.everyone().filter(x => x.raw === s.raw && Number(x.id) < Number(s.id)).sort((a, b) => a.id - b.id)[0] : null;
   async function merge(s, to = firstOf(s)) {
-    if (!to || !await A.confirm({ title: '같은 사람인가요?', text: `${s.name}님의 근무와 희망을 ${to.name}님에게 옮기고 계정을 지워요.`, ok: '옮기고 삭제', danger: true })) return;
+    if (!to || !await A.confirm({ title: '같은 사람인가요?', text: `${s.name}님의 근무와 희망을 ${to.name}님에게 옮기고 계정을 지워요.\n겹치는 날은 지난 것도 근무는 빈 자리가 되고 야간은 지워져요.`, ok: '옮기고 삭제', danger: true })) return;
     const r = await A.api.rpc('admin_merge_staff', { p_admin_id: me().id, p_target_id: Number(s.id), p_to_id: Number(to.id) }); if (r === false) return;
     await after(`근무 ${r && r.n || 0}개를 옮겼어요${r && r.left ? `. 겹친 ${r.left}개는 옮기지 않았어요` : ''}`);
   }

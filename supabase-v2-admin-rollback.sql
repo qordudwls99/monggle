@@ -5,9 +5,9 @@
 -- 표(admin_logs, shift_trash)와 마감일 칸은 남겨 둬요. 아무도 읽지 않고, 다시 넣으면 이어서 써요. 정말 지우려면 맨 아래 주석을 따로 돌리세요
 begin;
 set local lock_timeout = '5s';
--- 같은 이름이 생긴 뒤에는 넣지 않아요
+-- 같은 이름 받기를 넣은 뒤에는 넣지 않아요 (아직 같은 이름이 없어도, 나중에 생기면 로그인이 막혀요)
 do $do$ begin
-  if exists (select 1 from public.staff group by name having count(*) > 1) then raise exception '같은 이름을 쓰는 직원이 있어 멈췄어요. 이 파일의 로그인 · PIN 정의는 이름이 하나뿐이던 때 것이에요 (supabase-v2-same-name.sql)'; end if;
+  if to_regclass('public.staff_name_pin_key') is not null then raise exception '같은 이름 받기가 들어 있어 멈췄어요. 이 파일의 로그인 · PIN 정의는 이름이 하나뿐이던 때 것이라, 넣으면 PIN 쓰는 사람이 못 들어올 수 있어요 (supabase-v2-same-name.sql)'; end if;
 end $do$;
 drop function if exists public.admin_log(bigint, text, bigint, bigint, integer), public.admin_set_assignments(bigint, text, bigint, jsonb), public.admin_set_submit_until(bigint, text, text, date, bigint),
   public.admin_send_notice(bigint, text, bigint, text, bigint[]), public.admin_add_team(bigint, text, text), public.admin_add_store(bigint, text, bigint, text), public.admin_delete_store(bigint, text, text);

@@ -13,7 +13,10 @@ end $do$;
 create or replace function pg_temp.sn_patch(f text, a text, b text) returns void language plpgsql as $patch$
 declare d text := pg_get_functiondef(f::regprocedure);
 begin
-  if position(b in d) > 0 then return; end if;
+  if position(b in d) > 0 then
+    if position(a in replace(d, b, '')) > 0 then raise exception '% 에 고친 줄과 안 고친 줄이 함께 있어요: %', f, a; end if;
+    return;
+  end if;
   if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception '% 의 정의가 기대와 달라서 고치지 않았어요: %', f, a; end if;
   execute replace(d, a, b);
 end $patch$;
