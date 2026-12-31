@@ -119,7 +119,6 @@
     const q = v => A.supa.from(v).select('*');
     const [ans, nq, sw, wait, months] = await Promise.all([allAnswers(ym), q('submission_night_view').gte('work_date', today).then(r => r.data || []), A.store.swaps({ status: 'open' }),
       A.teamsLive ? A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [], A.teamsLive ? q('team_month_view').eq('ym', ym).then(r => r.data || []) : [], A.store.directory()]);
-    A.adminActs.setWaiting(wait);
     const ans0 = nq.some(n => A.ymOf(n.work_date) === ym0) ? await allAnswers(ym0) : [];
     return teams.map(id => {
       const wps = storesOf(id), people = A.store.everyone().filter(p => !A.teamsLive || A.store.roleIn(p, id)), t = A.teamRow(id) || { id: 0, name: '' };

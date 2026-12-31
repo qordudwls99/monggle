@@ -6512,15 +6512,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         const r = await A.api.rpc('admin_add_staff', { p_admin_id: me().id, p_name: name, p_new_pin: pin, p_is_admin: admin && !A.teamsLive, ...A.teamArg() });
         busy = false;
         if (r === false) return;
-        let made = null;
-        if (admin && A.teamsLive) {                                             // 팀 관리자: 만든 뒤 역할만 바꿔요. 이때 서버가 PIN 을 새로 만들어서 적어 넣은 PIN 은 못 써요
+        if (admin && A.teamsLive) {                                             // 팀 관리자: 만든 뒤 역할만 바꿔요
           await A.store.directory({ fresh: true });
           const n = A.store.staff().find(x => x.name === name);
-          if (n) made = await setMember(A.teamId(), n.id, 'admin');
+          if (n) await setMember(A.teamId(), n.id, 'admin');
         }
         query = ''; close();
         await after(`${name}님을 추가했어요`, null);
-        if (typeof made === 'string' && made) showPin(name, made);
       } }],
     });
   }
@@ -6593,30 +6591,20 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
   // ── 팀 (종합 관리자): 사람마다 팀별 역할, 팀 정보 · 주소 ──
   const setMember = (team, id, role) => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: team, p_target_id: Number(id), p_role: role });
-  const showPin = (name, pin) => A.sheet({ title: `${name}님 임시 PIN`, html: `<p class="sheet-p">창을 닫으면 다시 볼 수 없어요.</p><div class="ad-pin">${esc(String(pin))}</div>`, actions: [{ label: '확인', kind: 'primary' }] });
   async function leave(s) {
     if (!await A.confirm({ title: `${s.name}님을 팀에서 뺄까요?`, text: '오늘부터의 근무는 빈 자리가 돼요.', ok: '빼기', danger: true })) return;
     if (await setMember(A.teamId(), s.id, 'none') === false) return;
     await after(`${s.name}님을 팀에서 뺐어요`);
   }
-  // 한 사람의 팀별 역할을 한 번에. 팀에 새로 들거나 관리자가 되면 서버가 로그인을 새로 만들어요 (_fresh_login)
-  let waitIds = new Set();                                                       // 스스로 가입해 기다리는 사람은 로그인이 그대로예요
-  const RESET = '로그아웃되고 메이트유 연결이 끊겨요. 새 임시 PIN이 나와요.';
+  // 한 사람의 팀별 역할을 한 번에. 팀이나 역할이 바뀌어도 PIN · 로그인 · 메이트유 연결은 그대로예요 (대표님 2026-12-31)
   async function applyRoles(s, want) {
-    let pin = s.freshPin || null; delete s.freshPin;
     const now = Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])), diff = Object.keys(want).map(Number).filter(t => want[t] !== now[t]);
-    if (!diff.length) { if (pin) { await after(null); showPin(s.name, pin); return true; } return false; }
+    if (!diff.length) return false;
     const gone = diff.filter(t => want[t] === 'none'), joins = diff.filter(t => now[t] === 'none');
-    const fresh = joins.length ? !waitIds.has(Number(s.id)) : !s.is_admin && diff.some(t => want[t] === 'admin');
-    const text = [fresh ? RESET : '', gone.length ? '빠지는 팀의 오늘부터 근무는 빈 자리가 돼요.' : ''].filter(Boolean).join('\n');
-    if (text && !await A.confirm({ title: `${s.name}님의 팀을 바꿀까요?`, text, ok: '바꾸기', danger: !!gone.length })) { if (pin) { await after(null); showPin(s.name, pin); } return false; }
-    for (const t of [...joins, ...diff.filter(x => !joins.includes(x) && !gone.includes(x)), ...gone]) {   // 넣기부터: 빼는 순간 팀이 없어지지 않게
-      const r = await setMember(t, s.id, want[t]);
-      if (r === false) { await after(null); if (pin) showPin(s.name, pin); return false; }
-      if (typeof r === 'string' && r) pin = r;
-    }
+    if (gone.length && !await A.confirm({ title: `${s.name}님의 팀을 바꿀까요?`, text: '빠지는 팀의 오늘부터 근무는 빈 자리가 돼요.', ok: '바꾸기', danger: true })) return false;
+    for (const t of [...joins, ...diff.filter(x => !joins.includes(x) && !gone.includes(x)), ...gone])   // 넣기부터: 빼는 순간 팀이 없어지지 않게
+      if (await setMember(t, s.id, want[t]) === false) { await after(null); return false; }
     await after(`${s.name}님의 팀을 바꿨어요`);
-    if (pin) showPin(s.name, pin);
     return true;
   }
   function openTeams(s) {
@@ -6632,10 +6620,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         if (busy) return; busy = true;
         try {
           if (sup !== !!s.is_admin) {
-            if (!await A.confirm({ title: sup ? `${s.name}님을 종합 관리자로 할까요?` : `${s.name}님을 종합 관리자에서 뺄까요?`, text: sup ? `모든 팀을 보고 바꿀 수 있게 돼요.\n${RESET}` : '', ok: sup ? '종합 관리자로' : '빼기' })) return;
+            if (!await A.confirm({ title: sup ? `${s.name}님을 종합 관리자로 할까요?` : `${s.name}님을 종합 관리자에서 뺄까요?`, text: sup ? '모든 팀을 보고 바꿀 수 있게 돼요.' : '', ok: sup ? '종합 관리자로' : '빼기' })) return;
             const r = await A.api.rpc('admin_set_role', { p_admin_id: me().id, p_target_id: Number(s.id), p_is_admin: sup });
             if (r === false) return;
-            s.is_admin = sup; if (typeof r === 'string' && r) s.freshPin = r;
+            s.is_admin = sup;
           }
           close();
           if (!await applyRoles(s, want)) await after(null);
@@ -6694,8 +6682,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
   // 화면은 40-adm.js 부터가 그려요. 여기는 창과 쓰기만
   A.adminActs = {
-    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, del, setMember, applyRoles, showPin, act, need, roleTag, after, withBusy, v2db,
-    setMonth: ym => { admYM = ym; }, setWaiting: list => { waitIds = new Set(list.map(x => Number(x.id))); },
+    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, del, setMember, applyRoles, act, need, roleTag, after, withBusy, v2db,
+    setMonth: ym => { admYM = ym; },
   };
 }
 
@@ -7623,7 +7611,6 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const q = v => A.supa.from(v).select('*');
     const [ans, nq, sw, wait, months] = await Promise.all([allAnswers(ym), q('submission_night_view').gte('work_date', today).then(r => r.data || []), A.store.swaps({ status: 'open' }),
       A.teamsLive ? A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [], A.teamsLive ? q('team_month_view').eq('ym', ym).then(r => r.data || []) : [], A.store.directory()]);
-    A.adminActs.setWaiting(wait);
     const ans0 = nq.some(n => A.ymOf(n.work_date) === ym0) ? await allAnswers(ym0) : [];
     return teams.map(id => {
       const wps = storesOf(id), people = A.store.everyone().filter(p => !A.teamsLive || A.store.roleIn(p, id)), t = A.teamRow(id) || { id: 0, name: '' };
@@ -8465,7 +8452,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   D.pages.people = {
     async render(box) {
       const s = me(); await A.store.directory({ fresh: true }); await days();
-      const wait = A.teamsLive ? await A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : []; A.adminActs.setWaiting(wait);
+      const wait = A.teamsLive ? await A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [];
       const w = D.wide(), ev = everyone(), cnt = Object.fromEntries(TABS.map(([k, , f]) => [k, ev.filter(f).length])); if (!cnt[tab]) tab = 'all';
       const linked = ev.filter(x => x.mateyou === true).length, known = ev.filter(x => typeof x.mateyou === 'boolean').length, t = A.teamRow() || {};
       const btns = `${D.isAll() ? '' : `<button class="btn${w ? '' : ' sm hit'}" data-add>${I.plus}직원 추가</button>`}<button class="btn${w ? '' : ' sm hit'} icon" data-menu aria-label="더 보기">${I.more}</button>`;
@@ -8520,10 +8507,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const ts = A.teams().filter(t => D.isAll() || t.id !== A.teamId());
     A.sheet({ title: '어느 팀에 넣을까요?', html: `<div class="menu-list">${ts.map(t => `<button class="menu-row" data-t="${t.id}">${esc(t.name)}${I.chev}</button>`).join('')}</div>`, onOpen: (el, close) => el.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => {
       close(); const t = ts.find(x => String(x.id) === b.dataset.t), x = l.filter(p => !A.store.roleIn(p, t.id)); if (!x.length) { A.toast('이미 모두 그 팀이에요'); return; }
-      if (!await A.confirm({ title: `${x.length}명을 ${t.name}에 넣을까요?`, text: '로그아웃되고 메이트유 연결이 끊겨요. 새 임시 PIN이 나와요.', ok: '넣기' })) return;
-      const pins = []; let bad = 0; for (const p of x) { const r = await A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: t.id, p_target_id: Number(p.id), p_role: 'staff' }, { quiet: true }); if (r === false) bad++; else if (typeof r === 'string') pins.push([p.name, r]); }
-      picked.clear(); await X.after(null); if (bad) A.toast(`${bad}명은 못 넣었어요`, true);
-      if (pins.length) A.sheet({ title: '임시 PIN', html: `<p class="sheet-p">창을 닫으면 다시 볼 수 없어요.</p><div>${pins.map(([a, b]) => `<div class="lrow ad-ac"><span class="lm"><span class="lt">${esc(a)}</span></span><b class="ad-pinr">${esc(b)}</b></div>`).join('')}</div>`, actions: [{ label: '확인', kind: 'primary' }] }); }) });
+      if (!await A.confirm({ title: `${x.length}명을 ${t.name}에 넣을까요?`, ok: '넣기' })) return;
+      await each(x, p => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: t.id, p_target_id: Number(p.id), p_role: 'staff' }, { quiet: true })); }) });
   }
   function excel() { const c = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }, rows = [['이름', ...(D.isAll() ? ['팀'] : []), '역할', '메이트유', '로그인', ...(D.isAll() ? [] : ['이달 근무일'])], ...list().map(s => [s.name, ...(D.isAll() ? [teamsOf(s)] : []), role(s) || '직원', s.mateyou ? '연결' : '미연결', login(s), ...(D.isAll() ? [] : [n(s)])])]; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(c).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = '직원.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); A.toast('엑셀 파일을 받았어요'); }
   function staffPane(p) {

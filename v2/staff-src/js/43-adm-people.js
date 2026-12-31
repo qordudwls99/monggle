@@ -27,7 +27,7 @@
   D.pages.people = {
     async render(box) {
       const s = me(); await A.store.directory({ fresh: true }); await days();
-      const wait = A.teamsLive ? await A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : []; A.adminActs.setWaiting(wait);
+      const wait = A.teamsLive ? await A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [];
       const w = D.wide(), ev = everyone(), cnt = Object.fromEntries(TABS.map(([k, , f]) => [k, ev.filter(f).length])); if (!cnt[tab]) tab = 'all';
       const linked = ev.filter(x => x.mateyou === true).length, known = ev.filter(x => typeof x.mateyou === 'boolean').length, t = A.teamRow() || {};
       const btns = `${D.isAll() ? '' : `<button class="btn${w ? '' : ' sm hit'}" data-add>${I.plus}직원 추가</button>`}<button class="btn${w ? '' : ' sm hit'} icon" data-menu aria-label="더 보기">${I.more}</button>`;
@@ -82,10 +82,8 @@
     const ts = A.teams().filter(t => D.isAll() || t.id !== A.teamId());
     A.sheet({ title: '어느 팀에 넣을까요?', html: `<div class="menu-list">${ts.map(t => `<button class="menu-row" data-t="${t.id}">${esc(t.name)}${I.chev}</button>`).join('')}</div>`, onOpen: (el, close) => el.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => {
       close(); const t = ts.find(x => String(x.id) === b.dataset.t), x = l.filter(p => !A.store.roleIn(p, t.id)); if (!x.length) { A.toast('이미 모두 그 팀이에요'); return; }
-      if (!await A.confirm({ title: `${x.length}명을 ${t.name}에 넣을까요?`, text: '로그아웃되고 메이트유 연결이 끊겨요. 새 임시 PIN이 나와요.', ok: '넣기' })) return;
-      const pins = []; let bad = 0; for (const p of x) { const r = await A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: t.id, p_target_id: Number(p.id), p_role: 'staff' }, { quiet: true }); if (r === false) bad++; else if (typeof r === 'string') pins.push([p.name, r]); }
-      picked.clear(); await X.after(null); if (bad) A.toast(`${bad}명은 못 넣었어요`, true);
-      if (pins.length) A.sheet({ title: '임시 PIN', html: `<p class="sheet-p">창을 닫으면 다시 볼 수 없어요.</p><div>${pins.map(([a, b]) => `<div class="lrow ad-ac"><span class="lm"><span class="lt">${esc(a)}</span></span><b class="ad-pinr">${esc(b)}</b></div>`).join('')}</div>`, actions: [{ label: '확인', kind: 'primary' }] }); }) });
+      if (!await A.confirm({ title: `${x.length}명을 ${t.name}에 넣을까요?`, ok: '넣기' })) return;
+      await each(x, p => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: t.id, p_target_id: Number(p.id), p_role: 'staff' }, { quiet: true })); }) });
   }
   function excel() { const c = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }, rows = [['이름', ...(D.isAll() ? ['팀'] : []), '역할', '메이트유', '로그인', ...(D.isAll() ? [] : ['이달 근무일'])], ...list().map(s => [s.name, ...(D.isAll() ? [teamsOf(s)] : []), role(s) || '직원', s.mateyou ? '연결' : '미연결', login(s), ...(D.isAll() ? [] : [n(s)])])]; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(c).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = '직원.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); A.toast('엑셀 파일을 받았어요'); }
   function staffPane(p) {

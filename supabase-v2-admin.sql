@@ -7,7 +7,7 @@
 --   되돌리는 방법은 서버가 돌려줘요 (admin_set_assignments 의 undo). 화면은 그것을 다시 보내기만 해요
 --   기록은 _log() 로만 써요. 관리자 함수를 새로 만들면 tests/teams/registry.json 의 logs 에 적어야 시험을 지나요
 --
--- 먼저 있어야 하는 것: supabase-v2-teams.sql (09cfb62). 이 파일 뒤에 그 파일을 다시 돌리면 team_month_view 의 칸이 줄어 오류로 멈춰요 (기록이 조용히 빠지지 않게)
+-- 먼저 있어야 하는 것: supabase-v2-teams.sql (PIN 을 그대로 두는 2026-12-31 14:37 고침까지). 이 파일 뒤에 그 파일을 다시 돌리면 team_month_view 의 칸이 줄어 오류로 멈춰요 (기록이 조용히 빠지지 않게)
 -- 되돌리기: supabase-v2-admin-rollback.sql. 다섯 기능을 한 트랜잭션으로 넣고 빼요. 여러 번 돌려도 같아요
 begin;
 do $do$
@@ -333,7 +333,7 @@ begin
     perform _log(v, t, case when wp is null then 'shift_out' when was is null then 'shift_put' else 'shift_move' end, jsonb_build_object('d', p_date, 'wp', coalesce(wp, was), 's', p_staff_id, 'from', case when wp is not null then was end)); end if;
 end; $function$;
 
--- ── 4. 있던 함수에 기록 한 줄씩 ── (정의는 supabase-v2-teams.sql 과 같고 _log 줄만 더했어요)
+-- ── 4. 있던 함수에 기록 한 줄씩 ── (정의는 지금 운영과 같고 _log 줄만 더했어요)
 CREATE OR REPLACE FUNCTION public.admin_add_shift(p_admin_id bigint, p_pin text, p_work_date date, p_workplace text, p_start text, p_end text, p_assignee bigint DEFAULT NULL::bigint, p_memo text DEFAULT NULL::text, p_guest text DEFAULT NULL::text)
  RETURNS void
  LANGUAGE plpgsql
@@ -1061,8 +1061,8 @@ begin
   select is_admin into was from staff where id = p_target_id for update;
   if was is null then raise exception '직원을 찾을 수 없습니다'; end if;
   update staff set is_admin = p_is_admin where id = p_target_id;
-  perform _log_person(v, p_target_id, case when p_is_admin then 'super_on' else 'super_off' end);
-  return case when p_is_admin and not was then _fresh_login(p_target_id) end;
+  if was is distinct from p_is_admin then perform _log_person(v, p_target_id, case when p_is_admin then 'super_on' else 'super_off' end); end if;
+  return null;   -- 역할이 바뀌어도 PIN 과 로그인은 그대로예요 (대표님 2026-12-31)
 end; $function$;
 
 create or replace function public.admin_add_staff(p_admin_id bigint, p_pin text, p_name text, p_new_pin text, p_is_admin boolean default false, p_team bigint default null)
@@ -1105,15 +1105,15 @@ begin
     update slot_applications a set status = 'rejected' from shifts sh join stores x on x.name = sh.workplace
       where a.shift_id = sh.id and x.team_id = t and a.applicant_id = p_target_id and a.status = 'open';
     delete from team_members where team_id = t and staff_id = p_target_id;
-    delete from staff_sessions where staff_id = p_target_id and p_target_id <> v.id;
+    -- 다른 팀에 남아 있으면 로그인도 그대로예요 (겸업)
+    if others = 0 and not s.is_admin then delete from staff_sessions where staff_id = p_target_id and p_target_id <> v.id; end if;
     perform _log(v, t, 'member_out', jsonb_build_object('s', p_target_id));
     return null;
   end if;
   insert into team_members(team_id, staff_id, role, added_by) values (t, p_target_id, p_role, v.id)
     on conflict (team_id, staff_id) do update set role = excluded.role;
   update staff set waiting = false where id = p_target_id and waiting;
-  -- 스스로 가입해 기다리던 사람은 아직 아무 관리자도 손댄 적이 없어서 그대로. 그 밖에는 팀에 새로 들거나 팀 관리자가 될 때마다 로그인 수단을 새로 만들어요
-  if not s.waiting and p_target_id <> v.id and (cur is null or (p_role = 'admin' and cur <> 'admin' and not s.is_admin)) then np := _fresh_login(p_target_id); end if;
+  -- 팀에 들어가거나 역할이 바뀌어도 PIN, 로그인, 메이트유 연결은 그대로예요 (대표님 2026-12-31). 두 팀 직원의 PIN 은 종합 관리자만 바꿔요
   if cur is distinct from p_role then perform _log(v, t, case when cur is null then 'member_in' when p_role = 'admin' then 'member_admin' else 'member_staff' end, jsonb_build_object('s', p_target_id, 'r', p_role)); end if;
   return np;
 end; $function$;

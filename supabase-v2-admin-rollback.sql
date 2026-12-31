@@ -1,4 +1,4 @@
--- 관리 화면 되돌리기: supabase-v2-admin.sql 을 넣기 전(supabase-v2-teams.sql, 09cfb62)의 정의로. 한 트랜잭션이에요
+-- 관리 화면 되돌리기: supabase-v2-admin.sql 을 넣기 전의 운영 정의로 (supabase-v2-teams.sql + 2026-12-31 14:37 의 PIN 고침). 한 트랜잭션이에요
 -- 순서가 중요해요. 기록을 쓰는 함수들을 먼저 옛 정의로 돌려요. 표부터 지우면 그 함수들이 모두 오류를 내서 관리자 저장이 멈춰요
 -- 표(admin_logs, shift_trash)와 마감일 칸은 남겨 둬요. 아무도 읽지 않고, 다시 넣으면 이어서 써요. 정말 지우려면 맨 아래 주석을 따로 돌리세요
 begin;
@@ -691,7 +691,7 @@ begin
   select is_admin into was from staff where id = p_target_id for update;
   if was is null then raise exception '직원을 찾을 수 없습니다'; end if;
   update staff set is_admin = p_is_admin where id = p_target_id;
-  return case when p_is_admin and not was then _fresh_login(p_target_id) end;
+  return null;   -- 역할이 바뀌어도 PIN 과 로그인은 그대로예요 (대표님 2026-12-31)
 end; $function$;
 
 create or replace function public.admin_add_staff(p_admin_id bigint, p_pin text, p_name text, p_new_pin text, p_is_admin boolean default false, p_team bigint default null)
@@ -733,14 +733,14 @@ begin
     update slot_applications a set status = 'rejected' from shifts sh join stores x on x.name = sh.workplace
       where a.shift_id = sh.id and x.team_id = t and a.applicant_id = p_target_id and a.status = 'open';
     delete from team_members where team_id = t and staff_id = p_target_id;
-    delete from staff_sessions where staff_id = p_target_id and p_target_id <> v.id;
+    -- 다른 팀에 남아 있으면 로그인도 그대로예요 (겸업)
+    if others = 0 and not s.is_admin then delete from staff_sessions where staff_id = p_target_id and p_target_id <> v.id; end if;
     return null;
   end if;
   insert into team_members(team_id, staff_id, role, added_by) values (t, p_target_id, p_role, v.id)
     on conflict (team_id, staff_id) do update set role = excluded.role;
   update staff set waiting = false where id = p_target_id and waiting;
-  -- 스스로 가입해 기다리던 사람은 아직 아무 관리자도 손댄 적이 없어서 그대로. 그 밖에는 팀에 새로 들거나 팀 관리자가 될 때마다 로그인 수단을 새로 만들어요
-  if not s.waiting and p_target_id <> v.id and (cur is null or (p_role = 'admin' and cur <> 'admin' and not s.is_admin)) then np := _fresh_login(p_target_id); end if;
+  -- 팀에 들어가거나 역할이 바뀌어도 PIN, 로그인, 메이트유 연결은 그대로예요 (대표님 2026-12-31). 두 팀 직원의 PIN 은 종합 관리자만 바꿔요
   return np;
 end; $function$;
 

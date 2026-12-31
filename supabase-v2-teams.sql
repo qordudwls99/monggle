@@ -1507,7 +1507,6 @@ begin
   return n;
 end; $function$;
 
--- 종합 관리자로 올릴 때도 같아요: 예전 팀 관리자가 아는 PIN 이나 붙여 둔 메이트유로 모든 팀이 열리면 안 돼요. 임시 PIN 을 돌려줘요
 drop function if exists public.admin_set_role(bigint, text, bigint, boolean);
 create or replace function public.admin_set_role(p_admin_id bigint, p_pin text, p_target_id bigint, p_is_admin boolean)
 returns text
@@ -1522,7 +1521,7 @@ begin
   select is_admin into was from staff where id = p_target_id for update;
   if was is null then raise exception '직원을 찾을 수 없습니다'; end if;
   update staff set is_admin = p_is_admin where id = p_target_id;
-  return case when p_is_admin and not was then _fresh_login(p_target_id) end;
+  return null;   -- 역할이 바뀌어도 PIN 과 로그인은 그대로예요 (대표님 2026-12-31)
 end; $function$;
 
 drop function if exists public.admin_add_staff(bigint, text, text, text, boolean);
@@ -1583,7 +1582,7 @@ begin
     join team_members m on m.team_id = t and m.staff_id = x.staff_id
    where x.work_date between p_from and p_to;
 end; $function$;
--- 로그인 수단을 새로: 모든 기기에서 로그아웃, 그 기기로 가던 푸시 끊기, 메이트유 연결 끊기, 새 임시 PIN.
+-- 로그인 수단을 새로. 지금은 아무도 부르지 않아요 (대표님 2026-12-31: 팀과 역할이 바뀌어도 PIN · 로그인 · 메이트유 · 푸시는 그대로)
 -- 예전 팀 관리자는 그 사람의 PIN 을 만들 수 있었고, 그 PIN 으로 들어가 자기 메이트유를 붙여 둘 수도 있어요. 둘 다 버려야 새로 얻는 권한이 새지 않아요
 create or replace function public._fresh_login(p_target bigint) returns text
 language plpgsql security definer set search_path to 'public' as $function$
@@ -1595,7 +1594,7 @@ begin
     mateyou_member_id = null, mateyou_pin_tag = null, mateyou_pp = null, mateyou_name = null, mateyou_avatar = null where id = p_target;
   return np;
 end; $function$;
--- 팀에 넣기 · 빼기 · 팀 관리자 정하기. 로그인을 새로 만들었으면 임시 PIN 을 돌려줘요 (한 번만 보여 주세요)
+-- 팀에 넣기 · 빼기 · 팀 관리자 정하기. PIN 과 로그인은 건드리지 않아요. 답은 늘 null
 create or replace function public.admin_set_member(p_admin_id bigint, p_pin text, p_team bigint, p_target_id bigint, p_role text)
 returns text
 language plpgsql security definer set search_path to 'public' as $function$
@@ -1621,14 +1620,14 @@ begin
     update slot_applications a set status = 'rejected' from shifts sh join stores x on x.name = sh.workplace
       where a.shift_id = sh.id and x.team_id = t and a.applicant_id = p_target_id and a.status = 'open';
     delete from team_members where team_id = t and staff_id = p_target_id;
-    delete from staff_sessions where staff_id = p_target_id and p_target_id <> v.id;
+    -- 다른 팀에 남아 있으면 로그인도 그대로예요 (겸업)
+    if others = 0 and not s.is_admin then delete from staff_sessions where staff_id = p_target_id and p_target_id <> v.id; end if;
     return null;
   end if;
   insert into team_members(team_id, staff_id, role, added_by) values (t, p_target_id, p_role, v.id)
     on conflict (team_id, staff_id) do update set role = excluded.role;
   update staff set waiting = false where id = p_target_id and waiting;
-  -- 스스로 가입해 기다리던 사람은 아직 아무 관리자도 손댄 적이 없어서 그대로. 그 밖에는 팀에 새로 들거나 팀 관리자가 될 때마다 로그인 수단을 새로 만들어요
-  if not s.waiting and p_target_id <> v.id and (cur is null or (p_role = 'admin' and cur <> 'admin' and not s.is_admin)) then np := _fresh_login(p_target_id); end if;
+  -- 팀에 들어가거나 역할이 바뀌어도 PIN, 로그인, 메이트유 연결은 그대로예요 (대표님 2026-12-31). 두 팀 직원의 PIN 은 종합 관리자만 바꿔요
   return np;
 end; $function$;
 create or replace function public.admin_teams(p_admin_id bigint, p_pin text)
