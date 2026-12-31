@@ -217,6 +217,7 @@
         <button class="menu-row" data-m="myphoto" hidden><span>메이트유 사진 쓰기</span><span data-myav></span></button>
         <button class="menu-row" data-m="ig"><span class="ac-l">인스타그램<small data-ig>불러오는 중…</small></span>${A.ICON.chev}</button>
         ${A.MATEYOU_ON ? '<div class="menu-row ro" data-m="my"><span class="ac-l">메이트유<small>불러오는 중…</small></span></div>' : ''}
+        <button class="menu-row" data-m="team" hidden><span class="ac-l">일하는 팀<small></small></span>${A.ICON.chev}</button>
         <button class="menu-row" data-m="pin"><span class="ac-l">PIN 바꾸기${s.pin_temp ? '<small class="ac-warn">임시 PIN</small>' : ''}</span>${A.ICON.chev}</button>
         <button class="menu-row" data-m="push"><span class="ac-l">푸시 알림<small data-push>확인 중…</small></span>${A.ICON.chev}</button>
         <button class="menu-row" data-m="guide"><span>사용법</span>${A.ICON.chev}</button>
@@ -293,6 +294,7 @@
           A.toast(v ? '저장했어요' : '인스타를 지웠어요');
         };
         el.querySelector('[data-m="pin"]').onclick = () => openPin();
+        if (A.teamPick) A.teamPick.row(el.querySelector('[data-m="team"]'), () => sh.close());
         el.querySelector('[data-m="guide"]').onclick = () => A.guide.open();
         el.querySelector('[data-m="push"]').onclick = async () => {
           await A.auth.enablePush();   // 켜져 있어도 다시 등록해요. 로그인을 새로 만들면 서버에서는 지워졌는데 기기에는 켜진 채로 남아요

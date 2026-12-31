@@ -891,6 +891,15 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
   .sw-sd-date,.mn-t-date{font-size:20px}
 }
 
+/* 일하는 팀 고르기 (27-teampick.js) */
+.tp .lrow:disabled{cursor:default;opacity:.55}
+.tp .lt{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+.tp-lg{display:flex;flex-shrink:0;width:92px}
+.tp-lg img{width:40px;height:40px;margin-right:-14px;border-radius:50%;object-fit:cover;border:2px solid #fff;background:#fff}
+.tp-c{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--line);color:transparent;flex-shrink:0}
+.tp-c svg{width:16px;height:16px}
+.tp [aria-pressed="true"] .tp-c{background:var(--ink);border-color:var(--ink);color:#fff}
+
 /* ── css/21-guide.css ── */
 /* 처음 안내 (js/24-guide.js): 화면을 어둡게 하고 한 군데만 밝혀요. 시트(80)·알림(90)보다 아래 */
 .coach{position:fixed;inset:0;z-index:70;opacity:0;transition:opacity .25s ease}
@@ -2144,7 +2153,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       renderShell();                                                            // 팀을 알고 나서 관리 탭을 맞춰요
       const s = screens[state.tab];
       if (state.wp !== '전체' && !(STORES.has(state.wp) && (inCurrent(state.wp) || (state.tab === 'schedule' && state.view !== 'glance' && looking(state.wp))))) state.wp = '전체';   // 그 사이 없어졌거나, 다른 팀 매장을 볼 수 없는 화면
-      if (A.teamsLive && !teams.length) root.innerHTML = emptyBox('lock', '팀 배정을 기다리는 중이에요');
+      if (A.teamsLive && !teams.length) {
+        root.innerHTML = emptyBox('lock', A.teamPick && A.MATEYOU_ON ? '아직 팀이 없어요' : '팀 배정을 기다리는 중이에요') + (A.teamPick && A.MATEYOU_ON ? '<div class="cta"><button class="btn lg primary" data-teampick>팀 고르기</button></div>' : '');
+        const b = root.querySelector('[data-teampick]'); if (b) b.onclick = () => A.teamPick.start();
+      }
       else if (s) await s.render(root, { keep });
       else root.innerHTML = emptyBox('cal', '준비 중인 화면이에요');
     } catch (e) {
@@ -2295,10 +2307,14 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const MY_URL = 'https://www.mateyou.me/connect/moetable', MY_PKG = 'com.mateyou.app', MY_STATE = 'mateyou_state';
   let pendingLink = null, pendingCode = null, codeSheet = null, pendingPhoto = false, pendingRetry = false, pendingErr = null;
   // 메이트유 로그인 · 연결 뒤 사진 고르기 / 올리기 (23-account.js). 임시 PIN 이면 PIN 바꾸기가 먼저라 이번엔 건너뛰어요
-  const photoNext = me => {   // 환영 알림(2.2초)이 사라진 뒤. 처음 안내는 사진 시트가 뜰 때까지 기다려요
+  // 그보다 먼저, 일하는 팀을 아직 안 골랐으면 그것부터 (27-teampick.js)
+  const photoNext = me => {
     if (me.pin_temp || !A.account || !A.account.afterMateyou) return;
     if (A.guide) A.guide.hold(4500);
-    setTimeout(() => A.account.afterMateyou(), 2400);
+    setTimeout(async () => {
+      let asked = false; try { asked = A.teamPick ? await A.teamPick.next() : false; } catch (e) { console.error(e); }
+      setTimeout(() => A.account.afterMateyou(), asked ? 600 : 1500);   // 환영 알림(2.2초)이 사라진 뒤
+    }, 700);
   };
   const myState = () => {
     try { const w = JSON.parse(localStorage.getItem(MY_STATE) || 'null'); return w && Date.now() - w.t < 15 * 60e3 ? w : null; } catch (e) { return null; }
@@ -5085,6 +5101,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         <button class="menu-row" data-m="myphoto" hidden><span>메이트유 사진 쓰기</span><span data-myav></span></button>
         <button class="menu-row" data-m="ig"><span class="ac-l">인스타그램<small data-ig>불러오는 중…</small></span>${A.ICON.chev}</button>
         ${A.MATEYOU_ON ? '<div class="menu-row ro" data-m="my"><span class="ac-l">메이트유<small>불러오는 중…</small></span></div>' : ''}
+        <button class="menu-row" data-m="team" hidden><span class="ac-l">일하는 팀<small></small></span>${A.ICON.chev}</button>
         <button class="menu-row" data-m="pin"><span class="ac-l">PIN 바꾸기${s.pin_temp ? '<small class="ac-warn">임시 PIN</small>' : ''}</span>${A.ICON.chev}</button>
         <button class="menu-row" data-m="push"><span class="ac-l">푸시 알림<small data-push>확인 중…</small></span>${A.ICON.chev}</button>
         <button class="menu-row" data-m="guide"><span>사용법</span>${A.ICON.chev}</button>
@@ -5161,6 +5178,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
           A.toast(v ? '저장했어요' : '인스타를 지웠어요');
         };
         el.querySelector('[data-m="pin"]').onclick = () => openPin();
+        if (A.teamPick) A.teamPick.row(el.querySelector('[data-m="team"]'), () => sh.close());
         el.querySelector('[data-m="guide"]').onclick = () => A.guide.open();
         el.querySelector('[data-m="push"]').onclick = async () => {
           await A.auth.enablePush();   // 켜져 있어도 다시 등록해요. 로그인을 새로 만들면 서버에서는 지워졌는데 기기에는 켜진 채로 남아요
@@ -5499,6 +5517,73 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const i = A.store.day(ds, wp), keep = x => i[x + 'Need'] === i[x + 'Base'] ? null : i[x + 'Need'], val = v != null && v === i[k + 'Base'] ? null : v;
     return await A.api.rpc('admin_set_day_plan', { p_admin_id: A.session.id, p_date: ds, p_workplace: wp, p_day: k === 'day' ? val : keep('day'), p_night: k === 'night' ? val : keep('night') }) !== false;
   };
+}
+
+// ── js/27-teampick.js ──
+// 일하는 팀 고르기 (supabase-v2-team-pick.sql). 메이트유로 로그인한 바로 다음에 한 번 물어요. 처음 온 사람은 팀이 생길 때까지 물어요.
+// 나중에 더하기는 내 정보의 「일하는 팀」. 이름 · PIN 으로 들어와 있으면 메이트유 로그인을 먼저 열고, 다녀오면 고르기를 이어서 보여요.
+// 빠지기는 없어요 (관리자가 빼요). DB 에 함수가 없으면 아무것도 보이지 않아요
+{
+  const A = window.App, esc = A.esc;
+  const WANT = 'team_pick';   // 메이트유에 다녀온 뒤 이어서 열기
+  const mark = v => { try { if (v) localStorage.setItem(WANT, String(Date.now())); else localStorage.removeItem(WANT); } catch (e) { /* 다녀와서 다시 눌러요 */ } };
+  const wanted = () => { try { return Date.now() - Number(localStorage.getItem(WANT) || 0) < 15 * 60e3; } catch (e) { return false; } };
+  async function choices() {
+    const s = A.session; if (!s) return null;
+    const r = await A.api.direct('my_team_choices', { p_staff_id: s.id, p_pin: s.pin });
+    return r.error || !A.session || A.session.id !== s.id ? null : r.data;
+  }
+  const logo = s => /^https:\/\//.test(s.logo_url || '') ? esc(s.logo_url) : A.baseLogo(s.name, s.color);
+  const names = t => (t.stores || []).map(s => s.name).join(', ') || t.name || '';
+
+  let open = null;
+  // 닫히면 끝나는 약속을 돌려줘요
+  function sheet(c) {
+    if (open) return open;
+    const s = A.session, on = new Set(), had = c.teams.some(t => t.mine); let busy = false, sent = false;
+    const send = async ids => { const r = await A.api.rpc('join_teams', { p_staff_id: s.id, p_teams: ids }, { quiet: !ids.length }); if (r !== false) sent = true; return r; };
+    open = new Promise(done => A.sheet({
+      title: '일하는 팀',
+      html: `<div class="tp">${c.teams.map(t => `<button type="button" class="lrow" data-tp="${t.id}" aria-pressed="${t.mine}"${t.mine ? ' disabled' : ''}><span class="tp-lg">${(t.stores || []).slice(0, 4).map(x => `<img src="${logo(x)}" alt="">`).join('')}</span><span class="lm"><span class="lt">${esc(names(t))}</span></span><span class="tp-c">${A.ICON.check}</span></button>`).join('')}</div>`,
+      actions: [{ label: '확인', kind: 'primary', onClick: async close => {
+        if (busy) return; busy = true;
+        const ids = [...on], got = await send(ids); busy = false;
+        if (got === false) return;
+        close();
+        if (!ids.length) return;
+        (Array.isArray(got) ? got : []).forEach(team => A.api.notify({ event: 'team_joined', team }));
+        A.store.invalidateAll(); await A.render({ keep: true });
+        A.toast('팀에 들어왔어요');
+      } }],
+      onOpen: el => {
+        const ok = el.querySelector('.sheet-a .primary'), paint = () => { ok.disabled = !had && !on.size; };
+        el.querySelectorAll('[data-tp]:not(:disabled)').forEach(b => b.onclick = () => { const id = Number(b.dataset.tp); if (!on.delete(id)) on.add(id); b.setAttribute('aria-pressed', String(on.has(id))); paint(); });
+        paint();
+      },
+      onClose: () => { if (had && c.ask && !sent) send([]); open = null; done(true); },   // 그냥 닫아도 물어본 것으로 쳐요
+    }));
+    return open;
+  }
+  // 메이트유로 로그인한 다음 (04-auth.js). 보여 줬으면 닫힐 때까지 기다려요
+  async function next() {
+    const want = wanted(); mark(false);
+    const c = await choices();
+    return !!c && c.via && (c.ask || (want && c.more)) ? sheet(c) : false;
+  }
+  // 눌러서 열기: 내 정보, 팀이 없는 화면
+  async function start() {
+    const c = await choices();
+    if (!c || !c.more) { A.toast('더 고를 팀이 없어요'); return; }
+    if (c.via) return void sheet(c);
+    mark(true); A.auth.connectMateyou();
+  }
+  // 내 정보의 한 줄
+  async function row(btn, close) {
+    const c = await choices(); if (!c || !btn.isConnected || (A.isSuper() && !c.teams.length)) return;
+    btn.hidden = false; btn.querySelector('small').textContent = c.teams.filter(t => t.mine).map(t => t.name).join(', ') || '없음';
+    if (c.more && A.MATEYOU_ON) btn.onclick = () => { close(); start(); }; else { btn.disabled = true; btn.classList.add('ro'); const v = btn.querySelector(':scope > svg'); if (v) v.remove(); }
+  }
+  A.teamPick = { next, start, row };
 }
 
 // ── js/30-submit.js ──

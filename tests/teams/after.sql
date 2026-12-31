@@ -60,6 +60,13 @@ begin
 end $$;
 insert into staff_sessions(token_hash, staff_id) select _token_hash('tk_' || r), i from (values ('super',1),('homeAdmin',2),('t2Admin',3),('homeStaff',4),('t2Staff',5),('dual',6),('waiting',7),('gone',9),('p10',10)) v(r, i);
 
+-- 메이트유로 로그인한 세션 (my_<이름>). 이름 · PIN 세션(tk_<이름>)과 견줘요
+update staff set mateyou_member_id = ('00000000-0000-0000-0000-0000000000' || lpad(id::text, 2, '0'))::uuid, mateyou_pin_tag = _mateyou_pin_tag(pin), mateyou_pp = true where id in (2, 4, 6, 7);
+insert into staff_sessions(token_hash, staff_id) select _token_hash('my_' || r), i from (values ('homeAdmin',2),('homeStaff',4),('dual',6),('waiting',7)) v(r, i);
+insert into mateyou_sessions select _token_hash('my_' || r) from unnest(array['homeAdmin','homeStaff','dual','waiting']) r;
+
+delete from team_removed;   -- 위에서 자료를 맞추느라 뺀 것
+
 create function t_targets() returns json language sql as $$
   select json_object_agg(k, j) from (select case when t.is_home then 'home' else 't2' end k, json_build_object('team', t.id,
     'wp', case when t.is_home then '데빌' else '시험점' end, 'wp2', case when t.is_home then '마츠리' else '시험점둘' end,

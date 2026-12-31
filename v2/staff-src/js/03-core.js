@@ -394,7 +394,10 @@
       renderShell();                                                            // 팀을 알고 나서 관리 탭을 맞춰요
       const s = screens[state.tab];
       if (state.wp !== '전체' && !(STORES.has(state.wp) && (inCurrent(state.wp) || (state.tab === 'schedule' && state.view !== 'glance' && looking(state.wp))))) state.wp = '전체';   // 그 사이 없어졌거나, 다른 팀 매장을 볼 수 없는 화면
-      if (A.teamsLive && !teams.length) root.innerHTML = emptyBox('lock', '팀 배정을 기다리는 중이에요');
+      if (A.teamsLive && !teams.length) {
+        root.innerHTML = emptyBox('lock', A.teamPick && A.MATEYOU_ON ? '아직 팀이 없어요' : '팀 배정을 기다리는 중이에요') + (A.teamPick && A.MATEYOU_ON ? '<div class="cta"><button class="btn lg primary" data-teampick>팀 고르기</button></div>' : '');
+        const b = root.querySelector('[data-teampick]'); if (b) b.onclick = () => A.teamPick.start();
+      }
       else if (s) await s.render(root, { keep });
       else root.innerHTML = emptyBox('cal', '준비 중인 화면이에요');
     } catch (e) {
