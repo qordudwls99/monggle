@@ -70,8 +70,8 @@
     catch (e) { /* 무시 */ }
   }
 
-  // 프로필 사진: avatars/<id>-<시각>.jpg (JPEG, 1MB 이하) 올리고 set_my_avatar. 성공하면 주소, 실패하면 false
-  async function uploadAvatar(blob) {
+  // 사진 올리기: avatars/<내 id>-<시각>.jpg (JPEG, 1MB 이하). 성공하면 주소, 실패하면 알리고 false
+  async function uploadPhoto(blob) {
     const s = A.session;
     if (!s) { A.auth.openLogin(); return false; }
     if (!blob || blob.size > 1024 * 1024) { A.toast('1MB 이하 사진만 올릴 수 있어요', true); return false; }
@@ -81,7 +81,17 @@
       const bucket = A.supa.storage.from('avatars');
       const up = await bucket.upload(path, blob, { contentType: 'image/jpeg', upsert: false });
       if (up.error) throw up.error;
-      const url = bucket.getPublicUrl(path).data.publicUrl;
+      return bucket.getPublicUrl(path).data.publicUrl;
+    } catch (e) {
+      A.toast('사진 업로드 실패: ' + errText(e, String(e)), true);
+      return false;
+    }
+  }
+  // 프로필 사진: 올리고 set_my_avatar. 성공하면 주소, 실패하면 false
+  async function uploadAvatar(blob) {
+    const s = A.session, url = await uploadPhoto(blob);
+    if (url === false) return false;
+    try {
       const { error } = await A.supa.rpc('set_my_avatar', { p_staff_id: s.id, p_pin: s.pin, p_url: url });
       if (error) { if (onError(error)) return false; throw error; }
       A.auth.update({ avatar: url });
@@ -93,5 +103,5 @@
     }
   }
 
-  A.api = { rpc, direct, notify, uploadAvatar, errText, check: checkAdmin };
+  A.api = { rpc, direct, notify, uploadPhoto, uploadAvatar, errText, check: checkAdmin };
 }

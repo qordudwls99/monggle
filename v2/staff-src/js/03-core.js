@@ -96,9 +96,11 @@
   const floorOf = wp => (FLOORS.find(f => f[0] === wp) || [])[1] || '';
   const floorName = wp => `${floorOf(wp)} ${wp}`.trim();
   const themeKey = wp => (THEMES[wp] || THEMES['전체']).key;
-  // 로고: 원래 세 매장은 저장소 그림, 나머지는 DB 주소. 없으면 매장 색 동그라미에 첫 글자
-  const letterLogo = wp => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${(THEMES[wp] || THEMES['전체']).c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g, '%27');
-  const logo = wp => isBuilt(wp) ? `/v2/assets/logo-${themeKey(wp)}.jpg` : /^https:\/\//.test((STORES.get(wp) || {}).logo_url || '') ? esc(STORES.get(wp).logo_url) : letterLogo(wp);
+  // 로고: 올린 것(DB 주소)이 먼저. 없으면 원래 세 매장은 저장소 그림, 나머지는 매장 색 동그라미에 첫 글자
+  const letterLogo = (wp, c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c || (THEMES[wp] || THEMES['전체']).c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g, '%27');
+  const baseLogo = (wp, c) => isBuilt(wp) ? `/v2/assets/logo-${themeKey(wp)}.jpg` : letterLogo(wp, c);
+  const ownLogo = wp => { const u = (STORES.get(wp) || {}).logo_url || ''; return /^https:\/\//.test(u) ? u : ''; };
+  const logo = wp => esc(ownLogo(wp)) || baseLogo(wp);
   // 층 번호는 출근표 층 머리와 매장 칩에만. 나머지 문장·표시는 매장 이름만
   const storeName = wp => wp;
   // 받침에 따라 을/를 같은 조사 고르기
@@ -478,7 +480,7 @@
   Object.assign(A, {
     $, esc, pad, ymd, parse, DAYS, fmt, fmtShort, ymOf, firstSyl, today, sundayOf, ymShift, igUrl,
     setTeams, teams: () => teams, teamId: () => team, teamRow, teamOf, inCurrent, monthDefault, teamArg, useTeam, isSuper, anyAdmin, canEdit,
-    FLOORS, THEMES, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
+    FLOORS, THEMES, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, baseLogo, ownLogo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
     cho, nameHit, staffPick, bindStaffPick,
     sheet, confirm: confirmBox, prompt: promptBox, toast,
     state, TABS, go, goDay, render, renderShell, screens, views,

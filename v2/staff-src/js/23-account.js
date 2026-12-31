@@ -6,7 +6,8 @@
   const D = 280, OUT = 256;   // 화면 자르기 칸 / 올릴 크기 (운영 CROP_D, S)
 
   // ── 사진 고르기 → 자르기 ──
-  function pickPhoto(onDone) {
+  // logo: 매장 로고용. { color, onBlob } 을 주면 올리지 않고 자른 그림만 onBlob 으로 넘겨요
+  function pickPhoto(onDone, logo) {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*';
     inp.onchange = () => {
@@ -14,7 +15,7 @@
       const rd = new FileReader();
       rd.onload = () => {
         const img = new Image();
-        img.onload = () => openCrop(img, onDone);
+        img.onload = () => openCrop(img, onDone, logo);
         img.onerror = () => A.toast('이미지를 읽지 못했어요', true);
         img.src = rd.result;
       };
@@ -23,40 +24,72 @@
     };
     inp.click();
   }
-  function openCrop(img, onDone) {
-    const st = { img, base: Math.max(D / img.width, D / img.height), zoom: 1, x: 0, y: 0 };
+  // 로고의 바탕색과, 글자가 동그라미 밖으로 나가지 않는 처음 크기 · 자리. 작게 그려서 테두리 색과 다른 곳만 로고로 봐요
+  function logoFit(img, color) {
+    const W = img.width, H = img.height, k = Math.min(1, 200 / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data, at = (x, y) => (y * w + x) * 4;
+    const edge = [];
+    for (let x = 0; x < w; x++) edge.push(at(x, 0), at(x, h - 1));
+    for (let y = 0; y < h; y++) edge.push(at(0, y), at(w - 1, y));
+    let clear = 0; for (let i = 3; i < px.length; i += 4) if (px[i] < 16) clear++;
+    const alpha = clear > w * h * .01, mid = j => edge.map(i => px[i + j]).sort((a, b) => a - b)[edge.length >> 1], bg = [mid(0), mid(1), mid(2)];
+    const off = i => Math.max(Math.abs(px[i] - bg[0]), Math.abs(px[i + 1] - bg[1]), Math.abs(px[i + 2] - bg[2]));
+    const flat = alpha || edge.filter(i => off(i) < 30).length > edge.length * .92;
+    // 테두리까지 그림이 찬 사진: 정사각에 가까우면 동그라미를 채우고, 길면 통째로 넣어요
+    const all = { bg: `rgb(${bg})`, s: D / Math.hypot(W, H), cx: W / 2, cy: H / 2 };
+    if (!flat) return Math.max(W, H) / Math.min(W, H) < 1.34 ? { ...all, s: Math.max(D / W, D / H) } : all;
+    const pts = []; let x0 = w, x1 = -1, y0 = h, y1 = -1, lum = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = at(x, y); if (alpha ? px[i + 3] < 40 : off(i) < 40) continue;
+      pts.push([x + .5, y + .5]); lum += (px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11) / 255;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1);
+    }
+    if (!pts.length) return all;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, r = Math.max(...pts.map(p => Math.hypot(p[0] - cx, p[1] - cy)), 1);
+    const round = r < Math.max(x1 - x0, y1 - y0) / 2 * 1.06 && Math.min(x1 - x0, y1 - y0) > Math.max(x1 - x0, y1 - y0) * .9;   // 이미 둥근 로고는 꽉 채워요
+    // 투명한 곳은 흰색. 로고가 흰색에 가까우면 안 보이니 매장 색
+    return { bg: alpha ? (lum / pts.length > .82 ? color : '#fff') : all.bg, s: D / 2 * (round ? 1 : .88) / r * k, cx: cx / k, cy: cy / k };
+  }
+  function openCrop(img, onDone, logo) {
+    const fit = logo && logoFit(img, logo.color), out = logo ? 512 : OUT, bg = fit ? fit.bg : '#fff';   // 투명한 PNG 가 검게 나오지 않게
+    const cover = Math.max(D / img.width, D / img.height), least = fit ? Math.min(fit.s, D / Math.hypot(img.width, img.height)) : cover;
+    const st = { img, base: least, zoom: fit ? fit.s / least : 1, x: 0, y: 0 }, most = fit ? Math.max(3 * st.zoom, 3 * cover / least) : 3;
     const sc = () => st.base * st.zoom;
-    const center = () => { st.x = (D - img.width * sc()) / 2; st.y = (D - img.height * sc()) / 2; };
+    const center = () => { const [cx, cy] = fit ? [fit.cx, fit.cy] : [img.width / 2, img.height / 2]; st.x = D / 2 - cx * sc(); st.y = D / 2 - cy * sc(); };
     const clamp = () => {
       const w = img.width * sc(), h = img.height * sc();
+      if (fit) { st.x = Math.min(D / 2, Math.max(D / 2 - w, st.x)); st.y = Math.min(D / 2, Math.max(D / 2 - h, st.y)); return; }   // 로고는 여백이 있어도 돼요
       st.x = Math.min(0, Math.max(D - w, st.x)); st.y = Math.min(0, Math.max(D - h, st.y));
     };
     let cv, ctx;
-    const draw = () => { ctx.clearRect(0, 0, D, D); ctx.drawImage(img, st.x, st.y, img.width * sc(), img.height * sc()); };
+    const draw = () => { ctx.clearRect(0, 0, D, D); if (fit) { ctx.fillStyle = bg; ctx.fillRect(0, 0, D, D); } ctx.drawImage(img, st.x, st.y, img.width * sc(), img.height * sc()); };
     let busy = false;
     A.sheet({
-      title: '사진 자르기',
-      html: `<div class="crop-wrap"><canvas class="crop-cv" width="${D}" height="${D}" aria-label="끌어서 자리 맞추기"></canvas><div class="crop-ring"></div></div>
-        <label class="fld-l">크기<input type="range" class="crop-zoom" min="1" max="3" step="0.01" value="1" aria-label="사진 크기"></label>`,
+      title: logo ? '로고 자르기' : '사진 자르기',
+      html: `<div class="crop-wrap${logo ? ' logo' : ''}"><canvas class="crop-cv" width="${D}" height="${D}" aria-label="끌어서 자리 맞추기"></canvas><div class="crop-ring"></div></div>
+        <label class="fld-l">크기<input type="range" class="crop-zoom" min="1" max="${most}" step="0.01" value="${st.zoom}" aria-label="사진 크기"></label>`,
       actions: [{ label: '취소' }, { label: '이 사진으로', kind: 'primary', onClick: (close, el) => {
         if (busy) return; busy = true;
-        const c = document.createElement('canvas'); c.width = OUT; c.height = OUT;
-        const g = c.getContext('2d'), r = OUT / D;
-        g.fillStyle = '#fff'; g.fillRect(0, 0, OUT, OUT);   // 투명한 PNG 가 검게 나오지 않게
+        const c = document.createElement('canvas'); c.width = out; c.height = out;
+        const g = c.getContext('2d'), r = out / D;
+        g.fillStyle = bg; g.fillRect(0, 0, out, out); g.imageSmoothingQuality = 'high';
         g.drawImage(img, st.x * r, st.y * r, img.width * sc() * r, img.height * sc() * r);
         c.toBlob(async blob => {
           close();
           if (!blob) { A.toast('사진을 만들지 못했어요', true); return; }
+          if (logo) { logo.onBlob(blob); return; }
           // uploadAvatar 가 올리기 + set_my_avatar + auth.update({avatar}) + 알림까지 해요
           const url = await A.api.uploadAvatar(blob);
           if (url === false) return;
           A.store.invalidateAll();
           await A.render({ keep: true });
           if (onDone) onDone(url);
-        }, 'image/jpeg', 0.85);
+        }, 'image/jpeg', logo ? 0.92 : 0.85);
       } }],
       onOpen: el => {
-        cv = el.querySelector('.crop-cv'); ctx = cv.getContext('2d');
+        cv = el.querySelector('.crop-cv'); ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high';
         center(); draw();
         const zoom = el.querySelector('.crop-zoom');
         zoom.oninput = () => {
@@ -270,7 +303,7 @@
     return sh;
   }
 
-  A.account = { open, afterMateyou };
+  A.account = { open, afterMateyou, pickLogo: opt => pickPhoto(null, opt) };
   // 임시 PIN 으로 로그인했을 때 (04-auth afterLogin)
   A.onTempPin = () => open({ focus: 'pin', note: '임시 PIN으로 로그인했어요. 새 PIN을 정해 주세요.' });
 }

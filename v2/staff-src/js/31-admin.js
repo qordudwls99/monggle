@@ -294,7 +294,7 @@
     };
   }
 
-  // ── 매장: 가리기 · 보이기, 층 · 야간 · 인스타그램 · 색 고치기 (admin_set_store_hidden, admin_update_store) ──
+  // ── 매장: 가리기 · 보이기, 로고 · 층 · 야간 · 인스타그램 · 색 고치기 (admin_set_store_hidden, admin_update_store) ──
   // 색은 흰 글자가 읽히는 진한 색만. 원래 세 매장은 색이 화면과 그림에 박혀 있어서 고르지 않아요
   const COLORS = [['#1f7a80', '청록'], ['#3d5a8c', '남색'], ['#6b5b95', '연보라'], ['#4d6b3c', '올리브'], ['#7a4b3a', '밤색'], ['#566573', '회청']];
   function storesSec() {
@@ -315,20 +315,31 @@
   }
   function openStore(w) {
     const s = A.storeInfo(w), built = A.isBuilt(w);
-    let night = !!s.night, color = s.color, busy = false;
+    let night = !!s.night, color = s.color, busy = false, shut = false;
+    // 로고: undefined 그대로 · null 지우기 · Blob 새 그림. 저장을 눌러야 올려요. sent 는 저장이 실패했을 때 다시 올리지 않게 기억한 주소
+    let pic, picUrl = '', sent = '';
+    const setPic = v => { if (picUrl) URL.revokeObjectURL(picUrl); pic = v; sent = ''; picUrl = v ? URL.createObjectURL(v) : ''; };
     const colors = COLORS.some(c => c[0] === s.color) ? COLORS : [[s.color, '지금 색'], ...COLORS];
     A.sheet({
       title: w,
-      html: `<label class="fld-l">층 (선택)<input class="fld" data-fl maxlength="6" autocomplete="off" value="${esc(s.floor || '')}" placeholder="예: 3층"></label>
+      html: `<div class="fld-l">로고<div class="ad-logo"><button type="button" class="ad-lgb" data-pic aria-label="로고 사진 고르기"><img alt=""></button><button type="button" class="btn sm hit" data-pic data-pict></button><button type="button" class="btn sm hit danger" data-picx>${built ? '원래 로고로' : '지우기'}</button></div></div>
+        <label class="fld-l">층 (선택)<input class="fld" data-fl maxlength="6" autocomplete="off" value="${esc(s.floor || '')}" placeholder="예: 3층"></label>
         <label class="fld-l">인스타그램 (선택)<input class="fld" data-ig maxlength="200" autocomplete="off" autocapitalize="none" value="${esc(s.instagram || '')}" placeholder="아이디 또는 링크"></label>
         <div class="fld-l">야간<div class="seg" role="group" aria-label="야간"><button type="button" data-n="0">없음</button><button type="button" data-n="1">있음</button></div></div>
         ${built ? '' : `<div class="fld-l">색<div class="ad-cols" role="group" aria-label="색">${colors.map(([c, n]) => `<button type="button" data-c="${c}" aria-label="${n}" style="--c:${c}">${I.check}</button>`).join('')}</div></div>`}
         <p class="sheet-err" hidden></p>`,
+      onClose: () => { shut = true; if (picUrl) URL.revokeObjectURL(picUrl); },
       onOpen: el => {
         const paint = () => {
+          const own = pic === undefined ? A.ownLogo(w) : picUrl;
+          el.querySelector('.ad-lgb img').src = own || A.baseLogo(w, color);
+          el.querySelector('[data-pict]').textContent = own ? '사진 바꾸기' : '사진 올리기';
+          el.querySelector('[data-picx]').hidden = !own;
           el.querySelectorAll('[data-n]').forEach(b => { const on = (b.dataset.n === '1') === night; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
           el.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === color)));
         };
+        el.querySelectorAll('[data-pic]').forEach(b => b.onclick = () => { if (!busy) A.account.pickLogo({ color, onBlob: v => { if (!busy && !shut) { setPic(v); paint(); } } }); });
+        el.querySelector('[data-picx]').onclick = () => { if (!busy) { setPic(null); paint(); el.querySelector('[data-pict]').focus(); } };
         el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { night = b.dataset.n === '1'; paint(); });
         el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { color = b.dataset.c; paint(); });
         paint();
@@ -341,13 +352,23 @@
         if (ig !== (s.instagram || '')) patch.instagram = ig;
         if (night !== !!s.night) patch.night = night;
         if (color !== s.color) patch.color = color;
-        if (!Object.keys(patch).length) { close(); return; }
-        busy = true;
-        const r = await A.api.rpc('admin_update_store', { p_admin_id: me().id, p_name: w, p_patch: patch });
-        busy = false;
-        if (r === false) return;
+        if (pic === null && s.logo_url) patch.logo_url = null;
+        if (!pic && !Object.keys(patch).length) { close(); return; }
+        const btn = el.querySelector('.sheet-a .primary');
+        busy = true; btn.setAttribute('aria-busy', 'true');
+        try {
+          if (pic) {
+            sent = sent || await A.api.uploadPhoto(pic) || '';
+            if (!sent || shut) return;
+            patch.logo_url = sent;
+          }
+          if (await A.api.rpc('admin_update_store', { p_admin_id: me().id, p_name: w, p_patch: patch }) === false) return;
+        } finally { busy = false; btn.removeAttribute('aria-busy'); }
         close();
-        await after('매장을 고쳤어요');
+        await after(null);
+        // 로고를 모르는 옛 함수는 오류 없이 넘어가요. 다시 읽은 목록에 없으면 저장되지 않은 것
+        const lost = 'logo_url' in patch && await A.store.loadStores() && ((A.storeInfo(w) || {}).logo_url || null) !== patch.logo_url;
+        A.toast(lost ? '로고를 저장하지 못했어요' : '매장을 고쳤어요', !!lost);
       } }],
     });
   }

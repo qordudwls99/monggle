@@ -117,7 +117,7 @@
     return images.get(k);
   };
 
-  // 그림이 없는 매장의 로고 (DB 주소나 첫 글자). 밖의 그림은 crossOrigin 이라야 저장돼요. 안 되면 로고만 빠져요
+  // 그림이 없거나 로고를 올린 매장의 로고 (DB 주소나 첫 글자). 밖의 그림은 crossOrigin 이라야 저장돼요. 안 되면 로고만 빠져요
   const plainLogo = wp => new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = A.logo(wp); });
 
   // ── 칸 하나 = 줄 목록 ──
@@ -300,12 +300,12 @@
   // 매장 로고 (2026-11-17 사장님): 표 아래 빈 자리 가운데에 투명 배경 로고(logo-*-mark.png, 원본 100px 를 고해상도로 다시 그린 것) 그대로. 2주는 그 층 로고, 1주 · 1일은 모에모에큥 메이드 로고.
   // 자리는 LAYOUT 의 logo: [가운데 x, 가운데 y, 상자 크기] 로 바꿀 수 있어요. 로고는 상자 안에 비율대로 들어가요
   const bottomOf = L => L.y ? L.y[L.y.length - 1] : L.week ? L.week[L.week.length - 1][2] : Math.max(...L.panels.map(p => p[1] + p[3]));
-  function drawLogo(c, L, W, H, img) {
+  function drawLogo(c, L, W, H, img, round) {
     const b = bottomOf(L), free = H - b;
     const [cx, cy, d] = L.logo || [W / 2, b + free * .47, Math.round(Math.max(120, Math.min(220, free * .78)))];
     const k = d / Math.max(img.width, img.height), w = img.width * k, h = img.height * k;
     c.save();
-    if (L.plain) { const r = d * .34; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip(); c.drawImage(img, cx - r, cy - r, r * 2, r * 2); c.restore(); return; }
+    if (round) { const r = d * (L.plain ? .34 : .5); c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip(); c.drawImage(img, cx - r, cy - r, r * 2, r * 2); c.restore(); return; }
     c.shadowColor = 'rgba(40,10,20,.22)'; c.shadowBlur = 10; c.shadowOffsetY = 2;
     c.drawImage(img, cx - w / 2, cy - h / 2, w, h);
     c.restore();
@@ -314,10 +314,11 @@
   // 옵션 { scope:'2w'|'1w'|'1d', fmt:'story'|'post', wp, ds, fonts? } → 캔버스. 일정은 미리 불러 둔 뒤 불러요
   async function render(o) {
     const plain = !TH[o.wp], key = plain ? '' : keyOf(o), L = plain ? plainLayout(o) : LAYOUT[key], [W, H] = SIZE[o.fmt], title = titleOf(o), [from, to] = rangeOf(o);
+    const round = plain || (o.scope === '2w' && !!A.ownLogo(o.wp));   // 1주 · 1일은 세 매장이 같이 쓰는 그림이라 로고가 그대로예요
     const days = span(from, Math.round((A.parse(to) - A.parse(from)) / 864e5) + 1);
     const names = days.flatMap(ds => (plain ? [o.wp] : arts().map(a => a.wp)).flatMap(w => { const d = A.store.day(ds, w); return [...d.shifts.map(s => s.name), ...nightOf(d).map(m => m.name), d.event || '']; })).join('');
     const fonts = o.fonts || FONT;
-    const [img, logo] = await Promise.all([plain ? null : imageOf(key), plain ? plainLogo(o.wp) : logoOf(o.scope === '2w' ? codeOf(o.wp) : 'maid'), fontsFor(`${title}${names}${plain ? o.wp + '일월화수목금토' : ''}층데빌메이드마츠리휴무폐업게스트주간야간0123456789/·`, fonts)]);
+    const [img, logo] = await Promise.all([plain ? null : imageOf(key), round ? plainLogo(o.wp) : logoOf(o.scope === '2w' ? codeOf(o.wp) : 'maid'), fontsFor(`${title}${names}${plain ? o.wp + '일월화수목금토' : ''}층데빌메이드마츠리휴무폐업게스트주간야간0123456789/·`, fonts)]);
     F = fonts;
     const cv = document.createElement('canvas'); cv.width = W * SCALE; cv.height = H * SCALE;
     const c = cv.getContext('2d');
@@ -336,7 +337,7 @@
     else if (o.scope === '1w') drawWeek(c, L, from);
     else if (plain) drawPanel(c, L.panels[0], o.wp, o.ds, L.fs);
     else arts().forEach(({ wp, p }) => drawPanel(c, L.panels[p], wp, o.ds, L.fs));
-    if (logo) drawLogo(c, L, W, H, logo);
+    if (logo) drawLogo(c, L, W, H, logo, round);
     return cv;
   }
 

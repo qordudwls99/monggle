@@ -9,6 +9,7 @@
 -- 공개 · 제출은 팀마다 (team_months). 본점팀은 schedule_status 에도 같이 써요 (되돌리기와 옛 notify 용)
 --
 -- 먼저 있어야 하는 것: supabase-v2-stores.sql, supabase-v2-private-reads.sql. 이 파일 뒤에 그 둘을 다시 돌리면 오류로 멈춰요
+-- 이 파일 뒤에 supabase-v2-store-logo.sql 을 다시 돌리지 마세요. 팀 관리자가 매장을 못 고치게 돼요 (로고는 이 파일의 admin_update_store 에 들어 있어요)
 -- 순서: 이 파일 → notify → 화면. 한 트랜잭션이고 여러 번 돌려도 같아요
 
 begin;
@@ -1677,17 +1678,22 @@ security definer
 set search_path to 'public'
 as $function$
 declare v staff; f text := nullif(btrim(p_patch->>'floor'), ''); ig text := nullif(btrim(p_patch->>'instagram'), ''); c text := lower(p_patch->>'color');
+  lg text := nullif(btrim(p_patch->>'logo_url'), '');
 begin
   v := _need_admin(p_admin_id, p_pin);
   if not _can_store(v, p_name) then raise exception '매장을 찾을 수 없습니다'; end if;
   if char_length(f) > 6 then raise exception '층은 6자 이하로 적어 주세요'; end if;
   if char_length(ig) > 200 then raise exception '인스타그램 주소가 너무 길어요'; end if;
   if p_patch ? 'color' and (c is null or c !~ '^#[0-9a-f]{6}$') then raise exception '색을 골라 주세요'; end if;
+  -- 로고는 우리 버킷 주소만 (supabase-v2-store-logo.sql 과 같게)
+  if lg !~ '^https://izpotztbvjazfvcntqyh\.supabase\.co/storage/v1/object/public/avatars/[0-9]+-[0-9]+\.jpg$' then
+    raise exception '로고 주소가 올바르지 않아요'; end if;
   update stores set
       floor     = case when p_patch ? 'floor' then f else floor end,
       instagram = case when p_patch ? 'instagram' then ig else instagram end,
       color     = case when p_patch ? 'color' then c else color end,
       night     = case when p_patch ? 'night' then coalesce((p_patch->>'night')::boolean, false) else night end,
+      logo_url  = case when p_patch ? 'logo_url' then lg else logo_url end,
       updated_at = now(), updated_by = v.id
     where name = p_name;
   if not found then raise exception '매장을 찾을 수 없습니다'; end if;

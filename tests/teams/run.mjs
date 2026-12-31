@@ -24,7 +24,7 @@ drop database if exists teams_tpl with (force);`);
 psql('postgres', 'create database teams_tpl template template0;'); psql('postgres', 'alter role postgres set jit = off;');
 const sqlFile = f => readFileSync(join(ROOT, f), 'utf8');
 psql('teams_tpl', readFileSync(join(HERE, 'base.sql'), 'utf8'));
-psql('teams_tpl', sqlFile('supabase-v2-stores.sql')); psql('teams_tpl', sqlFile('supabase-v2-private-reads.sql'));
+psql('teams_tpl', sqlFile('supabase-v2-stores.sql')); psql('teams_tpl', sqlFile('supabase-v2-store-logo.sql')); psql('teams_tpl', sqlFile('supabase-v2-private-reads.sql'));
 psql('teams_tpl', readFileSync(join(HERE, 'seed.sql'), 'utf8'));
 const before = psql('teams_tpl', "select (select count(*) from shifts)||','||(select count(*) from submission_answers)||','||(select count(*) from schedule_status)").trim();
 psql('teams_tpl', sqlFile('supabase-v2-teams.sql')); psql('teams_tpl', sqlFile('supabase-v2-teams.sql'));
@@ -106,6 +106,9 @@ function buildCases() {
   S('두 번 넣기', 'homeAdmin', add2('', '')); S('두 번 넣기: 한쪽만 시간', 'homeAdmin', add2('10:00', '')); S('두 번 넣기: 같은 시간', 'homeAdmin', add2('10:00', '10:00')); S('나눠 서기', 'homeAdmin', add2('10:00', '16:00'), cnt);
   S('야간 두 번', 'homeAdmin', `select ${[1, 2].map(() => `admin_add_night_member(2,'tk_homeAdmin','${D}','${X.home.wp}',${X.home.person},null)::text`).join('||')}`);
   S('겹친 날의 휴무 풀기', 'homeAdmin', `select admin_set_day_off(2,'tk_homeAdmin','2027-01-23','${X.home.wp}',true)::text||admin_set_day_off(2,'tk_homeAdmin','2027-01-23','${X.home.wp}',false)::text`, "select count(*) from shifts where work_date='2027-01-23' and staff_id=4");
+  // 로고: 우리 버킷 주소만, 안 보내면 그대로, null 이면 지움
+  const logo = u => `admin_update_store(3,'tk_t2Admin','${X.t2.wp}','${JSON.stringify(u)}')::text`, LG = 'https://izpotztbvjazfvcntqyh.supabase.co/storage/v1/object/public/avatars/3-17.jpg', lgNow = `select coalesce(logo_url,'없음')||coalesce(floor,'') from stores where name='${X.t2.wp}'`;
+  S('로고 저장, 다른 칸만 고치면 그대로', 't2Admin', `select ${logo({ logo_url: LG })}||${logo({ floor: '3층' })}`, lgNow); S('로고 지우기', 't2Admin', `select ${logo({ logo_url: LG })}||${logo({ logo_url: null })}`, lgNow); S('남의 주소 로고', 't2Admin', `select ${logo({ logo_url: 'https://example.com/3-17.jpg' })}`);
   // 야간 답
   const sub = (...l) => `submit_shift(4,'tk_homeStaff','2027-02','${JSON.stringify(l.map(([qkey, choice]) => ({ qkey, choice })))}'::jsonb)`, nq = 'n:' + X.home.nq, day = ['d:2027-02-09', '데빌'], ans = "select string_agg(qkey||choice,',' order by qkey) from submission_answers where staff_id=4 and ym='2027-02'";
   S('야간 문항을 못 받은 화면의 재제출', 'homeStaff', `select ${sub(day, [nq, '가능'])}::text||${sub(day)}`, ans); S('야간 답을 지우고 재제출', 'homeStaff', `select ${sub(day, [nq, '가능'])}::text||${sub(day, [nq, ''])}`, ans);
@@ -185,6 +188,7 @@ async function suite(db, par = 4, only = null) {
   eq('두 번째 팀: 새 PIN 과 로그아웃', 'true 없음/false/true'); eq('넣기 전에는 붙여 둔 메이트유로 들어와짐', 'HMK사람/true/false'); eq('빠졌던 사람을 새 팀에: 새 PIN', 'true'); eq('종합 관리자로 올리면 새 PIN', 'true 없음/false/true'); eq('이미 종합이면 그대로', 'true'); eq('팀 관리자가 되면 새 PIN', 'true'); eq('관리자에서 직원으로: 그대로', 'true');
   for (const k of ['두 번 넣기', '두 번 넣기: 한쪽만 시간', '야간 두 번']) er(k, '1월 12일 데빌에 이미 들어가 있어요' + (k === '야간 두 번' ? '' : '. 나눠 서면 두 근무의 시작 시간을 모두 적어 주세요')); er('두 번 넣기: 같은 시간', '1월 12일 데빌에 이미 들어가 있어요'); eq('나눠 서기', '2'); eq('겹친 날의 휴무 풀기', '2');
   eq('야간 문항을 못 받은 화면의 재제출', `d:2027-02-09데빌,n:${X.home.nq}가능`); eq('야간 답을 지우고 재제출', 'd:2027-02-09데빌');
+  eq('로고 저장, 다른 칸만 고치면 그대로', 'https://izpotztbvjazfvcntqyh.supabase.co/storage/v1/object/public/avatars/3-17.jpg3층'); eq('로고 지우기', '없음'); er('남의 주소 로고', '로고 주소가 올바르지 않아요');
   eq('줄 없는 달: 지난 달은 보임', '1'); eq('줄 없는 달: 앞으로의 달', '0false0'); eq('줄 없던 달 처음 공개: 알림', 'true'); eq('본점 지난 달 제출 열기: 공개인 채', 'true');
   eq('잠긴 종합 관리자: 메이트유로는 들어옴', 'true|계정이 잠겼어요. 관리자에게 문의하세요.|총괄/true/false'); eq('첫 팀: PIN 그대로', 'true'); eq('빼면 앞날은 빈 자리, 지난 날은 그대로', '0/1/0'); er('본인 종합 관리자 내리기', '본인 권한은 내릴 수 없어요');
   eq('옛 화면 제출: 기본 팀만', `1:trued:2027-02-03데빌,falsed:2027-02-03${X.t2.wp}:[{"qkey" : "d:2027-02-03", "choice" : "데빌"}]`); er('옛 화면 제출: 다른 팀 매장 섞임', '화면을 새로고침한 뒤 다시 제출해 주세요');

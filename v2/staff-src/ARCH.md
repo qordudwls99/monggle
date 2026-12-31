@@ -102,6 +102,7 @@ v2/
   - On success, toast `ok` if given and return `data ?? true`.
   - It does not re-render; screens call `App.store.invalidate…` and then `App.render({keep:true})`.
 - `notify(body)` invokes the `notify` edge function, fire-and-forget like production, with `staff_id` and `token` added. Use only the bodies production uses until the v2 notify changes are deployed.
+- `uploadPhoto(blob)` puts a JPEG in the `avatars` bucket and returns its URL or `false` (it shows the error toast). Store logos use it.
 - `uploadAvatar(blob)` uses the `avatars` bucket with path `<id>-<Date.now()>.jpg` (JPEG, ≤1MB), then `set_my_avatar`.
 
 ## `App.store` (reads; all anon views unless noted)
@@ -342,6 +343,7 @@ The user asked for this: a person typed in by name (because they aren't in the s
 - `admin_set_assignment` keeps hidden-store shifts unless `p_all` is true, so an old open page cannot delete rows it cannot see.
 - Helpers: `A.isHidden`, `A.openStores()`, `A.hasNight`, `A.nightStores()`, `A.hidTag` (plain text 가림), `A.optName`, `A.floorName`, `A.ro` (로/으로).
 - **Images that leave the app** (한눈에, 출근표 이미지) never contain a hidden store, even for admins. Stores without background art get a plain table in their own colour; the three-store art is unchanged.
+- **Logos** (2026-12-31, `supabase-v2-store-logo.sql`). An uploaded `stores.logo_url` wins on every screen; without one the three built-in stores use their asset and the others a letter. `A.logo(wp)` returns the one to show, `A.ownLogo(wp)` only an uploaded one, `A.baseLogo(wp, color)` the fallback. `admin_update_store` takes `logo_url` in `p_patch` (null removes it; a missing key leaves it, so old pages are safe) and accepts only our `avatars` bucket. The crop sheet is the profile one in logo mode (`A.account.pickLogo`): it finds the logo against the border colour and starts with all of it inside the circle. The 1-week and 1-day three-store art keeps its shared logo.
 - **Known limit:** `Prefer: count=planned` returns the planner's estimate, so someone who already knows a name could guess a rough row count. Left as is.
 - `staff_directory()` leaves out staff whose shifts are all in hidden stores. A new person with no shift yet is still listed by name.
 
@@ -353,6 +355,7 @@ The user asked for this: a person typed in by name (because they aren't in the s
 - **A month with no status row** is public up to `_open_until()` ('2027-01') and unpublished after it. `schedule_status_view` also returns those later months (24 ahead) as `published=false`, so the pages need no rule of their own. Opening submissions no longer publishes a month.
 - **Night answers on resubmit:** the form sends every night question, cleared ones as `''`. When no `n:` key arrives at all, `submit_shift` takes it for an old page that could not read the questions and keeps the stored night answers.
 - **One person, one day, one store, once:** the trigger `_shift_once()` on `shifts` and `night_members` refuses a second row from any function; `admin_import_shifts` skips such rows and returns how many as `skipped`. Two shifts with different start times are a split shift and pass, and reopening a closed day restores its rows as they were. An open old page shows an admin empty unpublished months, which is how doubles got in.
+- **Photo list:** the policy `avatars_read` on `storage.objects` is dropped, so nobody can list the bucket with the public key. Uploads need only `avatars_insert`, and public URLs do not check policies (tested on storage-api 1.112.1). Do not add code that lists files or uploads with `upsert`.
 - To undo, use the release script's rollback. Running `supabase-v2-stores.sql` again only undoes the read limits and the night-answer rule. After running that file for any other reason, run this one again.
 - The emergency page (`?ui=old`) and the dev harness do not send a real token: swaps, night questions and submissions are empty there.
 
