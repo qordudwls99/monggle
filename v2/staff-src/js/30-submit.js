@@ -33,9 +33,10 @@
     el.querySelectorAll('.sb-mbar [data-m]').forEach(b => b.onclick = () => { subYM = A.ymShift(subYM, +b.dataset.m); A.render(); });
   }
 
-  function choiceBtn(ds, v, cur) {
+  function choiceBtn(ds, v, cur, rest) {
     const on = cur === v, label = A.fmt(ds);
     if (STORES().includes(v)) {
+      if (rest.has(ds + '|' + v)) return `<button class="sb-c off" disabled aria-label="${label} ${esc(A.storeName(v))} 휴무"><img src="${A.logo(v)}" alt=""><span>휴무</span></button>`;
       const t = A.THEMES[v];
       return `<button class="sb-c" data-d="${ds}" data-c="${esc(v)}" aria-pressed="${on}" aria-label="${label} ${esc(A.storeName(v))}" style="--c:${t.cl || t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(v)}" alt=""><span>${esc(v)}</span></button>`;
     }
@@ -50,9 +51,10 @@
     return `<div class="sb-row sb-n" role="group" aria-label="${n.date ? A.fmt(n.date) : esc(n.label)} 야간">${head}<div class="sb-ans">${ans(N_OK)}${ans(N_NO)}</div></div>`;
   }
 
-  function renderForm(el, ym, dates, nights, map, key) {
+  function renderForm(el, ym, dates, nights, map, key, rest) {
     const m = monOf(ym);
-    const rows = dates.map(ds => `<div class="sb-row sb-d" role="group" aria-label="${A.fmt(ds)}">${dateLbl(ds)}<div class="sb-cs" style="--n:${STORES().length + 2}">${[...STORES(), ANY, NO].map(v => choiceBtn(ds, v, map['d:' + ds])).join('')}</div></div>`).join('');
+    dates.forEach(ds => { if (rest.has(ds + '|' + map['d:' + ds])) delete map['d:' + ds]; });   // 고른 뒤에 쉬는 요일이 된 날은 다시 골라요 (서버도 받지 않아요)
+    const rows = dates.map(ds => `<div class="sb-row sb-d" role="group" aria-label="${A.fmt(ds)}">${dateLbl(ds)}<div class="sb-cs" style="--n:${STORES().length + 2}">${[...STORES(), ANY, NO].map(v => choiceBtn(ds, v, map['d:' + ds], rest)).join('')}</div></div>`).join('');
     el.innerHTML = `${A.pageHead(`${m}월 시프트 제출`)}${monthBar(ym)}
       <div class="sb-stat"><span class="tag green">제출 받는 중</span><b data-s="cnt"></b></div>
       <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${dates.length}" aria-label="고른 날"><i></i></div>
@@ -151,12 +153,12 @@
         bindMonthBar(el);
         return;
       }
-      const [allNights, saved] = await Promise.all([A.store.nightQuestions(ym), A.store.submission(ym)]);
+      const [allNights, saved, rest] = await Promise.all([A.store.nightQuestions(ym), A.store.submission(ym), A.store.restDays(ym)]);
       const nights = allNights.filter(n => !A.isHidden(n.wp));
       const dates = monthDates(ym), key = `${s.id}|${ym}`;
       if (Object.keys(saved).length && !editing[key]) { renderDone(el, ym, dates, nights, saved, key); return; }
       const map = picks[key] || (picks[key] = { ...saved });
-      renderForm(el, ym, dates, nights, map, key);
+      renderForm(el, ym, dates, nights, map, key, rest);
     },
   });
 }

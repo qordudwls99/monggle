@@ -1081,8 +1081,9 @@ async function fetchShifts(dateStr){
   return data || [];
 }
 async function fetchClosures(from,to){
-  const { data } = await supa.from('closure_view').select('*').gte('work_date',from).lte('work_date',to);
-  return new Set((data||[]).map(c=>c.work_date+'|'+c.workplace));
+  // 하루 휴무와 쉬는 요일 (rest_day_view 가 없는 DB 면 하루 휴무만)
+  const r = await Promise.all(['closure_view','rest_day_view'].map(v=>supa.from(v).select('*').gte('work_date',from).lte('work_date',to)));
+  return new Set(r.flatMap(x=>x.data||[]).map(c=>c.work_date+'|'+c.workplace));
 }
 async function fetchNight(from,to){
   const { data } = await supa.from('night_view').select('*').gte('work_date',from).lte('work_date',to);
@@ -1838,14 +1839,15 @@ async function openCapture(ym){
   $('cap-chips').innerHTML='';
   $('capModal').classList.add('show');
   const N=daysInYM(ym), first=ym+'-01', last=ym+'-'+String(N).padStart(2,'0');
-  const [sh,cl,ni,ev,nm]=await Promise.all([
+  const [sh,cl,ni,ev,nm,rd]=await Promise.all([
     supa.from('shift_view').select('*').gte('work_date',first).lte('work_date',last),
     supa.from('closure_view').select('*').gte('work_date',first).lte('work_date',last),
     supa.from('night_view').select('*').gte('work_date',first).lte('work_date',last),
     supa.from('day_event_view').select('*').gte('work_date',first).lte('work_date',last),
-    supa.from('night_member_view').select('*').gte('work_date',first).lte('work_date',last)
+    supa.from('night_member_view').select('*').gte('work_date',first).lte('work_date',last),
+    supa.from('rest_day_view').select('*').gte('work_date',first).lte('work_date',last)
   ]);
-  capData={shifts:sh.data||[], closed:new Set((cl.data||[]).map(c=>c.work_date+'|'+c.workplace)),
+  capData={shifts:sh.data||[], closed:new Set([...(cl.data||[]),...(rd.data||[])].map(c=>c.work_date+'|'+c.workplace)),
     night:new Set((ni.data||[]).map(n=>n.work_date+'|'+n.workplace)), events:{}, nmem:nm.data||[]};
   (ev.data||[]).forEach(e=>capData.events[e.work_date+'|'+e.workplace]=e.event);
   renderCapChips(); renderCapSheet();
