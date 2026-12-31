@@ -317,6 +317,7 @@
     const adminChanged = 'is_admin' in patch && !!patch.is_admin !== !!session.is_admin;
     for (const k of ['name', 'is_admin', 'avatar', 'pin_temp']) if (k in patch) session[k] = patch[k];
     save();
+    if ('avatar' in patch) A.store.myPhoto(session.avatar);
     if (adminChanged) { A.store.invalidateAll(); A.render({ keep: true }); } else A.renderShell();
   }
 

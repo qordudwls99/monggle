@@ -123,7 +123,7 @@
       hasSub = !!sub;
       tail = sub && sm ? sub : sub + igBtn(p);   // 좁은 칸: 내 줄은 대타 버튼만
     }
-    return `<div class="row${sm ? ' sm' : ''}${mine ? ' me' : ''}"${ctx.look ? '' : itemAttrs(p, night)}>${A.avatar({ name: p.name, avatar: p.guest ? null : p.avatar })}<span class="nm">${A.cellNm(p)}</span>${p.guest ? '<span class="gbadge">게스트</span>' : ''}${mine && !(sm && hasSub) ? '<span class="mybadge">나</span>' : ''}${seek}${tail}</div>`;
+    return `<div class="row${sm ? ' sm' : ''}${mine ? ' me' : ''}"${ctx.look ? '' : itemAttrs(p, night)}>${A.avatar(p.guest ? p.name : { name: p.name, avatar: p.avatar, id: p.staffId })}<span class="nm">${A.cellNm(p)}</span>${p.guest ? '<span class="gbadge">게스트</span>' : ''}${mine && !(sm && hasSub) ? '<span class="mybadge">나</span>' : ''}${seek}${tail}</div>`;
   }
   function slotRow(s, ctx) {
     let side = '', sub = '';
@@ -354,7 +354,7 @@
     } finally { deciding = false; }
   }
   function pickApplicant(s) {
-    const html = `<p class="sheet-p">${esc(where(s.date, s.wp))}</p><div class="pick-list">${s.applicants.map(a => `<div class="lrow">${A.avatar(a.name)}<span class="lm"><span class="lt">${A.nm(a.name)}</span></span><span class="la"><button class="btn sm ghost" data-pno="${a.appId}">거절</button><button class="btn sm" data-pok="${a.appId}">수락</button></span></div>`).join('')}</div>`;
+    const html = `<p class="sheet-p">${esc(where(s.date, s.wp))}</p><div class="pick-list">${s.applicants.map(a => `<div class="lrow">${A.avatar({ name: a.name, id: a.staffId })}<span class="lm"><span class="lt">${A.nm(a.name)}</span></span><span class="la"><button class="btn sm ghost" data-pno="${a.appId}">거절</button><button class="btn sm" data-pok="${a.appId}">수락</button></span></div>`).join('')}</div>`;
     A.sheet({ title: '빈 자리 신청', html, onOpen: (el, close) => {
       const of = id => s.applicants.find(x => String(x.appId) === id);
       el.querySelectorAll('[data-pok]').forEach(b => b.onclick = () => { close(); approve(s, of(b.dataset.pok)); });

@@ -152,12 +152,13 @@
   };
   const emptyBox = (ic, t, s) => `<div class="empty-box"><div class="e-ic">${ICON[ic] || ''}</div><div class="e-t">${esc(t)}</div>${s ? `<div class="e-s">${esc(s)}</div>` : ''}</div>`;
   // 사진 주소 안의 따옴표·괄호 등은 %인코딩 → style 밖으로 못 빠져나감 (운영 avStyle)
-  const cssUrl = url => String(url).replace(/["'()\\<>&\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
-  // avatar(name, cls, url) 또는 avatar({name, avatar}, cls): 사진이 있으면 사진, 없으면 첫 글자
+  // avatar(name, cls, url) 또는 avatar({name, avatar, id}, cls): 사진이 있으면 사진, 없으면 첫 글자. 늦거나 못 읽어도 첫 글자 (02-photo.js)
+  // id 는 직원 번호. 번호로 찾은 사진을 먼저 써요 (A.store.photoOf). 게스트와 사진을 고르는 칸에는 번호를 주지 않아요
   const avatar = (name, cls = 'av', url = null) => {
-    if (name && typeof name === 'object') { url = url ?? name.avatar; name = name.name; }
+    let id = null;
+    if (name && typeof name === 'object') { id = name.id ?? null; const p = id != null && A.store ? A.store.photoOf(id) : undefined; url = url ?? (p !== undefined ? p : name.avatar); name = name.name; }   // 번호로 찾은 것이 더 새것이에요
     if (!url) url = (A.store.twinOf(name) || {}).avatar || null;   // 같은 이름이 있는 사람은 사진으로도 구분해요
-    return url ? `<span class="${cls} photo" style="background-image:url('${cssUrl(url)}')"></span>` : `<span class="${cls}">${esc(firstSyl(name))}</span>`;
+    return MoePhoto.html(cls, esc(firstSyl(name)), url, '', id);
   };
   // 이름 글: 같은 이름이 있으면 이름 뒤에 작은 글로 매장이나 가입일. nm 은 줄과 목록, cellNm 은 매장 칸 안 (한 칸에 둘일 때만 가입일)
   const nm = name => { const t = A.store.twinOf(name); return t ? `${esc(t.name)}<small class="tw">${esc(t.hint)}</small>` : esc(name); };
@@ -181,7 +182,7 @@
     const list = staff.slice().sort((a, b) => koColl.compare(String(a.name || ''), String(b.name || '')) || a.id - b.id);
     const cur = list.find(s => sel != null && String(s.id) === String(sel));
     const rows = list.map(s => { const on = cur === s;
-      return `<button type="button" class="lrow spk-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-id="${esc(s.id)}" data-n="${esc(s.name)}">${avatar(s.name, 'av', s.avatar_url || s.avatar || null)}<span class="lm"><span class="lt">${nm(s.name)}</span></span>${note && note(s) ? `<span class="spk-n">${esc(note(s))}</span>` : ''}<span class="spk-ck">${ICON.check}</span></button>`; }).join('');
+      return `<button type="button" class="lrow spk-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-id="${esc(s.id)}" data-n="${esc(s.name)}">${avatar(s)}<span class="lm"><span class="lt">${nm(s.name)}</span></span>${note && note(s) ? `<span class="spk-n">${esc(note(s))}</span>` : ''}<span class="spk-ck">${ICON.check}</span></button>`; }).join('');
     return `<div class="spk" data-spk ${wrap}><input type="hidden" ${attr} value="${cur ? esc(cur.id) : ''}">
       <div class="spk-h"><span>${esc(label)}</span><b data-spk-cur>${cur ? esc(cur.name) : ''}</b></div>
       <input class="fld" type="search" data-spk-q placeholder="이름, 초성 검색" aria-label="${esc(label)} 이름 찾기" autocomplete="off" enterkeyhint="done">
@@ -397,7 +398,7 @@
     pendingRoot = root;
     host.setAttribute('aria-busy', 'true');
     try {
-      await Promise.all([A.store.loadStores(), A.store.loadTwins()]);
+      await Promise.all([A.store.loadStores(), A.store.loadPeople()]);
       if (my !== seq) return false;
       if (state.tab === 'admin' && !isAdmin()) { if (anyAdmin()) useTeam(teams.find(t => t.can_edit).id); else state.tab = 'schedule'; }
       syncHash();

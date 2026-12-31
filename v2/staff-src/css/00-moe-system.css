@@ -100,7 +100,8 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .row{display:flex;align-items:center;gap:13px;min-height:60px;padding:8px 4px;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:none}
 .av{width:40px;height:40px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--av-bg) center/cover no-repeat;color:var(--av-ink);font-size:16px;font-weight:800}
-.av.photo{color:transparent}
+.photo{position:relative;overflow:hidden}.photo.in{color:transparent}
+.photo>img.pho{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;object-fit:cover;opacity:0;pointer-events:none;box-shadow:none}.photo>img.pho.on{opacity:1}
 .nm{flex:1;min-width:0;font-size:18px;font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 게스트: 노란색 금지. 매장 색 뱃지, 데빌 야간은 데빌 빨강 */
 .gbadge{flex-shrink:0;display:inline-flex;align-items:center;font-size:12.5px;font-weight:800;color:var(--acc-on,#fff);background:var(--acc);border-radius:99px;padding:3px 10px}

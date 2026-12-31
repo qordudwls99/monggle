@@ -78,7 +78,7 @@
   function person(p, o) {
     const me = isMe(p);
     const attrs = o.look ? '' : o.night ? ` data-night-id="${p.id}"` : ` data-shift-id="${p.id}" data-date="${esc(p.date)}" data-wp="${esc(p.wp)}"${A.dragName(p)}`;
-    return `<span class="n vw-p${p.guest ? ' g' : ''}${me ? ' me' : ''}"${attrs}${memAttrs(p, o)}>${A.avatar({ name: p.name, avatar: p.guest ? null : p.avatar }, 'wav')}<span class="vw-nm"${fitName(p.cell ?? p.name, 11.5, o.avail)}>${A.cellNm(p)}</span>${me ? meMark : ''}</span>`;
+    return `<span class="n vw-p${p.guest ? ' g' : ''}${me ? ' me' : ''}"${attrs}${memAttrs(p, o)}>${A.avatar(p.guest ? p.name : { name: p.name, avatar: p.avatar, id: p.staffId }, 'wav')}<span class="vw-nm"${fitName(p.cell ?? p.name, 11.5, o.avail)}>${A.cellNm(p)}</span>${me ? meMark : ''}</span>`;
   }
   // 칸 안 이름: 게스트를 위에 모아 작은 '게스트' 글자로 묶고, 선 아래에 직원
   function weekNames(list, o) {
@@ -259,7 +259,7 @@
         : `<span class="nt-p short" data-night-id="${m.id}">부족</span>`;
     }
     const me = isMe(m);
-    const inner = `${A.avatar({ name: m.name, avatar: m.guest ? null : m.avatar }, 'nt-av')}<span class="nt-nm">${A.cellNm(m)}</span>${m.guest ? '<span class="nt-g">게스트</span>' : ''}${me ? '<span class="nt-me">나</span>' : ''}`;
+    const inner = `${A.avatar(m.guest ? m.name : { name: m.name, avatar: m.avatar, id: m.staffId }, 'nt-av')}<span class="nt-nm">${A.cellNm(m)}</span>${m.guest ? '<span class="nt-g">게스트</span>' : ''}${me ? '<span class="nt-me">나</span>' : ''}`;
     const main = admin
       ? `<button class="nt-pb" data-act="rm" data-id="${m.id}" aria-label="${esc(m.name)}님을 야간에서 빼기">${inner}</button>`
       : `<span class="nt-pb">${inner}</span>`;
@@ -405,7 +405,6 @@
       return true;
     } finally { addBusy = false; }
   }
-  const staffAvatar = s => s.avatar_url || s.avatar || null;
   async function openAdd(ds, wp = NIGHT_WP) {
     if (!A.session) { if (A.auth && A.auth.openLogin) A.auth.openLogin(); return; }
     const [, busy] = await Promise.all([A.store.ensure(ds, ds), A.store.busy(ds)]);
@@ -417,7 +416,7 @@
     const listHtml = qv => {
       const q = qv.toLowerCase();
       const rows = staff.filter(s => !q || String(s.name || '').toLowerCase().includes(q)).map(s =>
-        `<button class="lrow" data-staff="${s.id}" data-name="${esc(s.name)}">${A.avatar({ name: s.name, avatar: staffAvatar(s) })}<span class="lm"><span class="lt">${A.nm(s.name)}</span></span>${busy.has(Number(s.id)) ? '<span class="spk-n">다른 근무</span>' : ''}${I.plus}</button>`).join('');
+        `<button class="lrow" data-staff="${s.id}" data-name="${esc(s.name)}">${A.avatar(s)}<span class="lm"><span class="lt">${A.nm(s.name)}</span></span>${busy.has(Number(s.id)) ? '<span class="spk-n">다른 근무</span>' : ''}${I.plus}</button>`).join('');
       const exact = (A.store.staff() || []).some(s => s.raw === qv);
       const fresh = qv && !exact && !takenGuests.has(qv)
         ? `<button class="lrow" data-guest="${esc(qv)}">${A.avatar(qv)}<span class="lm"><span class="lt">'${esc(qv)}' 게스트로 넣기</span></span>${I.plus}</button>`

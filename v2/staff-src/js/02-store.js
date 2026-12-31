@@ -41,6 +41,33 @@
     const t = id == null ? null : twins.get(Number(id)); if (!t || !name) return name;
     const l = `${name}(${t.hint})`; labels.set(l, { ...t, name }); return l;
   };
+  // ── 프로필 사진 (supabase-v2-photos.sql) ── 내가 볼 수 있는 팀 사람의 번호 → 주소. 직원 목록 함수는 사진을 주지 않아서 따로 읽어요
+  // 메이트유에서 사진을 바꾸면 10분 안에 DB 가 바뀌어요. 열어 둔 화면은 돌아왔을 때 다시 읽고, 이미 그려 둔 자리까지 새 주소로 바꿔요. 함수가 없는 DB 면 근무표에 딸려 오는 사진만
+  let photos = new Map(), photoP = null, photoKey = null, photoAt = 0;
+  function loadPhotos({ fresh = false } = {}) {
+    const s = A.session, key = s ? s.pin : ''; if (photoP && photoKey === key && !fresh) return photoP;
+    if (photoKey !== key) photos = new Map(); photoKey = key; photoAt = Date.now();
+    const p = photoP = (async () => {
+      const r = s && String(s.pin || '').startsWith('tk_') ? await A.supa.rpc('staff_photos').then(x => x, e => ({ error: e })) : {};
+      if (photoP !== p) return; if (r.error || !Array.isArray(r.data)) { photoAt = 0; return; }
+      // 있다가 빠진 사람은 사진이 없어진 것(null). 답에 본인이 없으면 (팀 없는 종합 관리자, 팀을 기다리는 사람) 본인 것은 건드리지 않아요
+      const was = photos, my = Number(s.id), next = new Map(r.data.map(x => [Number(x.id), x.avatar_url])), mine = next.has(my);
+      was.forEach((u, id) => { if (!next.has(id)) next.set(id, id === my ? u : null); }); photos = next;
+      if (was.size) next.forEach((u, id) => { if ((was.get(id) || null) !== u) MoePhoto.put(id, u); });
+      if (mine && A.session === s && next.get(my) !== (s.avatar || null)) A.auth.update({ avatar: next.get(my) });
+    })();
+    return p;
+  }
+  const loadPeople = () => Promise.all([loadTwins(), loadPhotos()]);             // 이름을 그리기 전에 읽어 둘 것
+  // 모르는 사람은 undefined, 사진이 없어진 사람은 null
+  const photoOf = id => photos.get(Number(id));
+  // 본인이 방금 바꾸거나 지운 사진: 바로 바꿔 놓고 다시 읽어요 (A.auth.update 가 불러요)
+  function myPhoto(url) {
+    const id = A.session && Number(A.session.id); url = url || null; if (!id || (photos.has(id) && photos.get(id) === url)) return;
+    photos.set(id, url); MoePhoto.put(id, url); if (photoP) loadPhotos({ fresh: true });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && A.session && photoP && Date.now() - photoAt > 600000) loadPhotos({ fresh: true }); });
+
   const named = x => { x.cell = x.name; x.name = nameOf(x.staffId, x.name); return x; };
 
   // ── 모양 맞추기 ──
@@ -123,7 +150,7 @@
       if (s && A.anyAdmin()) [r, more] = await Promise.all(['admin_staff_directory', 'admin_staff_info'].map(f => A.api.direct(f, { p_admin_id: s.id, p_pin: s.pin })));
       if (!r || r.error) r = await A.api.direct('staff_directory');
       if (r.error) { if (dirP === p) dirP = null; failToast(); return staff; }
-      await loadTwins();
+      await loadPeople();
       const info = new Map((more && more.data || []).map(x => [x.id, x]));
       staff = (r.data || []).map(x => ({ ...info.get(x.id), ...x, raw: x.name, name: nameOf(x.id, x.name) }))   // raw: 구분 글이 안 붙은 이름 (견주기 · 바꾸기)
         .sort((a, b) => ((b.is_admin ? 1 : 0) - (a.is_admin ? 1 : 0)) || coll.compare(a.name || '', b.name || '') || a.id - b.id);
@@ -217,7 +244,7 @@
   const openNight = (ds, wp, i) => ({ id: `vn|${ds}|${wp}|${i}`, date: ds, wp, name: '부족', staffId: null, short: true, virtual: true, guest: false });
   const fill = (n, f) => Array.from({ length: Math.max(0, n) }, (_, i) => f(i));
   async function loadMonth(ym) {
-    await loadTwins();
+    await loadPeople();
     const from = `${ym}-01`, to = monthEnd(ym);
     const range = v => A.supa.from(v).select('*').gte('work_date', from).lte('work_date', to);
     const res = await Promise.all([
@@ -396,8 +423,8 @@
   }
 
   A.store = {
-    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff.filter(s => !s.left), gone: () => staff.filter(s => s.left), roleIn, busy,
-    loadTwins, nameOf, isTwin: id => twins.has(Number(id)), twinOf: label => labels.get(label) || null,
+    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff.filter(s => !s.left), gone: () => staff.filter(s => s.left), roleIn, busy, photoOf, myPhoto,
+    loadPeople, nameOf, isTwin: id => twins.has(Number(id)), twinOf: label => labels.get(label) || null,
     invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers, restDays,
   };
 }
