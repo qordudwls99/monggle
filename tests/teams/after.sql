@@ -16,7 +16,7 @@ insert into shifts(work_date, workplace, start_time, end_time, guest_name, memo)
 insert into shifts(work_date, workplace, start_time, end_time) values ('2027-01-16','데빌','',''), ('2027-01-16','시험점','',''), ('2027-01-17','데빌','',''), ('2027-01-17','시험점','',''), ('2027-02-17','데빌','',''), ('2027-02-17','시험점','','');
 insert into slot_applications(shift_id, applicant_id) select id, case workplace when '데빌' then 10 else 11 end from shifts where work_date in ('2027-01-16') and staff_id is null;
 insert into closures values ('2027-01-18','데빌'), ('2027-01-18','시험점');
-insert into day_events values ('2027-01-13','데빌','HMK행사'), ('2027-01-13','시험점','TMK행사'), ('2027-02-13','데빌','HMKDRAFT행사'), ('2027-02-13','시험점','TMKDRAFT행사');
+insert into day_events values ('2027-01-13','데빌','HMK행사'), ('2027-01-13','시험점','TMK행사'), ('2027-02-13','데빌','HMKDRAFT행사'), ('2027-02-13','시험점','TMKDRAFT행사') on conflict (work_date, workplace) do update set event = excluded.event;
 insert into night_days values ('2027-01-13','데빌','밤'), ('2027-01-13','시험점','밤');
 insert into night_members(work_date, workplace, member_name) values ('2027-01-13','데빌','HMK밤손님'), ('2027-01-13','시험점','TMK밤손님'), ('2027-02-13','데빌','HMKDRAFT밤'), ('2027-02-13','시험점','TMKDRAFT밤');
 insert into day_short values ('2027-01-13','데빌'), ('2027-01-13','시험점'), ('2027-02-13','데빌');
@@ -153,6 +153,7 @@ declare q text; v text; u text; begin
     exception when raise_exception then return sqlerrm; end;
     if v like '{%"undo"%' then u := v::jsonb->'undo'; end if;
   end loop; return v; end $$;
+create function t_shift(d date, last boolean default true) returns bigint language sql security definer set search_path to 'public' as $$ select case when last then max(id) else min(id) end from shifts where work_date = d $$;
 create function t_slot14(app boolean) returns void language sql security definer set search_path to 'public' as $$
   with n as (insert into shifts(work_date, workplace, start_time, end_time, memo) values ('2027-01-14', '메이드', '18:00', '23:00', '손으로 올림') returning id) insert into slot_applications(shift_id, applicant_id) select id, 10 from n where app $$;
 create function t_swap12(s bigint) returns void language sql security definer set search_path to 'public' as $$ update shifts set staff_id = s where work_date = '2027-01-12' and workplace = '메이드' $$;
