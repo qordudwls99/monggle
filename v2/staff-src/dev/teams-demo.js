@@ -34,7 +34,7 @@
     newbies.forEach(n => pool.splice(pool.indexOf(n), 1));
     pool.slice(0, 101).forEach((n, i) => addStaff(n, 1, 'staff', { has_pin: i % 11 !== 5, locked: i === 23 || i === 71 }));
     newbies.forEach((n, i) => addStaff(n, 2, i < 2 ? 'admin' : 'staff', { mateyou: i % 3 !== 1 }));
-    [['가핀만', {}], ['가메이트유만', { has_pin: false, mateyou: true }], ['가둘다', { mateyou: true }], ['가둘다없음', { has_pin: false }], ['가잠김', { locked: true }]].forEach(([n, o]) => q.get('login') === '1' && addStaff(n, 2, 'staff', { has_pin: true, mateyou: false, ...o }));   // &login=1 로그인 방법 다섯 경우
+    [['가핀만', {}], ['가메이트유만', { has_pin: false, mateyou: true }], ['가둘다', { mateyou: true }], ['가둘다없음', { has_pin: false }], ['가잠김', { locked: true }], ['가해제', { mateyou: true, pp_off: true }], ['가해제핀없음', { has_pin: false, mateyou: true, pp_off: true }]].forEach(([n, o]) => q.get('login') === '1' && addStaff(n, 2, 'staff', { has_pin: true, mateyou: false, ...o }));   // &login=1 로그인 방법 일곱 경우
     const both = staff.find(s => s.name === pool[4]); members.push({ team_id: 2, staff_id: both.id, role: 'staff' });       // 두 팀에서 일하는 사람 하나
     addStaff('봄날', null, 'staff', { waiting: true, mateyou: true }); addStaff('소나기', null, 'staff', { waiting: true, mateyou: true });
     const extra = Math.max(0, (+q.get('teams') || 2) - 2);
@@ -165,6 +165,7 @@
     const setAsn = (ds, sid, wp, t) => { if (!inTeam(sid, t)) err('직원을 찾을 수 없습니다'); const was = shifts.find(x => x.work_date === ds && x.staff_id === sid && teamOf(x.workplace) === t); drop(shifts, x => x.work_date === ds && x.staff_id === sid && teamOf(x.workplace) === t); if (wp) addShift(ds, wp, sid); note(t, wp ? `${md(ds)} ${wp}에 ${nameOf(sid)}님 넣음` : `${md(ds)} ${was ? was.workplace : ''}에서 ${nameOf(sid)}님 뺌`); };
     const removed = [];                                                          // 관리자가 뺀 사람 (team_removed)
     const FN = {
+      admin_staff_info: () => { const at = (d, h) => new Date(Date.now() - d * 864e5 - h * 36e5).toISOString(), age = s => s.name === '가메이트유만' ? 0 : s.name === '가둘다' ? 3 : s.name === '가핀만' ? 500 : 20 + s.id * 7 % 260; if (q.get('info') === '0') err('없는 함수'); return staff.filter(s => !s.waiting && (ME.is_admin || members.some(m => m.staff_id === s.id && canEdit(m.team_id)))).map(s => ({ id: s.id, joined_at: at(age(s), 1), login_at: s.has_pin === false && !s.mateyou ? null : at(Math.min(age(s), s.id % 9), 1), pp_off: !!s.pp_off })); },
       admin_staff_directory: () => staff.filter(s => ME.is_admin || members.some(m => m.staff_id === s.id && canEdit(m.team_id))).map(s => ({ id: s.id, name: s.name, is_admin: s.is_admin, has_pin: s.has_pin, locked: s.locked, pin_temp: s.pin_temp, mateyou: s.mateyou, teams: members.filter(m => m.staff_id === s.id && canEdit(m.team_id)).map(m => ({ id: m.team_id, role: m.role })) })),
       staff_directory: () => staff.filter(s => members.some(m => m.staff_id === s.id && sees(m.team_id))).map(s => ({ id: s.id, name: s.name, avatar_url: null, is_admin: s.is_admin })),
       staff_day_shorts: a => [...shorts].map(k => ({ work_date: k.split('|')[0], workplace: k.split('|')[1] })).filter(r => r.work_date >= a.p_from && r.work_date <= a.p_to && sees(teamOf(r.workplace))),

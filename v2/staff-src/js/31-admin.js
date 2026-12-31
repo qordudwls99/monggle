@@ -418,11 +418,14 @@
 
   // ── 4. 직원: 확인할 사람 먼저, 처음엔 8명만, 초성으로도 찾기 ──
   const cho = A.cho;
-  // 확인 필요 = 관리자가 풀어 줘야 하는 사람: 잠겼거나, PIN 도 메이트유도 없어 로그인할 길이 없음. 메이트유로 가입한 사람은 원래 PIN 이 없어요 (사장님 2026-12-31)
-  // 임시 PIN 은 대부분이라 빼요 (사용자 2026-10-28). 파트너+ 가 풀려 못 들어오는 사람은 admin_staff_directory 가 알려 주지 않아서 아직 몰라요
+  // 확인 필요 = 관리자가 풀어 줘야 하는 사람: 잠겼거나, PIN 도 메이트유도 없거나, 파트너+ 가 풀려 로그인이 막혔음(pp_off). 메이트유로 가입한 사람은 원래 PIN 이 없어요 (사장님 2026-12-31)
+  // 임시 PIN 은 대부분이라 빼요 (사용자 2026-10-28).
   const noPinNoMy = s => s.has_pin === false && !s.mateyou;
-  const need = s => !!(s.locked || noPinNoMy(s));
-  const loginTag = s => s.locked ? '잠김' : noPinNoMy(s) ? 'PIN 없음' : s.has_pin === false ? '메이트유' : '';
+  const need = s => !!(s.locked || s.pp_off || noPinNoMy(s));
+  const loginTag = s => s.locked ? '잠김' : s.pp_off ? '파트너+ 해제' : noPinNoMy(s) ? 'PIN 없음' : s.has_pin === false ? '메이트유' : '';
+  // 날짜: 오늘 · 올해면 12/31 · 다른 해면 2025/11/3 (한국 날짜)
+  const kst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }), dateOf = t => t ? kst.format(new Date(t)) : '';
+  const dayText = t => { const d = dateOf(t), n = dateOf(Date.now()); if (!d) return ''; const [y, m, x] = d.split('-').map(Number); return d === n ? '오늘' : `${y === +n.slice(0, 4) ? '' : y + '/'}${m}/${x}`; };
   const FILTERS = [['all', '전체', () => true], ['need', '확인 필요', need], ['nomy', '미연결', s => s.mateyou === false], ['admin', '관리자', s => !!roleTag(s)]];
   const roleTag = s => s.is_admin ? (A.teamsLive ? '종합 관리자' : '관리자') : A.store.roleIn(s) === 'admin' ? '관리자' : '';
   const stTags = s => [roleTag(s) ? `<span class="ad-fl">${roleTag(s)}</span>` : '', s.locked ? '<span class="tag red">잠김</span>' : loginTag(s) ? `<span class="tag soft">${loginTag(s)}</span>` : ''].join('');
@@ -516,6 +519,7 @@
     const self = me() && s.id === me().id, admin = !!s.is_admin, v2 = !!(A.features && A.features.v2db);
     const head = `<div class="me-card">${A.avatar(s, 'me-av lg')}<div><b>${A.nm(s.name)}</b><span class="ad-tags">${stTags(s) || '<span class="tag soft">직원</span>'}</span></div></div>`;
     const row = (k, t, d) => mrow(`data-act="${k}"`, t, d), noPin = s.has_pin === false;
+    const when = s.joined_at ? `<dl class="ad-when"><div><dt>가입일</dt><dd>${dayText(s.joined_at)}</dd></div><div><dt>마지막 로그인</dt><dd>${dayText(s.login_at) || '없음'}</dd></div></dl>` : '';
     // PIN 은 한 줄만: v2 DB 가 있으면 임시 PIN(본인이 다음 로그인 때 바꿈), 없으면 관리자가 직접 정하기
     const pinRow = v2 ? row('temp', noPin ? 'PIN 만들기' : 'PIN 초기화')
       : row('pin', noPin ? 'PIN 만들기' : 'PIN 다시 정하기');
@@ -526,7 +530,7 @@
       ${A.teamsLive ? (A.isSuper() ? row('teams', '팀과 관리자') : '') : self ? '' : row('role', admin ? '직원으로 바꾸기' : '관리자로 바꾸기')}</div>
       ${self ? '<p class="sheet-p">내 PIN은 내 정보에서 바꿀 수 있어요.</p>' : ''}`;
     const actions = self ? [] : A.teamsLive && !A.isSuper() ? (roleTag(s) ? [] : [{ label: '팀에서 빼기', kind: 'danger', onClick: c => { c(); leave(s); } }]) : A.teamsLive ? [{ label: '퇴사 처리', kind: 'danger', onClick: c => { c(); quit(s); } }] : [{ label: '직원 삭제', kind: 'danger', onClick: c => { c(); del(s); } }];
-    return { title: `${s.name}님`, html: head + body, actions };
+    return { title: `${s.name}님`, html: head + when + body, actions };
   }
   function openStaff(s, staff) {
     if (!s) return;
@@ -729,7 +733,7 @@
 
   // 화면은 40-adm.js 부터가 그려요. 여기는 창과 쓰기만
   A.adminActs = {
-    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, OUT, openGone, rejoin, del, setMember, applyRoles, act, need, loginTag, roleTag, after, withBusy, v2db,
+    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, OUT, openGone, rejoin, del, setMember, applyRoles, act, need, loginTag, dateOf, dayText, roleTag, after, withBusy, v2db,
     setMonth: ym => { admYM = ym; },
   };
 }

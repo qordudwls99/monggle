@@ -284,6 +284,7 @@ The live directory has about 90 people. The 관리 staff list therefore uses:
 - One-line 52px rows.
 - A `.seg` filter: 전체 / 확인 필요 (locked, no PIN or temp PIN) / 관리자.
 - Sort order: name only (가나다). Superseded on 2026-10-28: 확인 필요 first, then admins. 확인 필요 = locked, or neither a PIN nor a MateYou link (since 2026-12-31: people who join with MateYou have no PIN and need none, shown as 메이트유); temp PIN is not shown because most staff have one.
+- **가입일, 마지막 로그인, 파트너+ 해제** (2026-12-31, `supabase-v2-staff-info.sql`). `admin_staff_info` returns `joined_at`, `login_at` and `pp_off`; `02-store.js` calls it next to `admin_staff_directory` and merges by id. Without the function the column, the two values and the tag simply do not show. 가입일 is `staff.created_at`, the day the person was registered here (people moved over in June carry the move date), so never label it 입사일. 마지막 로그인 is the newest remaining session: someone who stays signed in looks older than they are, and a PIN change or reset clears it (없음). `pp_off` repeats the block condition in `staff_signin`: a valid MateYou link with 파트너+ off stops the PIN too, admins are never blocked. Those people count as 확인 필요. A super admin gets everyone, a team admin gets the people of the teams they run, waiting people are left out. The table sorts 가입일 newest first; phone rows show it only for the first 7 days.
 - Under 전체 with no search, the first 8 rows plus "나머지 N명 보기".
 - Search by name or 초성.
 
