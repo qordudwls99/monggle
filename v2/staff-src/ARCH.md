@@ -122,7 +122,7 @@ Month-window cache. A render does `await App.store.ensure(from, to)` and then re
   - `empty` = no staff and no guest. That is an open slot, shown as 빈 자리 / 부족.
   - `status` `'seeking_sub'` = 대타 구하는 중.
 - **`Night`** = `{id, date, wp, name, staffId, guest, insta, avatar, short}`. `short` = name '부족' with no staff, a placeholder.
-- `isDraft(ds)` is true when the month is unpublished. `status(ym)` = `{published, submit_open}`; a month with no row = published and closed.
+- `isDraft(ds)` is true when the month is unpublished. `status(ym)` = `{published, submit_open}`; a month with no row = published and closed (the DB sends a row for every later month, see Private reads).
 - **Hiding draft months.** Non-admins never see draft months in any view, including 내 근무 (production bug: 내 근무 leaked them).
 - **Other reads:** `swaps({status})`, `comments(ids)`, `myShifts()` (day shifts and night memberships from today, published only), `submission(ym)`, `nightQuestions(ym)`, `answers(ym)`. Use the exact views and filters from inventory §1.2.
 
@@ -346,3 +346,15 @@ The user asked for this: a person typed in by name (because they aren't in the s
 - **Logos** (2026-12-31, `supabase-v2-store-logo.sql`). An uploaded `stores.logo_url` wins on every screen; without one the three built-in stores use their asset and the others a letter. `A.logo(wp)` returns the one to show, `A.ownLogo(wp)` only an uploaded one, `A.baseLogo(wp, color)` the fallback. `admin_update_store` takes `logo_url` in `p_patch` (null removes it; a missing key leaves it, so old pages are safe) and accepts only our `avatars` bucket. The crop sheet is the profile one in logo mode (`A.account.pickLogo`): it finds the logo against the border colour and starts with all of it inside the circle. The 1-week and 1-day three-store art keeps its shared logo.
 - **Known limit:** `Prefer: count=planned` returns the planner's estimate, so someone who already knows a name could guess a rough row count. Left as is.
 - `staff_directory()` leaves out staff whose shifts are all in hidden stores. A new person with no shift yet is still listed by name.
+
+## Private reads (2026-12-30, `supabase-v2-private-reads.sql`, applied some days after the page that sends the token)
+- Unpublished months (shifts, closures, events, nights, night members, applications): admins only. Swaps, comments, applications and night questions: signed-in staff. `submission_answer_view`: admins only; staff read their own answers with `my_submission`.
+- `_req_staff()` is true for any live session token in `x-moe-token`. A missing or dead token reads as a guest and returns empty rows, never an error, so an empty list can also mean the header was not sent.
+- `store.loadStatus()` drops a cached month when it turns published, because a staff member may have cached it empty.
+- A guest can no longer step into an unpublished month that already has shifts: the page takes its last day from `shift_view`, which now ends at the last published month.
+- **A month with no status row** is public up to `_open_until()` ('2027-01') and unpublished after it. `schedule_status_view` also returns those later months (24 ahead) as `published=false`, so the pages need no rule of their own. Opening submissions no longer publishes a month.
+- **Night answers on resubmit:** the form sends every night question, cleared ones as `''`. When no `n:` key arrives at all, `submit_shift` takes it for an old page that could not read the questions and keeps the stored night answers.
+- **One person, one day, one store, once:** the trigger `_shift_once()` on `shifts` and `night_members` refuses a second row from any function; `admin_import_shifts` skips such rows and returns how many as `skipped`. Two shifts with different start times are a split shift and pass, and reopening a closed day restores its rows as they were. An open old page shows an admin empty unpublished months, which is how doubles got in.
+- **Photo list:** the policy `avatars_read` on `storage.objects` is dropped, so nobody can list the bucket with the public key. Uploads need only `avatars_insert`, and public URLs do not check policies (tested on storage-api 1.112.1). Do not add code that lists files or uploads with `upsert`.
+- To undo, use the release script's rollback. Running `supabase-v2-stores.sql` again only undoes the read limits and the night-answer rule. After running that file for any other reason, run this one again.
+- The emergency page (`?ui=old`) and the dev harness do not send a real token: swaps, night questions and submissions are empty there.

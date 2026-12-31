@@ -95,9 +95,9 @@
     if (!s) { A.auth.openLogin(); return; }
     const un = dates.filter(d => !map['d:' + d]).length;
     if (un && !await A.confirm({ title: `미선택 ${un}일은 비워 두고 제출할까요?`, text: '마감 전까지 수정할 수 있어요.', ok: '제출하기', cancel: '더 고르기' })) return;
-    // 고른 것만 보내요 (이 달 날짜와 지금 있는 야간 문항만)
+    // 고른 것만 보내요 (이 달 날짜와 지금 있는 야간 문항만). 야간은 안 고른 문항도 빈 값으로 보내요: 하나도 안 보내면 서버가 야간 문항을 못 받은 옛 화면으로 보고 냈던 답을 남겨요
     const keys = [...dates.map(d => 'd:' + d), ...nights.map(n => 'n:' + n.id)];
-    const answers = keys.filter(q => map[q]).map(q => ({ qkey: q, choice: map[q] }));
+    const answers = keys.filter(q => map[q] || q.startsWith('n:')).map(q => ({ qkey: q, choice: map[q] || '' }));
     busy = true; btn.setAttribute('aria-busy', 'true');
     const r = await A.api.rpc('submit_shift', { p_staff_id: s.id, p_ym: ym, p_answers: answers });
     busy = false; btn.removeAttribute('aria-busy');
