@@ -118,12 +118,14 @@
     const p = dirP = (async () => {
       await loadStores();
       const s = A.session;
-      let r = null;
-      if (s && A.anyAdmin()) r = await A.api.direct('admin_staff_directory', { p_admin_id: s.id, p_pin: s.pin });
+      // 가입일 · 마지막 로그인 · 파트너+ 해제는 따로 와요 (supabase-v2-staff-info.sql). 없는 DB 면 그 칸만 안 보여요
+      let r = null, more = null;
+      if (s && A.anyAdmin()) [r, more] = await Promise.all(['admin_staff_directory', 'admin_staff_info'].map(f => A.api.direct(f, { p_admin_id: s.id, p_pin: s.pin })));
       if (!r || r.error) r = await A.api.direct('staff_directory');
       if (r.error) { if (dirP === p) dirP = null; failToast(); return staff; }
       await loadTwins();
-      staff = (r.data || []).map(x => ({ ...x, raw: x.name, name: nameOf(x.id, x.name) }))   // raw: 구분 글이 안 붙은 이름 (견주기 · 바꾸기)
+      const info = new Map((more && more.data || []).map(x => [x.id, x]));
+      staff = (r.data || []).map(x => ({ ...info.get(x.id), ...x, raw: x.name, name: nameOf(x.id, x.name) }))   // raw: 구분 글이 안 붙은 이름 (견주기 · 바꾸기)
         .sort((a, b) => ((b.is_admin ? 1 : 0) - (a.is_admin ? 1 : 0)) || coll.compare(a.name || '', b.name || '') || a.id - b.id);
       // 팀이 하나도 없고 기다리는 중도 아니면 퇴사한 사람 (supabase-v2-leave.sql 의 _left 와 같아요). 종합 관리자에게만 와요
       const off = A.teamsLive ? staff.filter(x => Array.isArray(x.teams) && !x.teams.length && !x.is_admin) : [];

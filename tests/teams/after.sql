@@ -241,3 +241,10 @@ create function t_past4(n int) returns text language sql security definer set se
 create function t_rows4(n int) returns jsonb language sql as $$ select jsonb_build_array(jsonb_build_object('d', t_d(n), 's', 4, 'w', null)) $$;
 create function t_apply14() returns text language sql security definer set search_path to 'public' as $$ with n as (insert into shifts(work_date, workplace, start_time, end_time) values ('2027-01-14', '메이드', '18:00', '') returning id) insert into slot_applications(shift_id, applicant_id) select id, 10 from n; select '' $$;
 create function t_nopin() returns text language sql security definer set search_path to 'public' as $$ update staff set pin = null where id in (9, 10); select '' $$;
+-- 파트너+ 가 풀린 사람들: 2 · 8 팀 관리자(안 막힘) · 4 PIN 과 연결 · 6 PIN 이 바뀌어 연결이 풀림(안 막힘) · 10 PIN 없이 연결만. 날짜는 4번과 5번
+create function t_info() returns text language plpgsql security definer set search_path to 'public' as $$ begin
+  update staff set pin = null where id = 10;
+  update staff set mateyou_member_id = ('00000000-0000-0000-0000-0000000000' || case id when 10 then 'e1' else 'd' || id end)::uuid, mateyou_pp = false, mateyou_pin_tag = case when id = 6 then 'x' else _mateyou_pin_tag(pin) end where id in (2, 4, 6, 8, 10);
+  update staff set created_at = '2026-06-02 00:30+09' where id = 4; update staff set created_at = '2025-11-03 12:00+09' where id = 5;
+  update staff_sessions set created_at = '2026-03-01 12:00+09' where staff_id = 4; update staff_sessions set created_at = '2026-09-05 00:10+09' where token_hash = _token_hash('tk_homeStaff'); delete from staff_sessions where staff_id = 5;
+  return ''; end $$;

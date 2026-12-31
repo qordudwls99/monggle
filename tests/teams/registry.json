@@ -25,9 +25,9 @@
     "admin_update_shift": "row", "admin_delete_shift": "row", "admin_move_shift": "row", "admin_approve_application": "row", "admin_reject_application": "row", "admin_remove_night_member": "row", "admin_del_night_q": "row",
     "admin_set_published": "team", "admin_set_submit_open": "team", "admin_remind_submission": "team", "admin_remind_mateyou_link": "team", "admin_add_staff": "team", "admin_busy": "team", "admin_set_member": "team", "admin_log": "team", "admin_set_assignments": "team", "admin_set_submit_until": "team", "admin_send_notice": "team", "admin_removed": "team", "admin_restore_member": "team",
     "admin_rename_staff": "person", "admin_rename_same": "person", "admin_set_instagram": "person", "admin_set_pin": "person", "admin_reset_pin": "person", "admin_unlock_staff": "person",
-    "admin_staff_directory": "admin", "admin_waiting": "admin",
+    "admin_staff_directory": "admin", "admin_staff_info": "admin", "admin_waiting": "admin",
     "admin_delete_staff": "super", "admin_leave_staff": "super", "admin_merge_staff": "super", "admin_set_default_pin": "super", "admin_set_role": "super", "admin_teams": "super", "admin_update_team": "super", "admin_set_store_team": "super", "admin_add_team": "super", "admin_add_store": "super", "admin_delete_store": "super"
   },
   "//logs": "기록을 남기지 않는 관리자 함수와 그 까닭. 여기 없는 admin_* 함수와 아래 also 의 함수는 _log 를 불러야 해요",
-  "logs": { "no": ["admin_staff_directory", "admin_waiting", "admin_busy", "admin_teams", "admin_store_week", "admin_log", "admin_import_shifts", "admin_removed"], "also": ["cancel_sub", "delete_swap_comment"] }
+  "logs": { "no": ["admin_staff_directory", "admin_staff_info", "admin_waiting", "admin_busy", "admin_teams", "admin_store_week", "admin_log", "admin_import_shifts", "admin_removed"], "also": ["cancel_sub", "delete_swap_comment"] }
 }

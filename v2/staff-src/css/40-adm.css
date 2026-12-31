@@ -236,6 +236,7 @@ i.cn{background:var(--n-c)!important}
 .ad-tb .barc{white-space:nowrap}.ad-tb .bar{display:inline-block;width:min(220px,16vw);height:10px;background:var(--fill);border-radius:3px;margin-right:8px;vertical-align:middle}.ad-tb .bar i{display:block;height:100%;background:var(--ink);border-radius:3px}
 .ad-ut{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);margin-bottom:10px}.ad-ut::-webkit-scrollbar{display:none}
 .ad-ut button{border:none;background:none;cursor:pointer;min-height:46px;font-size:15.5px;font-weight:600;color:var(--ink2);white-space:nowrap;position:relative;padding:0}.ad-ut button.on{color:var(--ink);font-weight:800}.ad-ut button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2.5px;background:var(--ink)}
+.ad-when{display:flex;gap:28px;margin:0 0 8px;padding:2px 2px 4px}.ad-when dt{font-size:12.5px;font-weight:600;color:var(--ink2)}.ad-when dd{margin:2px 0 0;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 .ad-pr,.ad-str,.ad-gn{position:relative}.adm .ad-pr{min-height:58px}
 .ad-pr input,.ad-tb input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink);margin:0;position:relative;z-index:1;cursor:pointer;vertical-align:middle}
 .ad-sel{position:sticky;bottom:0;z-index:6;display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;margin:0 -16px;padding:10px 12px 10px 16px}.ad-sel[hidden]{display:none}
