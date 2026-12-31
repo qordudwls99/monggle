@@ -38,7 +38,7 @@
     const on = cur === v, label = A.fmt(ds);
     if (STORES().includes(v)) {
       const t = A.THEMES[v];
-      return `<button class="sb-c" data-d="${ds}" data-c="${esc(v)}" aria-pressed="${on}" aria-label="${label} ${esc(A.storeName(v))}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(v)}" alt=""><span>${esc(v)}</span></button>`;
+      return `<button class="sb-c" data-d="${ds}" data-c="${esc(v)}" aria-pressed="${on}" aria-label="${label} ${esc(A.storeName(v))}" style="--c:${t.cl || t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(v)}" alt=""><span>${esc(v)}</span></button>`;
     }
     const any = v === ANY;
     return `<button class="sb-c ${any ? 'any' : 'no'}" data-d="${ds}" data-c="${v}" aria-pressed="${on}" aria-label="${label} ${any ? ANY : '출근 불가'}"><span>${any ? ANY : '불가'}</span></button>`;

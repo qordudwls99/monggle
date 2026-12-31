@@ -99,7 +99,7 @@
     const days = monthDays(ym), first = new Date(y, m - 1, 1).getDay();
     const draw = () => {
       t.top.innerHTML = `<div class="chips tl-chips" style="--n:${WPS().length}" role="group" aria-label="매장">${A.FLOORS.map(([w, fl]) => { const th = A.THEMES[w];
-        return `<button class="chip${w === wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wp}" style="--c:${th.c};--cs:${th.cs};--ci:${th.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${A.esc(w)}</b><small>${A.esc([fl, A.isHidden(w) ? '가림' : ''].filter(Boolean).join(' '))}</small></span></button>`; }).join('')}</div>
+        return `<button class="chip${w === wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wp}" style="--c:${th.cl || th.c};--cs:${th.cs};--ci:${th.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${A.esc(w)}</b><small>${A.esc([fl, A.isHidden(w) ? '가림' : ''].filter(Boolean).join(' '))}</small></span></button>`; }).join('')}</div>
         <div class="tl-legend"><span><b>진한 이름</b> ${A.esc(wp)} 희망</span><span><span class="hc-any">흐린 이름</span> 상관없음</span></div>`;
       t.top.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { wp = b.dataset.w; draw(); });
       const by = {};

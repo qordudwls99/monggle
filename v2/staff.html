@@ -63,7 +63,7 @@ html,body{height:100%}
 html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{font-family:var(--font);color:var(--ink);background:var(--fill);letter-spacing:-0.2px}
 button,input,select,textarea{font-family:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:8px}
+:focus-visible{outline:2px solid var(--acc-line,var(--acc));outline-offset:2px;border-radius:8px}
 ::selection{background:var(--acc-soft);color:var(--acc-ink)}
 
 /* ── 앱 틀 ── */
@@ -88,7 +88,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .datebar .nav:disabled{opacity:.3;pointer-events:none}
 .dlabel{flex:1;border:none;background:none;cursor:pointer;min-width:0;font-size:22px;font-weight:800;letter-spacing:-.5px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .subline{height:28px;margin-top:2px;display:flex;align-items:center;justify-content:center}
-.today-tag{font-size:12px;font-weight:800;color:#fff;background:var(--acc);border-radius:99px;padding:3px 10px}
+.today-tag{font-size:12px;font-weight:800;color:var(--acc-on,#fff);background:var(--acc);border-radius:99px;padding:3px 10px}
 .today-btn{border:1px solid var(--line);background:#fff;color:var(--ink2);font-size:12.5px;font-weight:700;border-radius:99px;padding:4px 12px;cursor:pointer}
 .today-tag[hidden],.today-btn[hidden]{display:none}
 
@@ -126,8 +126,8 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .ig-mini svg{width:14px;height:14px}
 
 /* 이벤트 날: 층 색으로 꽉 찬 띠 */
-.event{display:flex;align-items:center;gap:10px;background:var(--acc);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:4px}
-.event .ev-tag{flex-shrink:0;font-size:11.5px;font-weight:800;border-radius:99px;padding:3px 9px;background:rgba(255,255,255,.2)}
+.event{display:flex;align-items:center;gap:10px;background:var(--acc);color:var(--acc-on,#fff);border-radius:14px;padding:12px 14px;margin-bottom:4px}
+.event .ev-tag{flex-shrink:0;font-size:11.5px;font-weight:800;border-radius:99px;padding:3px 9px;background:var(--band-tint,rgba(255,255,255,.2))}
 [data-theme="devil"] .event .ev-tag{background:var(--devil-red)}
 .event .ev-name{min-width:0;font-size:17px;font-weight:800;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -138,7 +138,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .av.photo{color:transparent}
 .nm{flex:1;min-width:0;font-size:18px;font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 게스트: 노란색 금지. 매장 색 뱃지, 데빌 야간은 데빌 빨강 */
-.gbadge{flex-shrink:0;display:inline-flex;align-items:center;font-size:12.5px;font-weight:800;color:#fff;background:var(--acc);border-radius:99px;padding:3px 10px}
+.gbadge{flex-shrink:0;display:inline-flex;align-items:center;font-size:12.5px;font-weight:800;color:var(--acc-on,#fff);background:var(--acc);border-radius:99px;padding:3px 10px}
 .night .gbadge,.dn-col.night .gbadge{background:var(--devil-red)}
 .gcount{display:inline-flex;align-items:center;font-size:13px;font-weight:800;color:var(--ink2);margin-right:8px}
 .ig{width:44px;height:44px;margin:-6px -6px -6px 0;display:flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:12px}
@@ -183,9 +183,9 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .wt-h .dow{font-size:11px;font-weight:700;color:var(--ink2)}
 .wt-h.sun .dow{color:var(--sun)}.wt-h.sat .dow{color:var(--sat)}
 .wt-h .dn{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
-.wt-h.today .dn{background:var(--acc);color:#fff}
+.wt-h.today .dn{background:var(--acc);color:var(--acc-on,#fff)}
 .wt-h .st{font-size:10px;font-weight:700;color:var(--muted)}
-.wt-band{margin-top:8px;border-radius:12px;background:var(--band);color:var(--band-ink);overflow:hidden}
+.wt-band{margin-top:8px;box-shadow:var(--band-edge,none);border-radius:12px;background:var(--band);color:var(--band-ink);overflow:hidden}
 .wt-label{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:var(--band-ink);padding:8px 10px 2px}
 .wt-label i{width:8px;height:8px;border-radius:2px;background:#fff}
 .wt-c{min-width:0;border:none;background:none;cursor:pointer;padding:4px 1px 9px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--band-ink)}
@@ -198,6 +198,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 [data-theme="devil"] .wt-c .ev,[data-theme="devil"] .mev{color:var(--devil-red)}
 /* 칸 안: 게스트 묶음 · 야간 묶음 */
 .gl{font-size:8.5px;font-weight:700;line-height:1.1;color:var(--band-sub)}
+.wt-c .gl,.mb .gl,.vm-c .gl{background:none}   /* 한눈에 보기의 .gl 흰 바탕이 섞이지 않게 */
 .gsep{align-self:stretch;height:1px;background:var(--band-line);margin:2px 5px}
 .nsep{align-self:stretch;height:2px;border-radius:1px;background:var(--band-line);margin:4px 3px 2px}
 .ntl{display:flex;align-items:center;justify-content:center;gap:2px;font-size:9px;font-weight:800;line-height:1.1;color:var(--band-ink)}
@@ -206,7 +207,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 /* ── 월간: 작은 달력 + 아래 상세 ── */
 .mlegend{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;font-weight:700;color:var(--ink2);margin-bottom:6px}
 .mlegend span{display:inline-flex;align-items:center;gap:4px}
-.mlegend i{width:10px;height:10px;border-radius:3px;background:var(--band)}
+.mlegend i{width:10px;height:10px;border-radius:3px;box-shadow:var(--band-edge,none);background:var(--band)}
 .mlegend i.evd{width:7px;height:7px;border-radius:50%;background:var(--ink);box-shadow:none}
 .mdow{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;font-weight:700;color:var(--ink2);padding:4px 0}
 .mdow .sun{color:var(--sun)}.mdow .sat{color:var(--sat)}
@@ -221,14 +222,14 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .mc.sel{background:#fff;box-shadow:inset 0 0 0 2px var(--ink)}
 .mc .mn .evd{position:absolute;top:-1px;right:-5px}
 .evd{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1.5px #fff}
-.mb{display:flex;align-items:center;justify-content:center;gap:1px;height:13px;margin:0 1px;border-radius:4px;background:var(--band);color:#fff;font-size:9.5px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-.mb svg{width:7px;height:7px;margin-left:2px;color:#fff}
+.mb{display:flex;align-items:center;justify-content:center;gap:1px;height:13px;margin:0 1px;border-radius:4px;background:var(--band);box-shadow:var(--band-edge,none);color:var(--band-ink);font-size:9.5px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.mb svg{width:7px;height:7px;margin-left:2px;color:var(--band-ink)}
 .moff{font-size:10px;font-weight:600;color:var(--muted);margin-top:4px}
 .md-h{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 10px;margin-top:14px}
 .md-h b{font-size:18px;font-weight:800;letter-spacing:-.4px}
 .md-go{display:flex;align-items:center;gap:2px;border:none;background:var(--fill);border-radius:99px;padding:6px 8px 6px 12px;font-size:12.5px;font-weight:700;color:var(--ink2);cursor:pointer}
 .md-go svg{width:14px;height:14px}
-.dfl{background:var(--band);color:var(--band-ink);border-radius:14px;padding:10px 12px 12px;margin-bottom:8px}
+.dfl{background:var(--band);box-shadow:var(--band-edge,none);color:var(--band-ink);border-radius:14px;padding:10px 12px 12px;margin-bottom:8px}
 .dfh{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;margin-bottom:6px}
 .dfh i{width:8px;height:8px;border-radius:2px;background:#fff}
 .dfh .dev{font-size:11.5px;font-weight:800;background:#fff;color:var(--acc-ink);border-radius:99px;padding:2px 8px}
@@ -284,7 +285,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 textarea.fld{height:auto;min-height:88px;padding:12px 14px;resize:vertical;line-height:1.5}
 .fld:focus{outline:none;border-color:var(--ink);background:#fff}
 
-.spin{display:inline-block;width:20px;height:20px;border:3px solid #ece8ee;border-top-color:var(--acc);border-radius:50%;animation:rot .8s linear infinite}
+.spin{display:inline-block;width:20px;height:20px;border:3px solid #ece8ee;border-top-color:var(--acc-line,var(--acc));border-radius:50%;animation:rot .8s linear infinite}
 @keyframes rot{to{transform:rotate(360deg)}}
 @keyframes slideR{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
 @keyframes slideL{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
@@ -592,20 +593,20 @@ body.gated #tabbar{display:none}
 .wt-c:focus-visible,.wt-h:focus-visible{outline:2px solid #fff;outline-offset:-3px;border-radius:8px}
 .wt-h:focus-visible{outline-color:var(--ink);outline-offset:-2px}
 .wt-c .vw-p{gap:2px;width:100%}
-.wav{width:14px;height:14px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.22) center/cover no-repeat;color:var(--band-ink);font-size:8px;font-weight:800;letter-spacing:0;line-height:1}
+.wav{width:14px;height:14px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:var(--band-tint,rgba(255,255,255,.22)) center/cover no-repeat;color:var(--band-ink);font-size:8px;font-weight:800;letter-spacing:0;line-height:1}
 .wav.photo{color:transparent}
 .vw-nm{min-width:0;overflow:hidden}
 .wt-c .n.me .vw-nm{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:2px}
 .wt-c button.ev{border:none;cursor:pointer;min-height:30px;font-size:13px}
-.wt-c .vw-tb{align-self:stretch;min-height:30px;margin:0 3px;padding:4px 0;border:none;border-radius:7px;background:rgba(255,255,255,.2);color:var(--band-ink);font-size:13px;font-weight:800;line-height:1.25;cursor:pointer;white-space:nowrap;overflow:hidden}
+.wt-c .vw-tb{align-self:stretch;min-height:30px;margin:0 3px;padding:4px 0;border:none;border-radius:7px;background:var(--band-tint,rgba(255,255,255,.2));color:var(--band-ink);font-size:13px;font-weight:800;line-height:1.25;cursor:pointer;white-space:nowrap;overflow:hidden}
 .wt-c .vw-tools{align-self:stretch;display:flex;flex-direction:column;gap:6px;margin-top:auto;padding-top:8px}
 .wt-c .evb{margin-bottom:4px}
-.wt-c .vw-tb.hp{background:rgba(255,255,255,.1);color:var(--band-sub)}
+.wt-c .vw-tb.hp{background:var(--band-tint,rgba(255,255,255,.1));color:var(--band-sub)}
 .wt-c .vw-tb.hp.on{background:#fff;color:var(--acc-ink)}
 [data-theme="devil"] .wt-c .vw-tb.hp.on{color:var(--devil-red)}
 .wt-c .vw-tb:active,.wt-c button.ev:active{filter:brightness(.92)}
 [data-act="mem"]{cursor:pointer}
-.vw-op{max-width:100%;font-size:11.5px;font-weight:800;line-height:1.25;color:var(--band-ink);background:rgba(255,255,255,.2);border-radius:4px;padding:2px 3px;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+.vw-op{max-width:100%;font-size:11.5px;font-weight:800;line-height:1.25;color:var(--band-ink);background:var(--band-tint,rgba(255,255,255,.2));border-radius:4px;padding:2px 3px;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
 
 /* ── 월간: 층마다 달력 ── */
 .vm-capture{width:100%;margin-bottom:14px}
@@ -1062,10 +1063,33 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .ad-lgb img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px rgba(0,0,0,.1)}
 .ad-fl{font-size:13px;font-weight:700;color:var(--ink2)}
 .ad-cols{display:flex;flex-wrap:wrap;gap:8px}
-.ad-cols button{width:44px;height:44px;border:none;border-radius:50%;background:var(--c);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ad-cols button{width:44px;height:44px;border:none;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(0,0,0,.1);color:var(--on,#fff);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .ad-cols svg{width:20px;height:20px;visibility:hidden}
-.ad-cols [aria-pressed="true"]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--c)}
+.ad-cols [aria-pressed="true"]{box-shadow:inset 0 0 0 1px rgba(0,0,0,.1),0 0 0 2px #fff,0 0 0 4px var(--ink)}
 .ad-cols [aria-pressed="true"] svg{visibility:visible}
+.ad-cols .cp-any{background:conic-gradient(#f55,#fd4,#5c6,#4bd,#66f,#e5c,#f55);color:#17151a}
+.ad-cols .cp-any svg{visibility:visible;box-sizing:content-box;padding:4px;border-radius:50%;background:rgba(255,255,255,.92)}
+.ad-cols .cp-any[aria-pressed="true"]{color:var(--on)}
+.ad-cols .cp-any[aria-pressed="true"] svg{padding:0;background:none}
+.cp-open{align-self:flex-start}
+.cp-box{display:flex;flex-direction:column;gap:10px}
+.cp-sv{position:relative;height:150px;border-radius:12px;cursor:crosshair;touch-action:none;background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl(var(--h) 100% 50%))}
+.cp-sv i{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 1px 4px rgba(0,0,0,.3);pointer-events:none}
+.cp-hue{-webkit-appearance:none;appearance:none;width:100%;height:28px;margin:0;border-radius:14px;cursor:pointer;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.cp-hue::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,.25);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.cp-hue::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,.25)}
+.cp-pv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:2px}
+.cp-one{min-width:0;padding:10px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.cp-one.dark{border-color:#121214;background:#121214}
+.cp-one small{display:block;margin-top:8px;font-size:12px;font-weight:600;color:var(--ink2)}
+.cp-one.dark small{color:#b8b3bd}
+.cp-one .ev{color:var(--ev-ink)}
+.cp-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.cp-top .chip{display:inline-flex;flex-direction:row;align-items:center;gap:6px;width:auto;min-width:0;height:36px;min-height:0;padding:0 10px 0 5px;border-radius:99px}
+.cp-top .chip b{min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-top .chip img{width:26px;height:26px;border-radius:50%;object-fit:cover}
+.cp-top .gbadge{font-size:11px;padding:2px 8px}
+.cp-cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 
 /* 팀 */
 .tm-r{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;gap:10px;padding:8px 0}
@@ -1686,11 +1710,25 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const BUILT_THEME = { ...THEMES };
   // 색 섞기: hex 를 to('#fff' 쪽 255 · 검정 쪽 0)로 k 만큼
   const mix = (hex, to, k) => '#' + [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(v + (to - v) * k).toString(16).padStart(2, '0'); }).join('');
-  // 색이 코드에 없는 매장: DB 의 색 하나로 옅은 면 · 진한 글자 · 표 색을 만들어요
-  const themeOf = s => ({ key: s.code, c: s.color, cs: mix(s.color, 255, .92), ci: mix(s.color, 0, .18) });
-  const themeCss = t => { const chip = mix(t.c, 255, .84);
-    return `[data-theme="${t.key}"]{--acc:${t.c};--acc-ink:${t.ci};--acc-soft:${t.cs};--chip-bg:${chip};--chip-ink:${t.ci};--av-bg:${chip};--av-ink:${t.ci};--band:${t.c};--band-ink:#fff;--band-sub:rgba(255,255,255,.7);--band-line:rgba(255,255,255,.2)}
-.pf-${t.key}{background:${chip};color:${t.ci}}.bx-sel.as-${t.key}{background:${t.c};color:#fff}`; };
+  // 매장 색 하나로 만드는 색들. 어떤 색이어도 글자가 4.5:1 로 읽히게 검정 · 흰 글자와 진하기를 골라요. v2/main.html 의 palette 와 같아야 해요
+  const lum = h => { const f = i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(1) + .7152 * f(3) + .0722 * f(5); };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const inkOn = c => ['#ffffff', '#17151a', '#000000'].find(k => contrast(k, c) >= 4.5);
+  const shade = (c, to, on, min, k = 0) => { for (; k < 1; k += .03) { const v = mix(c, to, k); if (on.every(b => contrast(v, b) >= min)) return v; } return mix(c, to, 1); };
+  const palette = (color, dark) => {
+    const c = dark ? shade(color, 255, ['#121214'], 1.4) : color, on = inkOn(c), w = on === '#ffffff', to = w ? 255 : 0;   // 띠
+    const soft = dark ? shade(mix(color, 0, .62), 255, ['#121214'], 1.12) : mix(color, 255, .92), chip = dark ? soft : [.84, .55, .25, 0].map(k => mix(color, 255, k)).find(v => contrast(v, '#ffffff') > 1.12) || mix(color, 0, .07);
+    return { c, on, soft, chip, evi: shade(color, 0, ['#ffffff'], 4.5, .18),
+      ci: dark ? shade(color, 255, ['#1c1c20', soft], 4.5, .45) : shade(color, 0, [chip], 4.5, .18), chi: dark ? shade(color, 255, [chip], 4.5, .75) : shade(color, 0, [chip], 4.5, .18),
+      cl: dark ? shade(color, 255, ['#121214'], 3) : shade(color, 0, ['#ffffff'], 3), sub: shade(c, to, [c], 4.5, .7),
+      tint: w ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.4)', line: w ? 'rgba(255,255,255,.2)' : 'rgba(0,0,0,.14)', edge: !dark && contrast(c, '#ffffff') < 1.3 ? 'inset 0 0 0 1px rgba(0,0,0,.12)' : 'none' };
+  };
+  const paletteVars = p => `--acc:${p.c};--acc-on:${p.on};--acc-ink:${p.ci};--acc-line:${p.cl};--acc-soft:${p.soft};--chip-bg:${p.chip};--chip-ink:${p.chi};--av-bg:${p.chip};--av-ink:${p.chi};--band:${p.c};--band-ink:${p.on};--band-sub:${p.sub};--band-line:${p.line};--band-tint:${p.tint};--band-edge:${p.edge};--ev-ink:${p.evi}`;
+  // 색이 코드에 없는 매장과, 원래 색에서 바꾼 세 매장. c 띠 · on 띠 글자 · cl 테두리 · cs 옅은 면 · ci 옅은 면 글자
+  const themeOf = s => { const p = palette(s.color); return { key: s.code, c: p.c, on: p.on, cl: p.cl, cs: p.soft, ci: p.ci, p }; };
+  const themeCss = t => `[data-theme="${t.key}"]{${paletteVars(t.p)}}
+.pf-${t.key}{background:${t.p.chip};color:${t.p.chi}}.bx-sel.as-${t.key}{background:${t.c};color:${t.on}}`;
+  const ownColor = s => /^#[0-9a-f]{6}$/.test(s.color || '') && (!BUILT_THEME[s.name] || s.color !== BUILT_THEME[s.name].c);
   let storeCss = null;
   const okRow = s => s && s.name && /^[a-z][a-z0-9-]*$/.test(s.code || '') && (BUILT_THEME[s.name] || /^#[0-9a-f]{6}$/.test(s.color || ''));
   // live: DB 에 매장 표가 있음 (A.storesLive). 없으면 매장 구역을 숨기고 새 파라미터를 보내지 않아요
@@ -1725,10 +1763,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     A.storesLive = live;
     const list = (rows || BUILT).filter(okRow), css = [];
     STORES.clear();
-    Object.keys(THEMES).forEach(k => { if (!BUILT_THEME[k]) delete THEMES[k]; });
+    Object.keys(THEMES).forEach(k => { if (BUILT_THEME[k]) THEMES[k] = BUILT_THEME[k]; else delete THEMES[k]; });
     list.forEach(s => {
       STORES.set(s.name, s);
-      if (!BUILT_THEME[s.name]) { THEMES[s.name] = themeOf(s); css.push(themeCss(THEMES[s.name])); }
+      if (ownColor(s)) { THEMES[s.name] = themeOf(s); css.push(themeCss(THEMES[s.name])); }
     });
     fillFloors();
     if (!storeCss) { storeCss = document.createElement('style'); document.head.appendChild(storeCss); }
@@ -1746,7 +1784,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const floorName = wp => `${floorOf(wp)} ${wp}`.trim();
   const themeKey = wp => (THEMES[wp] || THEMES['전체']).key;
   // 로고: 올린 것(DB 주소)이 먼저. 없으면 원래 세 매장은 저장소 그림, 나머지는 매장 색 동그라미에 첫 글자
-  const letterLogo = (wp, c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c || (THEMES[wp] || THEMES['전체']).c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g, '%27');
+  const letterLogo = (wp, c = (THEMES[wp] || THEMES['전체']).c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c}"/><text x="30" y="31" fill="${inkOn(c)}" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g, '%27');
   const baseLogo = (wp, c) => isBuilt(wp) ? `/v2/assets/logo-${themeKey(wp)}.jpg` : letterLogo(wp, c);
   const ownLogo = wp => { const u = (STORES.get(wp) || {}).logo_url || ''; return /^https:\/\//.test(u) ? u : ''; };
   const logo = wp => esc(ownLogo(wp)) || baseLogo(wp);
@@ -2129,7 +2167,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   Object.assign(A, {
     $, esc, pad, ymd, parse, DAYS, fmt, fmtShort, ymOf, firstSyl, today, sundayOf, ymShift, igUrl,
     setTeams, teams: () => teams, teamId: () => team, teamRow, teamOf, inCurrent, monthDefault, teamArg, useTeam, isSuper, anyAdmin, canEdit,
-    FLOORS, THEMES, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, baseLogo, ownLogo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
+    FLOORS, THEMES, palette, paletteVars, contrast, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, baseLogo, ownLogo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
     cho, nameHit, staffPick, bindStaffPick,
     sheet, confirm: confirmBox, prompt: promptBox, toast,
     state, TABS, go, goDay, render, renderShell, screens, views,
@@ -2695,7 +2733,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // ── 스케줄 화면 ──
   function chipsHtml() {
     const chip = (wp, inner, cls = '') => { const t = A.THEMES[wp];
-      return `<button class="chip${cls}${S.wp === wp ? ' on' : ''}" data-chip="${wp}" aria-pressed="${S.wp === wp}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}">${inner}</button>`; };
+      return `<button class="chip${cls}${S.wp === wp ? ' on' : ''}" data-chip="${wp}" aria-pressed="${S.wp === wp}" style="--c:${t.cl || t.c};--cs:${t.cs};--ci:${t.ci}">${inner}</button>`; };
     const n = A.FLOORS.length;
     if (n < 2) return '';                                  // 매장이 하나면 고를 것이 없어요
     return `<div class="chips${n > 3 ? ' many' : ''}" style="--n:${n}" role="group" aria-label="매장">${chip('전체', '<b>전체</b>', ' all')}${A.FLOORS.map(([wp, fl]) =>
@@ -5151,6 +5189,105 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   A.guide = { after, hold, run, open };
 }
 
+// ── js/25-color.js ──
+// 매장 색 고르기 (31-admin.js 의 매장 고치기 창): 로고에서 뽑은 색, 자주 쓰는 색, 직접 고르기(색 판 · 색상 줄 · 색 코드), 미리 보기.
+// 글자색 · 옅은 바탕은 A.palette 가 만들어요. 여기서는 어떤 색이든 고를 수 있어요
+{
+  const A = window.App;
+  const COLORS = [['#17151a', '검정'], ['#c8323c', '빨강'], ['#e8588f', '분홍'], ['#ffc2d6', '연분홍'], ['#f08a3c', '주황'], ['#f7d038', '노랑'], ['#3f9d5a', '초록'], ['#1f7a80', '청록'], ['#3d6fd0', '파랑'], ['#6b5b95', '보라'], ['#7a4b3a', '밤색']];
+  const hex2 = v => Math.round(v).toString(16).padStart(2, '0');
+  const rgbOf = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const toHsv = c => { const [r, g, b] = rgbOf(c).map(v => v / 255), M = Math.max(r, g, b), d = M - Math.min(r, g, b);
+    const h = !d ? 0 : M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; return { h: h * 60, s: M ? d / M : 0, v: M }; };
+  const toHex = ({ h, s, v }) => '#' + [5, 3, 1].map(n => { const k = (n + h / 60) % 6; return hex2(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); }).join('');
+  // 붙여 넣은 색 코드: #abc · abc · #aabbcc · aabbcc · rgb(1, 2, 3)
+  const parse = t => {
+    t = String(t).trim().toLowerCase();
+    let m = t.match(/^#?([0-9a-f]{6})$/); if (m) return '#' + m[1];
+    m = t.match(/^#?([0-9a-f])([0-9a-f])([0-9a-f])$/); if (m) return '#' + m.slice(1).map(x => x + x).join('');
+    m = t.match(/^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})/); return m && m.slice(1).every(x => x < 256) ? '#' + m.slice(1).map(x => hex2(+x)).join('') : null;
+  };
+  // 로고에서 색 네 개까지: 비슷한 색끼리 묶어 많이 쓰인 순서. 선명한 색을 앞세우고 흰색에 가까운 바탕은 빼요
+  const fromLogo = url => new Promise(ok => {
+    const i = new Image(); i.crossOrigin = 'anonymous'; i.onerror = () => ok([]);
+    i.onload = () => {
+      try {
+        const N = 72, c = document.createElement('canvas'); c.width = c.height = N;
+        const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0, N, N);
+        const d = g.getImageData(0, 0, N, N).data, box = new Map();
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+          const p = (y * N + x) * 4; if (d[p + 3] < 200 || Math.hypot(x - N / 2, y - N / 2) > N / 2 - 1) continue;
+          const k = d[p] >> 4 << 8 | d[p + 1] >> 4 << 4 | d[p + 2] >> 4, b = box.get(k) || [0, 0, 0, 0];
+          b[0] += d[p]; b[1] += d[p + 1]; b[2] += d[p + 2]; b[3]++; box.set(k, b);
+        }
+        const list = [...box.values()].map(b => { const h = '#' + b.slice(0, 3).map(v => hex2(v / b[3])).join(''), { s, v } = toHsv(h); return { h, n: b[3], w: b[3] * (.35 + s * v), pale: s < .12 && v > .86 }; })
+          .filter(x => !x.pale).sort((a, b) => b.w - a.w);
+        const far = (a, b) => { const x = rgbOf(a), y = rgbOf(b); return Math.hypot(...x.map((v, j) => v - y[j])) > 70; };
+        const out = [];
+        for (const x of list) { if (out.length === 4 || x.n < N * N * .006) continue; if (out.every(o => far(o, x.h))) out.push(x.h); }
+        ok(out);
+      } catch (e) { ok([]); }
+    };
+    i.src = url;
+  });
+  const sw = (c, n) => `<button type="button" data-c="${c}" aria-label="${n} ${c}" style="--c:${c};--on:${A.palette(c).on}">${A.ICON.check}</button>`;
+  const html = () => `<div class="fld-l" data-cp>색
+      <div class="ad-cols" role="group" aria-label="로고 색" data-cpl hidden></div>
+      <div class="ad-cols" role="group" aria-label="색">${COLORS.map(([c, n]) => sw(c, n)).join('')}<button type="button" class="cp-any" data-any aria-expanded="false" aria-label="직접 고르기">${A.ICON.plus}</button></div>
+      <button type="button" class="btn sm hit cp-open" data-any2>직접 고르기</button>
+      <div class="cp-pv" aria-hidden="true"></div>
+      <div class="cp-box" data-nopull hidden>
+        <div class="cp-sv" tabindex="0" role="slider" aria-label="진하기와 밝기" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <input type="range" class="cp-hue" min="0" max="359" step="1" aria-label="색상">
+        <input class="fld" data-hex maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="색 코드" placeholder="#e8588f">
+      </div></div>`;
+  function preview(name, logo, c) {
+    const cell = t => `<span class="wt-c">${t}</span>`;
+    const one = (dark, t) => { const p = A.palette(c, dark), e = A.esc(name);
+      return `<div class="cp-one${dark ? ' dark' : ''}" style="${A.paletteVars(p)};--c:${p.cl};--cs:${p.soft};--ci:${p.ci}"><div class="cp-top"><span class="chip on"><img src="${logo}" alt=""><b>${e}</b></span><span class="gbadge">게스트</span></div>
+        <div class="wt-band"><div class="wt-label">${e}</div><div class="cp-cells">${cell('<span class="ev">이벤트</span><span class="n">하나</span>')}${cell('<span class="n">보리</span><span class="n">나래</span>')}${cell('<span class="no">휴무</span>')}</div></div><small>${t}</small></div>`; };
+    return one(false, '밝은 화면') + one(true, '어두운 화면');
+  }
+  // 창 안에 붙이기. { name, color, logo() → 지금 보이는 로고, own() → 색을 뽑을 로고 주소나 '', onChange(색) } → { logoChanged }
+  function bind(el, { name, color, logo, own, onChange }) {
+    const root = el.querySelector('[data-cp]'), q = s => root.querySelector(s), box = q('.cp-box'), svEl = q('.cp-sv'), hue = q('.cp-hue'), hexEl = q('[data-hex]'), any = q('[data-any]');
+    let hsv = toHsv(color), seq = 0;
+    const paint = () => {
+      const list = [...root.querySelectorAll('[data-c]')], hit = list.find(b => b.dataset.c === color);
+      list.forEach(b => b.setAttribute('aria-pressed', String(b === hit)));
+      any.setAttribute('aria-pressed', String(!hit)); any.innerHTML = hit ? A.ICON.plus : A.ICON.check;
+      any.style.cssText = hit ? '' : `--c:${color};--on:${A.palette(color).on};background:${color}`;
+      svEl.style.setProperty('--h', hsv.h.toFixed(0)); svEl.firstElementChild.style.cssText = `left:${hsv.s * 100}%;top:${(1 - hsv.v) * 100}%;background:${color}`;
+      svEl.setAttribute('aria-valuenow', String(Math.round(hsv.v * 100))); svEl.setAttribute('aria-valuetext', color);
+      hue.value = String(Math.round(hsv.h) % 360);
+      if (document.activeElement !== hexEl) hexEl.value = color;
+      q('.cp-pv').innerHTML = preview(name, logo(), color);
+    };
+    const set = (c, keep) => { color = c; if (!keep) { const n = toHsv(c); hsv = n.s ? n : { ...n, h: hsv.h }; } onChange(c); paint(); };
+    const toggle = on => { box.hidden = !on; any.setAttribute('aria-expanded', String(on)); q('[data-any2]').hidden = on; if (on) box.scrollIntoView({ block: 'nearest' }); };
+    root.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) set(b.dataset.c); else if (e.target.closest('[data-any],[data-any2]')) toggle(box.hidden); });
+    const at = e => { const r = svEl.getBoundingClientRect(); hsv = { h: hsv.h, s: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), v: 1 - Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; set(toHex(hsv), true); };
+    let drag = null;
+    svEl.addEventListener('pointerdown', e => { drag = e.pointerId; try { svEl.setPointerCapture(drag); } catch (_) {} hexEl.blur(); at(e); e.preventDefault(); svEl.focus({ preventScroll: true }); });
+    svEl.addEventListener('pointermove', e => { if (drag === e.pointerId) at(e); });
+    ['pointerup', 'pointercancel'].forEach(k => svEl.addEventListener(k, () => { drag = null; }));
+    svEl.addEventListener('keydown', e => { const m = { ArrowLeft: [-.02, 0], ArrowRight: [.02, 0], ArrowUp: [0, .02], ArrowDown: [0, -.02] }[e.key]; if (!m) return; e.preventDefault();
+      hsv = { h: hsv.h, s: Math.min(1, Math.max(0, hsv.s + m[0])), v: Math.min(1, Math.max(0, hsv.v + m[1])) }; set(toHex(hsv), true); });
+    // 검정 · 흰색에서 색상 줄을 밀어도 색이 나오게 진하기를 조금 올려요
+    hue.oninput = () => { hsv = { h: +hue.value, s: Math.max(hsv.s, .35), v: Math.max(hsv.v, .4) }; set(toHex(hsv), true); };
+    hexEl.oninput = () => { const c = parse(hexEl.value); hexEl.setAttribute('aria-invalid', String(!c)); if (c) set(c); };
+    hexEl.onblur = () => { hexEl.removeAttribute('aria-invalid'); hexEl.value = color; };
+    async function logoChanged() {
+      const me = ++seq, url = own(), row = q('[data-cpl]'), list = url ? await fromLogo(url) : [];
+      if (me !== seq || !root.isConnected) return;
+      row.hidden = !list.length; row.innerHTML = list.map(c => sw(c, '로고 색')).join(''); paint();
+    }
+    paint(); logoChanged();
+    return { logoChanged, paint };
+  }
+  A.colorPick = { html, bind, fromLogo };
+}
+
 // ── js/25-fresh.js ──
 // 새 판이 나오면 열어 둔 화면을 스스로 새로고침해요 (2026-12-31). 홈 화면 앱은 며칠씩 열려 있어서 옛 화면이 새 DB 를 읽게 돼요.
 // 새 판 = staff.html 의 ETag 가 처음 연 때와 다르거나, 팀이 없던 DB 에 팀이 생김. 확인은 화면으로 돌아왔을 때와 3분마다.
@@ -5221,7 +5358,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const on = cur === v, label = A.fmt(ds);
     if (STORES().includes(v)) {
       const t = A.THEMES[v];
-      return `<button class="sb-c" data-d="${ds}" data-c="${esc(v)}" aria-pressed="${on}" aria-label="${label} ${esc(A.storeName(v))}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(v)}" alt=""><span>${esc(v)}</span></button>`;
+      return `<button class="sb-c" data-d="${ds}" data-c="${esc(v)}" aria-pressed="${on}" aria-label="${label} ${esc(A.storeName(v))}" style="--c:${t.cl || t.c};--cs:${t.cs};--ci:${t.ci}"><img src="${A.logo(v)}" alt=""><span>${esc(v)}</span></button>`;
     }
     const any = v === ANY;
     return `<button class="sb-c ${any ? 'any' : 'no'}" data-d="${ds}" data-c="${v}" aria-pressed="${on}" aria-label="${label} ${any ? ANY : '출근 불가'}"><span>${any ? ANY : '불가'}</span></button>`;
@@ -5643,8 +5780,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
 
   // ── 매장: 가리기 · 보이기, 로고 · 층 · 야간 · 인스타그램 · 색 고치기 (admin_set_store_hidden, admin_update_store) ──
-  // 색은 흰 글자가 읽히는 진한 색만. 원래 세 매장은 색이 화면과 그림에 박혀 있어서 고르지 않아요
-  const COLORS = [['#1f7a80', '청록'], ['#3d5a8c', '남색'], ['#6b5b95', '연보라'], ['#4d6b3c', '올리브'], ['#7a4b3a', '밤색'], ['#566573', '회청']];
+  // 색은 아무거나 (25-color.js). 원래 세 매장은 화면 색만 바뀌고 출근표 이미지의 배경 그림은 그대로예요
   function storesSec() {
     if (!A.storesLive) return '';
     const hid = A.FLOORS.some(([w]) => A.isHidden(w));
@@ -5667,30 +5803,30 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     // 로고: undefined 그대로 · null 지우기 · Blob 새 그림. 저장을 눌러야 올려요. sent 는 저장이 실패했을 때 다시 올리지 않게 기억한 주소
     let pic, picUrl = '', sent = '';
     const setPic = v => { if (picUrl) URL.revokeObjectURL(picUrl); pic = v; sent = ''; picUrl = v ? URL.createObjectURL(v) : ''; };
-    const colors = COLORS.some(c => c[0] === s.color) ? COLORS : [[s.color, '지금 색'], ...COLORS];
+    let cp = null;
     A.sheet({
       title: w,
       html: `<div class="fld-l">로고<div class="ad-logo"><button type="button" class="ad-lgb" data-pic aria-label="로고 사진 고르기"><img alt=""></button><button type="button" class="btn sm hit" data-pic data-pict></button><button type="button" class="btn sm hit danger" data-picx>${built ? '원래 로고로' : '지우기'}</button></div></div>
         <label class="fld-l">층 (선택)<input class="fld" data-fl maxlength="6" autocomplete="off" value="${esc(s.floor || '')}" placeholder="예: 3층"></label>
         <label class="fld-l">인스타그램 (선택)<input class="fld" data-ig maxlength="200" autocomplete="off" autocapitalize="none" value="${esc(s.instagram || '')}" placeholder="아이디 또는 링크"></label>
         <div class="fld-l">야간<div class="seg" role="group" aria-label="야간"><button type="button" data-n="0">없음</button><button type="button" data-n="1">있음</button></div></div>
-        ${built ? '' : `<div class="fld-l">색<div class="ad-cols" role="group" aria-label="색">${colors.map(([c, n]) => `<button type="button" data-c="${c}" aria-label="${n}" style="--c:${c}">${I.check}</button>`).join('')}</div></div>`}
+        ${A.colorPick.html()}
         <p class="sheet-err" hidden></p>`,
       onClose: () => { shut = true; if (picUrl) URL.revokeObjectURL(picUrl); },
       onOpen: el => {
+        const ownNow = () => pic === undefined ? A.ownLogo(w) : picUrl, logoNow = () => esc(ownNow()) || A.baseLogo(w, color);
         const paint = () => {
-          const own = pic === undefined ? A.ownLogo(w) : picUrl;
-          el.querySelector('.ad-lgb img').src = own || A.baseLogo(w, color);
+          const own = ownNow();
+          el.querySelector('.ad-lgb img').src = logoNow();
           el.querySelector('[data-pict]').textContent = own ? '사진 바꾸기' : '사진 올리기';
           el.querySelector('[data-picx]').hidden = !own;
           el.querySelectorAll('[data-n]').forEach(b => { const on = (b.dataset.n === '1') === night; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-          el.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === color)));
         };
-        el.querySelectorAll('[data-pic]').forEach(b => b.onclick = () => { if (!busy) A.account.pickLogo({ color, onBlob: v => { if (!busy && !shut) { setPic(v); paint(); } } }); });
-        el.querySelector('[data-picx]').onclick = () => { if (!busy) { setPic(null); paint(); el.querySelector('[data-pict]').focus(); } };
+        el.querySelectorAll('[data-pic]').forEach(b => b.onclick = () => { if (!busy) A.account.pickLogo({ color: A.contrast(color, '#ffffff') < 2 ? '#17151a' : color, onBlob: v => { if (!busy && !shut) { setPic(v); paint(); cp.logoChanged(); } } }); });
+        el.querySelector('[data-picx]').onclick = () => { if (!busy) { setPic(null); paint(); cp.logoChanged(); el.querySelector('[data-pict]').focus(); } };
         el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { night = b.dataset.n === '1'; paint(); });
-        el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { color = b.dataset.c; paint(); });
         paint();
+        cp = A.colorPick.bind(el, { name: w, color, logo: logoNow, own: () => ownNow() || (built ? A.baseLogo(w) : ''), onChange: c => { color = c; if (!ownNow()) paint(); } });
       },
       actions: [{ label: '취소' }, { label: '저장', kind: 'primary', onClick: async (close, el) => {
         if (busy) return;
@@ -6144,7 +6280,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const days = monthDays(ym), first = new Date(y, m - 1, 1).getDay();
     const draw = () => {
       t.top.innerHTML = `<div class="chips tl-chips" style="--n:${WPS().length}" role="group" aria-label="매장">${A.FLOORS.map(([w, fl]) => { const th = A.THEMES[w];
-        return `<button class="chip${w === wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wp}" style="--c:${th.c};--cs:${th.cs};--ci:${th.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${A.esc(w)}</b><small>${A.esc([fl, A.isHidden(w) ? '가림' : ''].filter(Boolean).join(' '))}</small></span></button>`; }).join('')}</div>
+        return `<button class="chip${w === wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wp}" style="--c:${th.cl || th.c};--cs:${th.cs};--ci:${th.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${A.esc(w)}</b><small>${A.esc([fl, A.isHidden(w) ? '가림' : ''].filter(Boolean).join(' '))}</small></span></button>`; }).join('')}</div>
         <div class="tl-legend"><span><b>진한 이름</b> ${A.esc(wp)} 희망</span><span><span class="hc-any">흐린 이름</span> 상관없음</span></div>`;
       t.top.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { wp = b.dataset.w; draw(); });
       const by = {};
@@ -6345,7 +6481,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // 1주 · 1일 그림은 세 층 모두 연한 메이드 톤이라 글자를 진하게 써요
   const pale = wp => (TH[wp] ? { ...TH[wp], ink: PANEL_INK, sub: TH['메이드'].sub, ev: TH[wp].ac } : thOf(wp));
   // 그림이 없는 매장: DB 의 매장 색으로
-  const thOf = wp => TH[wp] || { ink: '#231f20', sub: '#6f6a70', ac: A.THEMES[wp].c, ev: A.THEMES[wp].ci, off: '휴무' };
+  const thOf = wp => TH[wp] || { ink: '#231f20', sub: '#6f6a70', ac: A.THEMES[wp].ci, ev: A.THEMES[wp].ci, off: '휴무' };
 
   // title: [x, y, w, h, 글자색] · x/y: 칸 경계 (2주) · week: 매장별 [칸 경계, 칸 위, 칸 아래, 요일 줄 위] (1주) · panels: 층 순서대로 [x, y, w, h] (1일) · labels: 층 이름판 [x, y, w, h]
   const LAYOUT = {
@@ -6402,9 +6538,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const x0 = L.x[0], x1 = L.x[L.x.length - 1], y0 = L.y[0], y1 = L.y[L.y.length - 1];
     c.fillStyle = '#fff'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
     c.fillStyle = t.c; c.fillRect(x0, y0 - 52, x1 - x0, 52);
-    c.fillStyle = '#fff'; c.font = fontOf(F.body, 27);
+    c.fillStyle = t.on; c.font = fontOf(F.body, 27);
     L.x.slice(0, -1).forEach((x, i) => c.fillText(i < 7 ? A.DAYS[i] : '야간', (x + L.x[i + 1]) / 2, y0 - 25));
-    c.fillStyle = t.c; c.globalAlpha = .28;
+    c.fillStyle = t.cl; c.globalAlpha = .28;
     L.x.forEach(x => c.fillRect(x - .75, y0, 1.5, y1 - y0)); L.y.forEach(y => c.fillRect(x0, y - .75, x1 - x0, 1.5));
     c.globalAlpha = 1;
   }
@@ -6592,7 +6728,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       c.font = fontOf(F.body, fs0 * .56); c.fillStyle = th.ac; c.fillText(label, x + colW / 2, top + labelH / 2);
       nameDots(c, [x, top + labelH, colW, listH], list, th, fs);
     });
-    c.fillStyle = TH[wp] ? PANEL_LINE : A.THEMES[wp].c + '47'; c.fillRect(px + pw / 2 - 1, top + 6, 2, h - 12);
+    c.fillStyle = TH[wp] ? PANEL_LINE : A.THEMES[wp].cl + '47'; c.fillRect(px + pw / 2 - 1, top + 6, 2, h - 12);
   }
 
   function drawTwoWeeks(c, L, o, from) {
@@ -6690,7 +6826,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       const each = st.scope === '2w' ? WPS() : plains().length ? [...(arts().length ? [arts()[0].wp] : []), ...plains()] : [];
       if (each.length < (st.scope === '2w' ? 1 : 2)) return '';
       const joined = w => st.scope !== '2w' && !!TH[w], on = w => w === st.wp || (joined(w) && !!TH[st.wp]);
-      return `<div class="chips cp-chips${each.length > 3 ? ' many' : ''}" style="--n:${each.length}" role="group" aria-label="매장">${each.map(w => { const t = A.THEMES[joined(w) ? '전체' : w]; return `<button class="chip${on(w) ? ' on' : ''}" data-w="${A.esc(w)}" aria-pressed="${on(w)}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}">${joined(w) ? '' : `<img src="${A.logo(w)}" alt="">`}<span class="ct"><b>${joined(w) ? arts().map(a => A.esc(a.wp)).join(' · ') : A.esc(w)}</b></span></button>`; }).join('')}</div>`;
+      return `<div class="chips cp-chips${each.length > 3 ? ' many' : ''}" style="--n:${each.length}" role="group" aria-label="매장">${each.map(w => { const t = A.THEMES[joined(w) ? '전체' : w]; return `<button class="chip${on(w) ? ' on' : ''}" data-w="${A.esc(w)}" aria-pressed="${on(w)}" style="--c:${t.cl || t.c};--cs:${t.cs};--ci:${t.ci}">${joined(w) ? '' : `<img src="${A.logo(w)}" alt="">`}<span class="ct"><b>${joined(w) ? arts().map(a => A.esc(a.wp)).join(' · ') : A.esc(w)}</b></span></button>`; }).join('')}</div>`;
     };
     const controls = () => `${seg('scope', [['2w', '2주'], ['1w', '1주'], ['1d', '1일']])}${seg('fmt', [['story', '스토리'], ['post', '게시글']])}
       ${chips()}

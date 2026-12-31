@@ -38,11 +38,25 @@
   const BUILT_THEME = { ...THEMES };
   // 색 섞기: hex 를 to('#fff' 쪽 255 · 검정 쪽 0)로 k 만큼
   const mix = (hex, to, k) => '#' + [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(v + (to - v) * k).toString(16).padStart(2, '0'); }).join('');
-  // 색이 코드에 없는 매장: DB 의 색 하나로 옅은 면 · 진한 글자 · 표 색을 만들어요
-  const themeOf = s => ({ key: s.code, c: s.color, cs: mix(s.color, 255, .92), ci: mix(s.color, 0, .18) });
-  const themeCss = t => { const chip = mix(t.c, 255, .84);
-    return `[data-theme="${t.key}"]{--acc:${t.c};--acc-ink:${t.ci};--acc-soft:${t.cs};--chip-bg:${chip};--chip-ink:${t.ci};--av-bg:${chip};--av-ink:${t.ci};--band:${t.c};--band-ink:#fff;--band-sub:rgba(255,255,255,.7);--band-line:rgba(255,255,255,.2)}
-.pf-${t.key}{background:${chip};color:${t.ci}}.bx-sel.as-${t.key}{background:${t.c};color:#fff}`; };
+  // 매장 색 하나로 만드는 색들. 어떤 색이어도 글자가 4.5:1 로 읽히게 검정 · 흰 글자와 진하기를 골라요. v2/main.html 의 palette 와 같아야 해요
+  const lum = h => { const f = i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(1) + .7152 * f(3) + .0722 * f(5); };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const inkOn = c => ['#ffffff', '#17151a', '#000000'].find(k => contrast(k, c) >= 4.5);
+  const shade = (c, to, on, min, k = 0) => { for (; k < 1; k += .03) { const v = mix(c, to, k); if (on.every(b => contrast(v, b) >= min)) return v; } return mix(c, to, 1); };
+  const palette = (color, dark) => {
+    const c = dark ? shade(color, 255, ['#121214'], 1.4) : color, on = inkOn(c), w = on === '#ffffff', to = w ? 255 : 0;   // 띠
+    const soft = dark ? shade(mix(color, 0, .62), 255, ['#121214'], 1.12) : mix(color, 255, .92), chip = dark ? soft : [.84, .55, .25, 0].map(k => mix(color, 255, k)).find(v => contrast(v, '#ffffff') > 1.12) || mix(color, 0, .07);
+    return { c, on, soft, chip, evi: shade(color, 0, ['#ffffff'], 4.5, .18),
+      ci: dark ? shade(color, 255, ['#1c1c20', soft], 4.5, .45) : shade(color, 0, [chip], 4.5, .18), chi: dark ? shade(color, 255, [chip], 4.5, .75) : shade(color, 0, [chip], 4.5, .18),
+      cl: dark ? shade(color, 255, ['#121214'], 3) : shade(color, 0, ['#ffffff'], 3), sub: shade(c, to, [c], 4.5, .7),
+      tint: w ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.4)', line: w ? 'rgba(255,255,255,.2)' : 'rgba(0,0,0,.14)', edge: !dark && contrast(c, '#ffffff') < 1.3 ? 'inset 0 0 0 1px rgba(0,0,0,.12)' : 'none' };
+  };
+  const paletteVars = p => `--acc:${p.c};--acc-on:${p.on};--acc-ink:${p.ci};--acc-line:${p.cl};--acc-soft:${p.soft};--chip-bg:${p.chip};--chip-ink:${p.chi};--av-bg:${p.chip};--av-ink:${p.chi};--band:${p.c};--band-ink:${p.on};--band-sub:${p.sub};--band-line:${p.line};--band-tint:${p.tint};--band-edge:${p.edge};--ev-ink:${p.evi}`;
+  // 색이 코드에 없는 매장과, 원래 색에서 바꾼 세 매장. c 띠 · on 띠 글자 · cl 테두리 · cs 옅은 면 · ci 옅은 면 글자
+  const themeOf = s => { const p = palette(s.color); return { key: s.code, c: p.c, on: p.on, cl: p.cl, cs: p.soft, ci: p.ci, p }; };
+  const themeCss = t => `[data-theme="${t.key}"]{${paletteVars(t.p)}}
+.pf-${t.key}{background:${t.p.chip};color:${t.p.chi}}.bx-sel.as-${t.key}{background:${t.c};color:${t.on}}`;
+  const ownColor = s => /^#[0-9a-f]{6}$/.test(s.color || '') && (!BUILT_THEME[s.name] || s.color !== BUILT_THEME[s.name].c);
   let storeCss = null;
   const okRow = s => s && s.name && /^[a-z][a-z0-9-]*$/.test(s.code || '') && (BUILT_THEME[s.name] || /^#[0-9a-f]{6}$/.test(s.color || ''));
   // live: DB 에 매장 표가 있음 (A.storesLive). 없으면 매장 구역을 숨기고 새 파라미터를 보내지 않아요
@@ -77,10 +91,10 @@
     A.storesLive = live;
     const list = (rows || BUILT).filter(okRow), css = [];
     STORES.clear();
-    Object.keys(THEMES).forEach(k => { if (!BUILT_THEME[k]) delete THEMES[k]; });
+    Object.keys(THEMES).forEach(k => { if (BUILT_THEME[k]) THEMES[k] = BUILT_THEME[k]; else delete THEMES[k]; });
     list.forEach(s => {
       STORES.set(s.name, s);
-      if (!BUILT_THEME[s.name]) { THEMES[s.name] = themeOf(s); css.push(themeCss(THEMES[s.name])); }
+      if (ownColor(s)) { THEMES[s.name] = themeOf(s); css.push(themeCss(THEMES[s.name])); }
     });
     fillFloors();
     if (!storeCss) { storeCss = document.createElement('style'); document.head.appendChild(storeCss); }
@@ -98,7 +112,7 @@
   const floorName = wp => `${floorOf(wp)} ${wp}`.trim();
   const themeKey = wp => (THEMES[wp] || THEMES['전체']).key;
   // 로고: 올린 것(DB 주소)이 먼저. 없으면 원래 세 매장은 저장소 그림, 나머지는 매장 색 동그라미에 첫 글자
-  const letterLogo = (wp, c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c || (THEMES[wp] || THEMES['전체']).c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g, '%27');
+  const letterLogo = (wp, c = (THEMES[wp] || THEMES['전체']).c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c}"/><text x="30" y="31" fill="${inkOn(c)}" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g, '%27');
   const baseLogo = (wp, c) => isBuilt(wp) ? `/v2/assets/logo-${themeKey(wp)}.jpg` : letterLogo(wp, c);
   const ownLogo = wp => { const u = (STORES.get(wp) || {}).logo_url || ''; return /^https:\/\//.test(u) ? u : ''; };
   const logo = wp => esc(ownLogo(wp)) || baseLogo(wp);
@@ -481,7 +495,7 @@
   Object.assign(A, {
     $, esc, pad, ymd, parse, DAYS, fmt, fmtShort, ymOf, firstSyl, today, sundayOf, ymShift, igUrl,
     setTeams, teams: () => teams, teamId: () => team, teamRow, teamOf, inCurrent, monthDefault, teamArg, useTeam, isSuper, anyAdmin, canEdit,
-    FLOORS, THEMES, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, baseLogo, ownLogo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
+    FLOORS, THEMES, palette, paletteVars, contrast, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, baseLogo, ownLogo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
     cho, nameHit, staffPick, bindStaffPick,
     sheet, confirm: confirmBox, prompt: promptBox, toast,
     state, TABS, go, goDay, render, renderShell, screens, views,
