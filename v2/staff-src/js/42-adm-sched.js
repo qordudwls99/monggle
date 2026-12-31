@@ -10,7 +10,9 @@
   const wps = () => A.FLOORS.map(f => f[0]);
   const kindsOf = () => wps().flatMap(w => A.hasNight(w) ? [[w, 'd'], [w, 'n']] : [[w, 'd']]);
   const short = w => { const f = A.firstSyl(w); return wps().some(x => x !== w && A.firstSyl(x) === f) ? [...w].slice(0, 2).join('') : f; };
-  const letter = w => wps().length === 1 ? '주' : short(w);
+  // 칸의 표시: 매장이 하나면 ✓ 근무 · ○ 희망, 여럿이면 매장 첫 글자. 어디든 되면 ○, 안 되면 ×, 야간은 달
+  const O = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><circle cx="12" cy="12" r="7.5"/></svg>', MOON = I.moon;
+  const letter = w => wps().length === 1 ? I.check : esc(short(w)), wish = w => wps().length === 1 ? O : esc(short(w));
   const cls = ds => { const w = A.parse(ds).getDay(); return w === 0 ? ' sun' : w === 6 ? ' sat' : ''; };
   const md = ds => `${+ds.slice(5, 7)}/${+ds.slice(8)}`;
 
@@ -146,23 +148,23 @@
   }
 
   // ── 붓 ── 색 설명을 겸해요
-  const brushes = () => [['hope', '희망대로', ''], ...G.kinds.map(([w, k]) => [`${w}|${k}`, k === 'n' ? (G.wps.length === 1 ? '야간' : `${w} 야간`) : G.wps.length === 1 && A.hasNight(w) ? '주간' : w, k === 'n' ? '야' : letter(w)]), ['off', '빼기', '']];
-  const brushBar = () => `<div class="ad-brs" role="radiogroup" aria-label="붓">${brushes().map(([k, t, l], i) => { const [w, kk] = k.split('|'); return `<button role="radio" aria-checked="${brush === k}" class="ad-br${brush === k ? ' on' : ''}" data-br="${esc(k)}" title="${i + 1}">${l ? `<i class="${kk === 'n' ? 'cn' : 'cd'}"${kk === 'n' ? '' : ` style="background:${A.THEMES[w].c};color:${A.THEMES[w].on || '#fff'}"`}>${esc(l)}</i>` : ''}${esc(t)}</button>`; }).join('')}</div>`;
+  const brushes = () => [['hope', '희망대로', ''], ...G.kinds.map(([w, k]) => [`${w}|${k}`, k === 'n' ? (G.wps.length === 1 ? '야간' : `${w} 야간`) : G.wps.length === 1 && A.hasNight(w) ? '주간' : w, k === 'n' ? MOON : letter(w)]), ['off', '빼기', '']];
+  const brushBar = () => `<div class="ad-brs" role="radiogroup" aria-label="붓">${brushes().map(([k, t, l], i) => { const [w, kk] = k.split('|'); return `<button role="radio" aria-checked="${brush === k}" class="ad-br${brush === k ? ' on' : ''}" data-br="${esc(k)}" title="${i + 1}">${l ? `<i class="${kk === 'n' ? 'cn' : 'cd'}"${kk === 'n' ? '' : ` style="background:${A.THEMES[w].c};color:${A.THEMES[w].on || '#fff'}"`}>${l}</i>` : ''}${esc(t)}</button>`; }).join('')}</div>`;
 
   // ── 표 ──
   const cellHtml = (id, ds) => {
     const k = id + '|' + ds, d = G.day[k], n = G.night[k], p = G.pref[k], np = G.kinds.some(([w, kk]) => kk === 'n' && G.npref[`${k}|${w}`] === '가능');
     const T = w => A.THEMES[w];
-    if (!d && !n && np && !G.busy.has(k) && (!p || p === '출근불가능')) return '<i class="cnw">야</i>';   // 야간만 된다고 한 날
-    const dot = np && !n ? '<u></u>' : '';
-    if (d && n) return `<b class="cd half" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${esc(letter(d[0]))}</b><b class="cn half">야</b>`;
-    if (d) return `<b class="cd" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${esc([...new Set(d)].map(letter).join(''))}</b>${dot}`;
-    if (n) return '<b class="cn">야</b>';
+    if (!d && !n && np && !G.busy.has(k) && (!p || p === '출근불가능')) return `<i class="cnw">${MOON}</i>`;   // 야간만 된다고 한 날
+    const dot = np && !n && !d ? `<u>${MOON}</u>` : '';
+    if (d && n) return `<b class="cd half" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${letter(d[0])}</b><b class="cn half">${MOON}</b>`;
+    if (d) return `<b class="cd" style="background:${T(d[0]).c};color:${T(d[0]).on || '#fff'}">${[...new Set(d)].map(letter).join('')}</b>${dot}`;
+    if (n) return `<b class="cn">${MOON}</b>`;
     if (G.busy.has(k)) return '<i class="cb">다</i>';
     if (!p) return dot;
     if (p === '출근불가능') return `<i class="cx">×</i>${dot}`;
-    if (p === '상관없음') return `<i class="ca">상</i>${dot}`;
-    return `<i class="ch" style="background:${T(p) ? T(p).cs : '#f4f2f5'};color:${T(p) ? T(p).ci : '#17151a'}">${esc(letter(p))}</i>${dot}`;
+    if (p === '상관없음') return `<i class="ca">${O}</i>${dot}`;
+    return `<i class="ch" style="background:${T(p) ? T(p).cs : '#f4f2f5'};color:${T(p) ? T(p).ci : '#17151a'}">${wish(p)}</i>${dot}`;
   };
   const cellLabel = (id, ds) => { const k = id + '|' + ds, d = G.day[k], n = G.night[k]; return [...(d || []), n ? n + ' 야간' : ''].filter(Boolean).join(', ') || (G.pref[k] ? '희망 ' + G.pref[k] : '희망 없음'); };
   function rowsNow() {
@@ -184,7 +186,9 @@
       ${G.kinds.map(([w, k], i) => `<tr class="nd${i === G.kinds.length - 1 ? ' last' : ''}"><th class="nm"><button class="ad-kn" data-kf="${esc(w)}" aria-pressed="${only === 'w:' + w}"${G.wps.length > 1 ? '' : ' disabled'}><i class="${k === 'n' ? 'cn' : 'cd'}"${k === 'n' ? '' : ` style="background:${A.THEMES[w].c}"`}></i>${esc(D.kindName(w, k))}</button></th>${G.days.map(ds => needCell(ds, w, k)).join('')}<td class="tot">${G.days.reduce((a, ds) => a + lack(ds, w, k), 0) || ''}</td><td class="tot"></td></tr>`).join('')}`;
   }
   const rowHtml = p => { const l = G.load[p.id]; return `<tr data-s="${p.id}"${selWho() === p.id ? ' class="sel"' : ''}><th class="nm" scope="row"><button data-who="${p.id}">${esc(p.name)}${!G.sent.has(p.id) && !G.st.published ? '<small>미제출</small>' : ''}</button></th>${G.days.map(ds => `<td class="c${ds < A.today() ? ' past' : ''}" tabindex="-1" data-c="${p.id}|${ds}">${cellHtml(p.id, ds)}</td>`).join('')}<td class="tot">${l ? l.d.size : ''}</td><td class="tot">${l && l.n ? l.n : ''}</td></tr>`; };
-  const gridHtml = () => { const l = rowsNow(); return `<div class="ad-gw" data-keep="grid"><table class="ad-g${G.people.length < 17 ? ' roomy' : ''}" style="--d:${G.days.length}"><thead>${headHtml()}</thead><tbody>${l.map(rowHtml).join('')}</tbody></table>${l.length ? '' : '<p class="tl-none">해당하는 사람이 없어요</p>'}</div>`; };
+  const keyBar = () => { const w = G.wps[0], T = A.THEMES[w], one = G.wps.length === 1, it = (c, m, t, st = '') => `<span><i class="${c}"${st ? ` style="${st}"` : ''}>${m}</i>${t}</span>`;
+    return `<div class="ad-key">${one ? it('', I.check, '근무', `background:${T.c};color:${T.on || '#fff'}`) + it('', O, '희망', `background:${T.cs};color:${T.ci}`) : it('', esc(short(w)), '근무', `background:${T.c};color:${T.on || '#fff'}`) + it('', esc(short(w)), '희망', `background:${T.cs};color:${T.ci}`) + it('ca', O, '상관없음')}${G.kinds.some(x => x[1] === 'n') ? it('cn', MOON, '야간') + it('cnw', MOON, '야간 가능') : ''}${it('cx', '×', '출근 불가')}${G.busy.size ? it('cb', '다', '다른 근무') : ''}</div>`; };
+  const gridHtml = () => { const l = rowsNow(); return `<div class="ad-gw" data-keep="grid"><table class="ad-g${G.people.length < 17 ? ' roomy' : ''}" style="--d:${G.days.length}"><thead>${headHtml()}</thead><tbody>${l.map(rowHtml).join('')}</tbody></table>${l.length ? '' : '<p class="tl-none">해당하는 사람이 없어요</p>'}</div>${keyBar()}`; };
   const root = () => document.querySelector('#screen .ad-sched');
   function paintHead() { const r = root(); if (!r) return; const s = r.querySelector('.ad-stw'); if (s) { s.innerHTML = stages(); bindStages(r); } }
   function paintAll(changes) {
@@ -221,10 +225,10 @@
       drag = { mode, seen: new Set(), ch: [], td, moved: false }; drag.first = hit(td, false); t.setPointerCapture(e.pointerId);
     });
     t.addEventListener('pointermove', e => { if (!drag || drag.touch) { if (e.pointerType === 'mouse') cross(t, e.target.closest('td[data-c]')); return; } const td = tdAt(e); if (td && td !== drag.td) { drag.moved = true; if (drag.first === null) drag.first = []; } if (td) hit(td, true); });
-    const end = e => { const x = drag; drag = null; if (!x) return; if (x.touch) { if (e.type === 'pointerup' && Math.abs(e.clientX - x.x) + Math.abs(e.clientY - x.y) < 8) cellMenu(x.td); return; } t.querySelectorAll('.hit').forEach(y => y.classList.remove('hit')); if (x.ch.length) apply(x.ch); else if (!x.moved && x.first === null) cellMenu(x.td); };
+    const end = e => { const x = drag; drag = null; if (!x) return; if (x.touch) return; t.querySelectorAll('.hit').forEach(y => y.classList.remove('hit')); if (x.ch.length) apply(x.ch); else if (!x.moved && x.first === null) cellMenu(x.td); };
     t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
     t.addEventListener('contextmenu', e => { const td = e.target.closest('td[data-c]'); if (td) { e.preventDefault(); cellMenu(td); } });
-    t.addEventListener('click', e => { const w = e.target.closest('[data-who]'); if (w) whoPane(+w.dataset.who); const nc = e.target.closest('.nc[data-ds]'); if (nc) dayPane(nc.dataset.ds); });
+    t.addEventListener('click', e => { const tc = e.target.closest('td[data-c]'); if (tc && e.pointerType && e.pointerType !== 'mouse') { cellMenu(tc); return; } const w = e.target.closest('[data-who]'); if (w) whoPane(+w.dataset.who); const nc = e.target.closest('.nc[data-ds]'); if (nc) dayPane(nc.dataset.ds); });
     t.addEventListener('mouseleave', () => cross(t, null));
     // 글쇠: 화살표로 옮기고, Enter 는 고르기, Space 는 붓
     if (t.tBodies[0].rows[0]) t.tBodies[0].rows[0].cells[1].tabIndex = 0;
@@ -322,8 +326,8 @@
     const by = {}; G.nq.forEach(n => { if (n.date) (by[n.date] = by[n.date] || []).push(n); });
     G.days.forEach(ds => G.kinds.filter(x => x[1] === 'n').forEach(([w]) => { const i = G.info[ds + '|' + w]; if (i.night && !(by[ds] || []).some(n => n.wp === w)) (by[ds] = by[ds] || []).push({ id: null, date: ds, wp: w, hours: '' }); }));
     const days = Object.keys(by).sort();
-    const one = n => { const inn = G.people.filter(p => G.night[p.id + '|' + n.date] === n.wp), gs = ((G.info[n.date + '|' + n.wp].night || {}).members || []).filter(m => m.staffId == null && !m.short), yes = G.people.filter(p => G.npref[`${p.id}|${n.date}|${n.wp}`] === '가능' && G.night[p.id + '|' + n.date] !== n.wp), l = lackCls(n.date, n.wp, 'n'), nn = need(n.date, n.wp, 'n');
-      return `<div class="ad-no"><div class="ad-nh">${G.wps.length > 1 ? `<img src="${A.logo(n.wp)}" alt=""><b>${esc(n.wp)}</b>` : ''}<span class="${l ? 'red' : ''}">${inn.length + gs.length}${nn != null ? '/' + nn : ''}명</span>${n.id && yes.length && n.date >= A.today() ? `<button class="btn sm hit${inn.length ? '' : ' ink'}" data-nfix="${n.id}">확정</button>` : ''}<button class="more" data-nmore="${n.date}|${esc(n.wp)}|${n.id || ''}" aria-label="${A.fmtShort(n.date)} ${esc(n.wp)} 야간 메뉴">${I.more}</button></div>
+    const one = n => { const inn = G.people.filter(p => G.night[p.id + '|' + n.date] === n.wp), gs = ((G.info[n.date + '|' + n.wp].night || {}).members || []).filter(m => m.staffId == null && !m.short), yes = G.people.filter(p => G.npref[`${p.id}|${n.date}|${n.wp}`] === '가능' && G.night[p.id + '|' + n.date] !== n.wp), l = lackCls(n.date, n.wp, 'n'), nn = need(n.date, n.wp, 'n'), no = G.people.filter(p => G.npref[`${p.id}|${n.date}|${n.wp}`] === '불가능').length;
+      return `<div class="ad-no"><div class="ad-nh">${G.wps.length > 1 ? `<img src="${A.logo(n.wp)}" alt=""><b>${esc(n.wp)}</b>` : ''}<span class="${l ? 'red' : ''}">${inn.length + gs.length}${nn != null ? '/' + nn : ''}명</span>${no ? `<small>불가능 ${no}</small>` : ''}${n.id && yes.length && n.date >= A.today() ? `<button class="btn sm hit${inn.length ? '' : ' ink'}" data-nfix="${n.id}">확정</button>` : ''}<button class="more" data-nmore="${n.date}|${esc(n.wp)}|${n.id || ''}" aria-label="${A.fmtShort(n.date)} ${esc(n.wp)} 야간 메뉴">${I.more}</button></div>
         <div class="ad-chips">${inn.map(p => `<span class="ad-chip in ro">${esc(p.name)}</span>`).join('')}${gs.map(g => `<span class="ad-chip g">${esc(g.name)}<small>게스트</small></span>`).join('')}${n.date >= A.today() || !inn.length ? yes.map(p => `<button class="ad-chip" data-nput="${p.id}|${n.date}|${esc(n.wp)}" aria-label="${esc(p.name)}님 야간에 넣기">${esc(p.name)}${I.plus}</button>`).join('') : ''}</div></div>`; };
     return `<div class="ad-nl">${days.map(ds => `<div class="ad-day${ds < A.today() ? ' past' : ''}">${D.dateBox(ds)}<div class="ad-nos">${by[ds].map(one).join('')}</div></div>`).join('') || '<p class="tl-none">야간 일정이 없어요</p>'}</div>`;
   }
@@ -346,7 +350,8 @@
   function tools() {
     const w = D.wide(), b = (k, t, ic = '') => `<button class="btn sm hit" data-tl="${k}">${ic}${t}</button>`;
     if (view === 'grid') return `${w ? brushBar() : ''}<div class="ad-tr2">${b('auto', '희망대로 채우기')}<button class="btn sm hit icon" data-undo aria-label="되돌리기" title="되돌리기"${undoStack.length ? '' : ' disabled'}>${I.undo}</button><button class="btn sm hit icon" data-tl="more" aria-label="더 보기">${I.more}</button></div>`;
-    if (view === 'cal') return w && G.wps.length > 1 ? `<div class="ad-brs">${G.wps.map(x => `<button class="ad-br${x === store ? ' on' : ''}" data-sto="${esc(x)}" aria-pressed="${x === store}"><img src="${A.logo(x)}" alt="">${esc(x)}</button>`).join('')}</div><p class="ad-lg2"><span class="ci">근무</span><span class="cw">희망</span><span class="ca2">상관없음</span></p>` : '';
+    if (view === 'cal' && !w) return '';
+    if (view === 'cal') return G.wps.length > 1 ? `<div class="ad-brs">${G.wps.map(x => `<button class="ad-br${x === store ? ' on' : ''}" data-sto="${esc(x)}" aria-pressed="${x === store}"><img src="${A.logo(x)}" alt="">${esc(x)}</button>`).join('')}</div><p class="ad-lg2"><span class="ci">근무</span><span class="cw">희망</span><span class="ca2">상관없음</span></p>` : '';
     if (view === 'night') return `<div class="ad-tr2">${b('ndow', '요일로 추가')}${b('nadd', '날짜 추가')}</div>`;
     return `<div class="ad-tr2">${b('xls', '엑셀로 받기')}</div>`;
   }
@@ -374,7 +379,7 @@
     r.querySelectorAll('[data-sto]').forEach(b => b.onclick = () => { store = b.dataset.sto; redrawTools(r); drawView(r); });
     const u = r.querySelector('[data-undo]'); if (u) u.onclick = undo;
     r.querySelectorAll('[data-tl]').forEach(b => b.onclick = () => ({ auto: askAuto, xls: excel, nadd: () => X.openNightAdd(G.ym), ndow: () => X.openNightDow(G.ym, G.nq),
-      more: () => popMenu(b, [{ t: `${+A.ymShift(G.ym, -1).slice(5)}월에서 가져오기`, go: askLast }, { t: '엑셀로 받기', go: excel }, { t: '출근표 이미지', go: () => A.exportImg.open() }, { t: '한눈에 보기', go: () => A.go('schedule', { view: 'glance', date: G.ym === A.ymOf(A.today()) ? A.today() : G.ym + '-01' }) }, { t: '제출 표', go: () => A.adminTools.open('matrix', G.ym) }, ...(D.wide() && selDay() ? [{ t: `${md(selDay())} 희망순으로`, go: () => { sort = 'day'; paintAll(); } }] : [])], '더 보기') })[b.dataset.tl]());
+      more: () => popMenu(b, [{ t: `${+A.ymShift(G.ym, -1).slice(5)}월에서 가져오기`, go: askLast }, { t: '엑셀로 받기', go: excel }, { t: '출근표 이미지', go: () => A.exportImg.open() }, { t: '스케줄에서 짜기', go: () => A.go('schedule', { view: 'day', date: G.ym === A.ymOf(A.today()) ? A.today() : G.ym + '-01' }) }, { t: '한눈에 보기', go: () => A.go('schedule', { view: 'glance', date: G.ym === A.ymOf(A.today()) ? A.today() : G.ym + '-01' }) }, { t: '제출 표', go: () => A.adminTools.open('matrix', G.ym) }, { t: '희망 달력', go: () => A.adminTools.open('hopecal', G.ym) }, ...(D.wide() && selDay() ? [{ t: `${md(selDay())} 희망순으로`, go: () => { sort = 'day'; paintAll(); } }] : [])], '더 보기') })[b.dataset.tl]());
     const q = r.querySelector('[data-q]'); if (q) q.oninput = () => { find = q.value.trim(); if (view === 'grid') paintAll(); else drawView(r); };
     const o = r.querySelector('[data-only]'); if (o) o.onclick = () => popMenu(o, [['all', '모두'], ['sent', '제출한 사람'], ['in', '근무 있는 사람'], ...(G.wps.length > 1 ? G.wps.map(w => ['w:' + w, w]) : [])].map(([k, t]) => ({ t, on: only === k, go: () => { only = k; redrawTools(r); drawView(r); } })));
   }

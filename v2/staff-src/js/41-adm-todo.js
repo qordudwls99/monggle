@@ -157,7 +157,7 @@
   // ── 할 일 화면 ──
   const sec = (id, title, aside, body) => body ? `<section class="ad-s" id="ad-${id}"><div class="ad-sh"><h2>${title}</h2>${aside ? `<span>${aside}</span>` : ''}</div>${body}</section>` : '';
   const vacRow = v => { const a = v.apps[0], key = `fill|${v.ds}|${v.wp}|${v.k}`;
-    return `<div class="lrow ad-v" data-key="${esc(key)}"><button class="ad-hit" data-vac aria-label="${esc(D.kindName(v.wp, v.k))} ${v.n}자리 채우기"></button><img class="ad-lg" src="${A.logo(v.wp)}" alt=""><span class="lm"><span class="lt">${esc(D.kindName(v.wp, v.k))}</span><span class="ls">${v.have}${v.need != null ? `/${v.need}` : ''}명${a ? `, ${esc(a.name)}님${v.apps.length > 1 ? ` 외 ${v.apps.length - 1}명` : ''} 신청` : ''}</span></span>${a && v.apps.length === 1 ? `<button class="btn sm hit ink ad-up" data-quick="${a.appId}" aria-label="${esc(a.name)}님 신청 수락">수락</button>` : ''}<b class="ad-n red">${v.n || '부족'}${v.n ? '<small>자리</small>' : ''}</b></div>`; };
+    return `<div class="lrow ad-v" data-key="${esc(key)}"><button class="ad-hit" data-vac aria-label="${esc(D.kindName(v.wp, v.k))} ${v.n}자리 채우기"></button><img class="ad-lg" src="${A.logo(v.wp)}" alt=""><span class="lm"><span class="lt">${esc(D.kindName(v.wp, v.k))} <b class="red">${v.n ? v.n + '자리' : '부족'}</b></span><span class="ls">${a ? `${esc(a.name)}님${v.apps.length > 1 ? ` 외 ${v.apps.length - 1}명` : ''} 신청` : `${v.have}${v.need != null ? `/${v.need}` : ''}명`}</span></span>${a && v.apps.length === 1 ? `<button class="btn ink ad-up" data-quick="${a.appId}" aria-label="${esc(a.name)}님 신청 수락">수락</button>` : `<button class="btn ink ad-up" data-vac tabindex="-1" aria-hidden="true">${a ? '고르기' : '채우기'}</button>`}</div>`; };
   const pill = v => `<button class="ad-pill" data-key="${esc(`fill|${v.ds}|${v.wp}|${v.k}`)}" data-vac><img src="${A.logo(v.wp)}" alt="">${esc(D.kindName(v.wp, v.k))} <b class="red">${v.n || '부족'}</b>${v.apps.length ? `<small>신청 ${v.apps.length}</small>` : ''}</button>`;
   function body(o) {
     const byDay = {}; o.later.forEach(v => (byDay[v.ds] = byDay[v.ds] || []).push(v));
@@ -227,22 +227,32 @@
     const cell = (o, j, n, red) => n ? `<button class="ad-tc${red ? ' red' : ''}" data-brief="${o.id}" data-j="${j}">${n}</button>` : '<span class="ad-tc none">0</span>';
     return `<table class="ad-tb"><thead><tr><th>팀</th><th class="r">오늘 빈자리</th><th class="r">이번 주</th><th class="r">신청과 대타</th><th class="r">잠긴 계정</th><th>다음 달</th><th></th></tr></thead><tbody>${sums.map(o => `<tr data-key="brief|${o.id}"><td><button class="ad-tn" data-brief="${o.id}">${logos(o)}<b>${esc(o.team.name)}</b></button></td><td class="r">${cell(o, 'today', o.todayN, true)}</td><td class="r">${cell(o, 'week', o.laterN)}</td><td class="r">${cell(o, 'reply', o.apps.length + o.swaps.length)}</td><td class="r">${cell(o, 'acct', o.locked.length)}</td><td><button class="ad-tst" data-t="${o.id}" data-j="sched">${stageBar(o)}<span>${o.stage.m}월 ${esc(o.stage.text)}</span>${o.stage.note ? `<em>${esc(o.stage.note)}</em>` : ''}</button></td><td class="r"><button class="more" data-tset="${o.id}" aria-label="${esc(o.team.name)} 설정">${I.more}</button></td></tr>`).join('')}</tbody></table>`;
   }
+  // 매장마다 오늘부터 이레. 칸을 누르면 오른쪽에 그날 나오는 사람과 채울 사람
+  function weekTable() {
+    const days = Array.from({ length: 7 }, (_, i) => D.addDays(A.today(), i)), rows = sums.slice().sort((a, b) => a.id - b.id).flatMap(o => o.wps.flatMap(w => (A.hasNight(w) ? ['d', 'n'] : ['d']).map(k => [w, k])));
+    const cell = (ds, w, k) => { const i = A.store.day(ds, w), n = k === 'n'; if (i.closed || (n && !i.night)) return '<td class="off"></td>';
+      const h = n ? i.night.members.filter(m => !m.short).length : new Set(i.shifts.map(s => s.staffId ?? 'g' + s.name)).size, v = D.vacs(ds, w).find(x => x.k === k), l = v ? v.n : 0, key = `fill|${ds}|${w}|${k}`; if (!h && !l) return '<td class="off"></td>';
+      return `<td><button data-key="${esc(key)}" data-wk class="${l ? 'red' : ''}" aria-label="${A.fmtShort(ds)} ${esc(D.kindName(w, k))} ${h}명${l ? `, 빈자리 ${l}` : ''}">${h}${l ? `<small>-${l}</small>` : ''}</button></td>`; };
+    return `<div class="ad-sh wk7"><h2>출근 예정</h2></div><table class="ad-tb wk7"><thead><tr><th></th>${days.map((ds, i) => `<th class="${dcls(ds)}">${i ? `${dn(ds)} ${dw(ds)}` : '오늘'}</th>`).join('')}</tr></thead><tbody>${rows.map(([w, k]) => `<tr><th scope="row"><span><img class="ad-lg" src="${A.logo(w)}" alt="">${esc(D.kindName(w, k))}</span></th>${days.map(ds => cell(ds, w, k)).join('')}</tr>`).join('')}</tbody></table>`;
+  }
   D.brief = (o, j) => {
     const key = 'brief|' + o.id; mark(key); last = o;
     D.panel(key, o.team.name, box => {
       const x = sums.find(s => s.id === o.id) || o; last = x;
       box.innerHTML = body(x); bind(box, x);
       if (j) { const s = box.querySelector('#ad-' + j); if (s) { s.scrollIntoView({ block: 'start' }); j = null; } }
-    }, { actions: [{ label: '팀 화면으로', onClick: () => jumpTo(o, 'todo') }, { label: '근무표', kind: 'primary', onClick: () => jumpTo(o, 'sched') }] });
+    }, { stay: true, actions: [{ label: '팀 화면으로', onClick: () => jumpTo(o, 'todo') }, { label: '근무표', kind: 'primary', onClick: () => jumpTo(o, 'sched') }] });
   };
   D.pages.teams = {
     async render(box) {
       sums = (await D.summary()).sort((a, b) => a.top.rank - b.top.rank || (b.todayN - a.todayN) || a.id - b.id);
       const w = D.wide(), add = `<button class="btn${w ? '' : ' lg'}" data-tadd>${I.plus}팀 만들기</button>`;
-      box.innerHTML = `<div class="ad-sc" data-keep="teams">${w ? `<header class="ad-h"><h1>모든 팀</h1><span class="ad-h-d">${A.fmt(A.today())}</span>${D.has.addTeam ? add : ''}</header>${teamTable()}` : `${sums.map(sums.length > 2 ? teamLine : teamCard).join('')}${D.has.addTeam ? `<div class="ad-tadd">${add}</div>` : ''}`}</div>`;
+      box.innerHTML = `<div class="ad-sc" data-keep="teams">${w ? `<header class="ad-h"><h1>모든 팀</h1><span class="ad-h-d">${A.fmt(A.today())}</span>${D.has.addTeam ? add : ''}</header>${teamTable()}${sums.length < 6 ? weekTable() : ''}` : `${sums.map(sums.length > 2 ? teamLine : teamCard).join('')}${D.has.addTeam ? `<div class="ad-tadd">${add}</div>` : ''}`}</div>`;
       box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => jumpTo(sums.find(o => o.id === +b.dataset.t), b.dataset.j));
       box.querySelectorAll('[data-brief]').forEach(b => b.onclick = () => D.brief(sums.find(o => o.id === +b.dataset.brief), b.dataset.j));
       box.querySelectorAll('[data-tset]').forEach(b => b.onclick = () => D.teamSet(+b.dataset.tset));
+      box.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => openVac(b));
+      D.sideEmpty = () => { if (sums[0]) D.brief(sums.find(o => last && o.id === last.id) || sums[0]); };
       const ab = box.querySelector('[data-tadd]'); if (ab) ab.onclick = () => D.teamAdd();
     },
     attached() { if (D.wide() && !D.pane() && sums[0]) D.brief(sums[0]); else if (D.sel) mark(D.sel); },

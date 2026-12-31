@@ -1,7 +1,7 @@
 // 지어낸 두 팀으로 관리 화면을 눌러 보는 개발용 서버 (개발 빌드에만 들어가요). ?demo=teams 일 때만 켜져요.
 // 운영 DB 를 전혀 부르지 않아요. 이름 · 매장 · 달이 모두 지어낸 것이고, 고친 것은 새로고침하면 처음으로 돌아가요.
-//   &as=super 최종 관리자 · home 본점 팀 관리자 · new 새 팀 관리자   &teams=5 팀이 늘었을 때   &need=0 본점에 기본 인원이 없을 때
-//   &db=now 새로 더할 서버 함수가 아직 없을 때   &fail=<함수> 그 함수만 실패   &slow=<ms> 느린 서버   &bar=0 역할 바꾸기 줄 숨김
+//   &as=super 최종 관리자 · home 본점 팀 관리자 · new 새 팀 관리자 · crew 본점 직원   &teams=5 팀이 늘었을 때   &need=0 본점에 기본 인원이 없을 때
+//   &db=now 새로 더할 서버 함수가 아직 없을 때   &db=noteam 팀 나누기 전의 DB (as=super 로)   &fail=<함수> 그 함수만 실패   &slow=<ms> 느린 서버   &bar=0 역할 바꾸기 줄 숨김
 // 팀 관리자는 자기 팀 줄만 받아요 (supabase-v2-teams.sql 의 _req_scope 와 같은 규칙). window.__db 로 들여다봐요
 {
   const A = window.App, q = new URLSearchParams(location.search);
@@ -104,7 +104,7 @@
     say(staff.find(s => s.name === '은별').id, 2, '4월 희망 마감', 1500); say(staff.find(s => s.name === '새벽').id, 2, '4월 3일 별빛에 토리님 넣음', 95);
 
     // ── 누구로 볼지 ──
-    const as = q.get('as') || 'super', ME = staff.find(s => s.name === (as === 'new' ? '은별' : as === 'home' ? '가온' : '대표'));
+    const as = q.get('as') || 'super', ME = staff.find(s => s.name === (as === 'new' ? '은별' : as === 'home' ? '가온' : as === 'crew' ? '구슬' : '대표'));
     localStorage.setItem('shift_session', JSON.stringify({ id: ME.id, name: ME.name, is_admin: ME.is_admin, avatar: null, pin: 'tk_demo', pin_temp: false }));
     localStorage.setItem('guide:' + ME.id, JSON.stringify(['pointer', 'submit'])); localStorage.setItem('install_dismiss', '1'); localStorage.setItem('push_ask_dismiss', '1');
     if (!q.has('keep')) { localStorage.removeItem('team:' + ME.id); localStorage.removeItem('adm:' + ME.id); }
@@ -131,10 +131,11 @@
       week_store_view: () => stores.filter(st => week[st.name] && sees(st.team_id)).map(st => ({ workplace: st.name })),
     };
     const DELAY = +q.get('slow') || 0, later = v => new Promise(r => setTimeout(r, DELAY, v));
-    const query = rows => { let lim = 0; const ord = []; const o = {
+    const query = rows => { let lim = 0, rg = null; const ord = []; const o = {
       select: () => o, eq: (k, v) => { rows = rows.filter(r => r[k] === v); return o; }, gte: (k, v) => { rows = rows.filter(r => r[k] >= v); return o; }, lte: (k, v) => { rows = rows.filter(r => r[k] <= v); return o; }, in: (k, v) => { rows = rows.filter(r => v.includes(r[k])); return o; },
-      order: (k, x = {}) => { ord.push([k, x.ascending === false ? -1 : 1]); return o; }, limit: n => { lim = n; return o; },
-      then: (a, b) => later().then(() => { rows = rows.map(r => ({ ...r })).sort((x, y) => { for (const [k, s] of ord) { if (x[k] < y[k]) return -s; if (x[k] > y[k]) return s; } return 0; }); return { data: lim ? rows.slice(0, lim) : rows, error: null, status: 200 }; }).then(a, b) }; return o; };
+      order: (k, x = {}) => { ord.push([k, x.ascending === false ? -1 : 1]); return o; }, limit: n => { lim = n; return o; }, range: (a, b) => { rg = [a, b]; return o; },
+      then: (a, b) => later().then(() => { rows = rows.map(r => ({ ...r })).sort((x, y) => { for (const [k, s] of ord) { if (x[k] < y[k]) return -s; if (x[k] > y[k]) return s; } return 0; }); return { data: (rg ? rows.slice(rg[0], rg[1] + 1) : lim ? rows.slice(0, lim) : rows).slice(0, 1000), error: null, status: 200 }; }).then(a, b) }; return o; };
+    if (q.get('db') === 'noteam') { delete VIEWS.team_view; delete VIEWS.team_month_view; const sv = VIEWS.store_view; VIEWS.store_view = () => sv().filter(s => s.team_id === 1).map(({ team_id, can_edit, ...s }) => s); VIEWS.schedule_status_view = () => team_months.filter(m => m.team_id === 1); VIEWS.submission_answer_view = (f => () => f().filter(a => a.team_id === 1).map(({ team_id, ...a }) => a))(VIEWS.submission_answer_view); }
     A.supa.from = t => VIEWS[t] ? query(VIEWS[t]()) : { select: () => { const e = { error: { code: 'PGRST205', message: 'no view ' + t }, data: null }; const p = Promise.resolve(e); ['eq', 'gte', 'lte', 'order', 'in', 'limit'].forEach(k => { p[k] = () => p; }); return p; } };
 
     // ── 함수 ──
@@ -213,8 +214,9 @@
       admin_add_team: a => { needSuper(); if (teams.some(t => t.name === a.p_name)) err('이미 쓰는 이름이나 주소예요'); const id = Math.max(...teams.map(t => t.id)) + 1; teams.push({ id, name: a.p_name, is_home: false, slug: null, title: null, og_text: null, og_image: null, icon_url: null, on_home: false, month_default_public: false }); return id; },
       admin_add_store: a => { needSuper(); if (stores.some(s => s.name === a.p_name)) err('이미 있는 매장이에요'); stores.push({ name: a.p_name, code: 'demo-n' + stores.length, floor: null, sort: 200 + stores.length, color: a.p_color || '#4b5563', instagram: null, logo_url: null, night: false, hidden: true, team_id: a.p_team }); },
     };
-    const OLD = q.get('db') === 'now', FAIL = q.get('fail');
+    const OLD = ['now', 'noteam'].includes(q.get('db')), FAIL = q.get('fail');
     A.supa.rpc = (fn, a = {}) => later().then(() => {
+      if (q.get('db') === 'noteam') a = { p_team: 1, ...a };
       (window.__calls = window.__calls || []).push({ fn, args: { ...a, p_pin: undefined } });
       if (fn === FAIL) return { data: null, error: { message: 'P0001: 저장하지 못했어요' }, status: 400 };
       const f = FN[fn] || (!OLD && NEW[fn]);

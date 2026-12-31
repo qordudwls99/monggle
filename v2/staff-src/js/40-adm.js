@@ -68,10 +68,10 @@
 
   // ── 넓은 화면의 오른쪽 칸 / 휴대폰의 시트 ── draw(box, api). api.close() · api.redraw()
   let pane = null;
-  D.panel = (key, title, draw, { actions = [], onClose } = {}) => {
+  D.panel = (key, title, draw, { actions = [], onClose, stay } = {}) => {
     if (wide()) {
       const host = document.querySelector('#screen .ad-side'); if (!host) return null;
-      pane = { key, title, draw, actions, onClose }; D.sel = key;
+      pane = { key, title, draw, actions, onClose, stay }; D.sel = key;
       paintPane(host); return pane;
     }
     let api;
@@ -79,10 +79,10 @@
     pane = { key, sheet: s, redraw: api.redraw }; api.redraw(); return pane;
   };
   function paintPane(host) {
-    const p = pane; host.innerHTML = `<div class="ad-side-h"><h2>${esc(p.title)}</h2>${p.actions.length ? '' : ''}<button class="ad-px" data-px aria-label="닫기">${I.x}</button></div><div class="ad-side-b" data-keep="side"><div class="ad-pn"></div></div>${p.actions.length ? `<div class="ad-side-a">${p.actions.map((a, i) => `<button class="btn ${a.kind || ''}" data-pa="${i}">${esc(a.label)}</button>`).join('')}</div>` : ''}`;
+    const p = pane; host.innerHTML = `<div class="ad-side-h"><h2>${esc(p.title)}</h2>${p.stay ? '' : `<button class="ad-px" data-px aria-label="닫기">${I.x}</button>`}</div><div class="ad-side-b" data-keep="side"><div class="ad-pn"></div></div>${p.actions.length ? `<div class="ad-side-a">${p.actions.map((a, i) => `<button class="btn ${a.kind || ''}" data-pa="${i}">${esc(a.label)}</button>`).join('')}</div>` : ''}`;
     host.classList.add('open');
     const api = { el: host, box: host.querySelector('.ad-pn'), redraw: () => p.draw(host.querySelector('.ad-pn'), api), close: () => { pane = null; D.sel = null; host.innerHTML = ''; host.classList.remove('open'); D.mark(null); if (p.onClose) p.onClose(); if (D.sideEmpty) D.sideEmpty(host); } };
-    p.redraw = api.redraw; host.querySelector('[data-px]').onclick = api.close;
+    p.redraw = api.redraw; const px = host.querySelector('[data-px]'); if (px) px.onclick = api.close;
     host.querySelectorAll('[data-pa]').forEach(b => b.onclick = () => { const a = p.actions[+b.dataset.pa]; if (a.onClick) a.onClick(api.close, host); });
     api.redraw();
   }
@@ -105,7 +105,9 @@
   const answersC = {};
   async function allAnswers(ym, fresh) {                                       // 볼 수 있는 모든 팀의 답. 30초 기억
     const c = answersC[ym]; if (!fresh && c && Date.now() - c.at < 30000) return c.p;
-    const p = (async () => { const { data, error } = await A.supa.from('submission_answer_view').select('*').eq('ym', ym); if (error) { delete answersC[ym]; return []; } return data || []; })();
+    const p = (async () => { const out = [], N = 1000;                          // 한 번에 주는 줄 수에 끝이 있어서 나눠 읽어요 (백 명이면 한 달에 삼천 줄)
+      for (let i = 0; i < 30; i++) { const { data, error } = await A.supa.from('submission_answer_view').select('*').eq('ym', ym).order('staff_id').order('qkey').range(i * N, i * N + N - 1); if (error) { delete answersC[ym]; return out; } out.push(...(data || [])); if (!data || data.length < N) break; }
+      return out; })();
     answersC[ym] = { at: Date.now(), p }; return p;
   }
   const forget = () => { Object.keys(answersC).forEach(k => delete answersC[k]); };

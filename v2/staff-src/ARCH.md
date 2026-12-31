@@ -42,7 +42,7 @@ v2/
 | `20-swap.js`, `21-mine.js` | 대타 board with comments; 내 근무 |
 | `22-bell.js`, `23-account.js` | bell sheet (admin derived items + personal notifications); 내 정보 (photo crop/upload, MateYou photo, IG, MateYou link row, PIN, push, logout) |
 | `30-submit.js` | 시프트 제출 |
-| `31-admin.js` | 관리: month status (submit open/close, publish), night questions with tallies (shown as 야간 일정; delete confirm names the date and store and counts the answers it removes, no name list), submission status, staff management (no add staff since 2026-11-09: new staff join via MateYou), 근무 추가 form, bulk temp PIN |
+| `31-admin.js` | sheets and writes of 관리 (since 2026-12-31 the screens are drawn by `40`–`43`, which call them through `A.adminActs`): month status (submit open/close, publish), night questions with tallies (shown as 야간 일정; delete confirm names the date and store and counts the answers it removes, no name list), submission status, staff management (no add staff since 2026-11-09: new staff join via MateYou), 근무 추가 form, bulk temp PIN |
 | `32-admin-tools.js` | builder matrix, submission matrix, hope calendar, 근무일수, 야간 list, per-person answers, 희망자 배정 sheet |
 | `33-export.js` | 출근표 이미지 for everyone (admin menu and the 월간 button): 2주 per store, 1주 and 1일 combined, story and post |
 | `34-guest.js` | guest → staff conversion |
@@ -381,3 +381,12 @@ The user asked for this: a person typed in by name (because they aren't in the s
 - **Self-refresh** (`25-fresh.js`): an open staff page reloads when `staff.html` has a new ETag or when teams appear in the DB. It checks on return and every 3 minutes, and waits while a sheet is open, a submission is being picked, text is being typed or the screen was touched in the last 20 seconds.
 - **Weekly headcount and teams:** `supabase-v2-teams.sql` redefines who may read and change it. Guests get `rest_day_view` and `week_store_view` for the stores their address shows; `staff_day_plan` returns only stores of the caller's teams, and unpublished months only to that team's admins (`_store_month`); `apply_open_slot` answers another team's store, an unknown store and an unpublished month alike. The counting (`_day_plan`, `_rest_day`) and the block trigger have no team rule of their own. Order in the DB: store-week, private-reads, teams. Do not run an earlier file again after a later one.
 - **Picks survive a reload:** 제출 keeps what is being picked in `sessionStorage.submit_picks`. When teams first appear, picks made before are moved to the home team without the choices for stores that left it.
+
+## Admin screens (2026-12-31, `40-adm.js` … `43-adm-people.js`, `css/40-adm.css`)
+- **Shape:** 할 일 (daily work, finished in place) plus a workbench (근무표). One column on phones; menu, main and side pane from 1024px. `A.adm.panel(key, title, draw)` opens the side pane when wide and a sheet on phones; never open a sheet for something the pane can hold.
+- **Scope:** `A.adm.isAll()` is 모든 팀, only for a 종합 관리자 with two or more teams. Creating a team, moving a store and choosing admins exist only there. A team admin with one team sees no team name, switch or lock: things they lack are absent, not disabled.
+- **Counting:** `A.adm.summary()` works out each team's vacancies, requests, month stage and the one most urgent thing (`topOf`). It reads `A.store.day`, so weekly headcount and hand-made slots are already included.
+- **Grid (`42`):** state lives in `G`; edits paint at once, queue for 0.4s, then save. With `admin_set_assignments` it is one call; without it, one call per cell. A failed save re-reads the month. Leaving the month or publishing flushes first.
+- **New server functions** are probed once (`probe`); while they are missing the related buttons and the 기록 menu do not render. Design: `~/orca/artifacts/moetable-admin-1231/design.md`. Nothing is in SQL yet.
+- **Answers** are read in pages of 1,000 (`allAnswers`); a 105-person month has about 3,000 rows. `store.answers()` still reads once.
+- **Dev:** `?demo=teams&as=super|home|new|crew` runs on two invented teams in memory (`dev/teams-demo.js`), never the live DB. `&teams=5`, `&need=0`, `&db=now` (new functions missing), `&db=noteam` (before the team split), `&fail=<rpc>`, `&slow=<ms>`, `&bar=0`.
