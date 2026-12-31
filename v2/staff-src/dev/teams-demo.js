@@ -34,6 +34,7 @@
     newbies.forEach(n => pool.splice(pool.indexOf(n), 1));
     pool.slice(0, 101).forEach((n, i) => addStaff(n, 1, 'staff', { has_pin: i % 11 !== 5, locked: i === 23 || i === 71 }));
     newbies.forEach((n, i) => addStaff(n, 2, i < 2 ? 'admin' : 'staff', { mateyou: i % 3 !== 1 }));
+    [['가핀만', {}], ['가메이트유만', { has_pin: false, mateyou: true }], ['가둘다', { mateyou: true }], ['가둘다없음', { has_pin: false }], ['가잠김', { locked: true }]].forEach(([n, o]) => q.get('login') === '1' && addStaff(n, 2, 'staff', { has_pin: true, mateyou: false, ...o }));   // &login=1 로그인 방법 다섯 경우
     const both = staff.find(s => s.name === pool[4]); members.push({ team_id: 2, staff_id: both.id, role: 'staff' });       // 두 팀에서 일하는 사람 하나
     addStaff('봄날', null, 'staff', { waiting: true, mateyou: true }); addStaff('소나기', null, 'staff', { waiting: true, mateyou: true });
     const extra = Math.max(0, (+q.get('teams') || 2) - 2);
