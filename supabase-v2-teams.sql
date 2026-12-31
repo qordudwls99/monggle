@@ -1507,7 +1507,6 @@ begin
   return n;
 end; $function$;
 
--- 종합 관리자로 올릴 때도 같아요: 예전 팀 관리자가 아는 PIN 이나 붙여 둔 메이트유로 모든 팀이 열리면 안 돼요. 임시 PIN 을 돌려줘요
 drop function if exists public.admin_set_role(bigint, text, bigint, boolean);
 create or replace function public.admin_set_role(p_admin_id bigint, p_pin text, p_target_id bigint, p_is_admin boolean)
 returns text

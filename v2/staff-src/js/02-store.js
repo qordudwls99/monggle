@@ -127,11 +127,10 @@
       if (storesP !== p) return storesP;
       A.weekStores = new Set((wk && Array.isArray(wk.data) ? wk.data : []).map(x => x.workplace));   // 요일표를 쓰는 매장
       if (!r.error && t && !t.error) { A.setTeams(t.data || []); A.setStores(r.data || [], true, gs); return true; }   // 팀이 없는 사람은 둘 다 비어요
-      if (!r.error && !missing(t)) { storesP = null; return false; }
+      if (r.error ? !missing(r) : !missing(t)) { storesP = null; return false; }   // 잠깐 못 읽은 것이면 지금 팀과 매장을 그대로 두고 다음에 다시 읽어요
       A.setTeams(null);
       if (r.error || !(r.data || []).length) {
-        // 뷰가 아직 없는 DB 면 원래 세 매장. 잠깐 못 읽은 것이면 지금 목록을 그대로 두고 다음에 다시 읽어요
-        if (!r.error || missing(r)) A.setStores(null); else storesP = null;
+        A.setStores(null);                                                      // 뷰가 아직 없는 DB 면 원래 세 매장
         return false;
       }
       A.setStores(r.data, true);
@@ -293,7 +292,7 @@
     q = st === 'open' ? q.order('work_date').order('start_time') : q.order('created_at', { ascending: false });
     if (limit) q = q.limit(limit);
     const { data, error } = await q;
-    if (error) { failToast(); return []; }
+    if (error) { failToast(); return Object.assign([], { failed: true }); }
     return (data || []).map(toSwap);
   }
   // 댓글: {요청 id: [댓글…]} (오래된 순)
@@ -339,7 +338,7 @@
   // 야간 문항: 날짜 → sort → id 순
   async function nightQuestions(ym) {
     const { data, error } = await A.supa.from('submission_night_view').select('*').eq('ym', ym);
-    if (error) { failToast(); return []; }
+    if (error) { failToast(); return Object.assign([], { failed: true }); }
     return (data || []).filter(n => A.inCurrent(n.workplace)).map(n => ({ id: n.id, ym: n.ym, label: n.label || '', sort: n.sort, wp: n.workplace, date: n.work_date, hours: n.hours || '' }))
       .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.sort - b.sort) || (a.id - b.id));
   }

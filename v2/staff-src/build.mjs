@@ -57,6 +57,7 @@ for (const f of jsFiles) {
   if (DEV && f === '01-api.js') {
     if (!existsSync(join(SRC, 'dev', 'harness.js'))) fail('dev/harness.js missing');
     entries.push({ name: 'dev/harness.js', text: read(join('dev', 'harness.js')) });
+    entries.push({ name: 'dev/teams-demo.js', text: read(join('dev', 'teams-demo.js')) });   // 지어낸 두 팀 (?demo=teams)
   }
 }
 if (DEV && !entries.some(e => e.name === 'dev/harness.js')) fail('js/01-api.js missing, nowhere to inject the harness');
