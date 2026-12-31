@@ -7,7 +7,8 @@
   const role = s => s.is_admin ? (A.teamsLive ? '종합 관리자' : '관리자') : D.isAll() ? (A.teams().some(t => A.store.roleIn(s, t.id) === 'admin') ? '팀 관리자' : '') : A.store.roleIn(s) === 'admin' ? '팀 관리자' : '';
   const login = s => s.locked ? '잠김' : s.has_pin === false ? 'PIN 없음' : '';
   const teamsOf = s => A.teams().filter(t => A.store.roleIn(s, t.id)).map(t => t.name).join(', ') || '팀 없음';
-  const TABS = [['all', '전체', () => true], ['need', '확인 필요', s => X.need(s)], ['nomy', '메이트유 미연결', s => s.mateyou === false], ['admin', '관리자', s => !!role(s)], ['none', '팀 없음', s => D.isAll() && A.teamsLive && !(s.teams || []).length && !s.is_admin]];
+  const TABS = [['all', '전체', () => true], ['need', '확인 필요', s => X.need(s)], ['nomy', '메이트유 미연결', s => s.mateyou === false], ['admin', '관리자', s => !!role(s)], ['none', '팀 없음', s => D.isAll() && A.teamsLive && !(s.teams || []).length && !s.is_admin], ['gone', '퇴사', () => false]];
+  let from = {};                                                                // 퇴사한 사람이 있던 팀: 번호 → [팀 번호]
   async function days() {                                                       // 이번 달 근무일 (팀 화면에서만)
     load = {}; if (D.isAll()) return; const ym = A.ymOf(A.today()), l = D.daysOf(ym); if (!await A.store.ensure(l[0], l[l.length - 1])) { load = null; return; }   // 못 읽은 것은 「근무 없음」이 아니에요
     l.forEach(ds => D.storesOf(A.teamId()).forEach(w => { const i = A.store.day(ds, w), add = id => { if (id != null) (load[id] = load[id] || new Set()).add(ds); }; i.shifts.forEach(s => add(s.staffId)); if (i.night) i.night.members.forEach(m => add(m.staffId)); }));
@@ -15,20 +16,22 @@
   const n = s => !load ? '' : load[s.id] ? load[s.id].size : 0;
   const everyone = () => D.isAll() ? A.store.everyone() : A.store.staff();
   function list() {
-    const f = TABS.find(t => t[0] === tab)[2], l = everyone().filter(s => f(s) && A.nameHit(s.name, q)), name = (a, b) => coll.compare(String(a.name), String(b.name));
+    const f = TABS.find(t => t[0] === tab)[2], l = (tab === 'gone' ? A.store.gone() : everyone().filter(f)).filter(s => A.nameHit(s.name, q)), name = (a, b) => coll.compare(String(a.name), String(b.name));
     return l.sort(by === 'days' ? (a, b) => n(b) - n(a) || name(a, b) : by === 'team' ? (a, b) => coll.compare(teamsOf(a), teamsOf(b)) || name(a, b) : name);
   }
   function tableHtml(l) {
     const all = D.isAll(), th = (k, t, c = '') => `<th class="${c}"${by === k ? ' aria-sort="ascending"' : ''}><button data-by="${k}">${t}${by === k ? I.down : ''}</button></th>`;
     return `<table class="ad-tb ppl"><thead><tr><th class="ck"><input type="checkbox" data-all aria-label="모두 고르기"${l.length && l.every(s => picked.has(s.id)) ? ' checked' : ''}></th>${th('name', '이름')}${all ? th('team', '팀') : ''}<th>역할</th><th>메이트유</th><th>로그인</th>${all ? '' : th('days', '이달 근무', 'r')}</tr></thead><tbody>${l.map(s => `<tr data-key="st|${s.id}" data-st="${s.id}"><td class="ck"><input type="checkbox" data-ck="${s.id}" aria-label="${esc(s.name)}님 고르기"${picked.has(s.id) ? ' checked' : ''}></td><td><button class="ad-pn1">${A.avatar(s)}<b>${esc(s.name)}</b></button></td>${all ? `<td>${esc(teamsOf(s))}</td>` : ''}<td>${role(s) || '직원'}</td><td>${s.mateyou === true ? '연결' : s.mateyou === false ? '<span class="dim">미연결</span>' : ''}</td><td>${login(s) ? `<span class="${s.locked ? 'red' : ''}">${login(s)}</span>${s.locked ? `<button class="btn sm hit" data-ul="${s.id}">풀기</button>` : ''}` : ''}</td>${all ? '' : `<td class="r">${n(s) ? n(s) + '일' : '-'}</td>`}</tr>`).join('')}</tbody></table>`;
   }
+  const goneHtml = l => l.map(s => `<div class="lrow ad-ac ad-gn"><button class="ad-hit" data-gone="${s.id}" aria-label="${esc(s.name)}님"></button>${A.avatar(s)}<span class="lm"><span class="lt">${esc(s.name)}</span><span class="ls">${(from[s.id] || []).map(t => esc((A.teamRow(t) || {}).name || '')).join(', ')}</span></span><button class="btn sm hit ad-up" data-re="${s.id}" aria-label="${esc(s.name)}님을 다시 넣기">다시 넣기</button></div>`).join('');
   const rowsHtml = l => l.map(s => `<div class="lrow ad-pr${picked.has(s.id) ? ' on' : ''}">${picking ? `<input type="checkbox" data-ck="${s.id}" aria-label="${esc(s.name)}님 고르기"${picked.has(s.id) ? ' checked' : ''}>` : ''}<button class="ad-hit" data-st="${s.id}" aria-label="${esc(s.name)}님"></button>${A.avatar(s)}<span class="lm"><span class="lt">${esc(s.name)}</span><span class="ls">${[D.isAll() ? esc(teamsOf(s)) : '', role(s), s.mateyou === false ? '메이트유 미연결' : ''].filter(Boolean).join(', ') || (n(s) ? `이달 ${n(s)}일` : load ? '이달 근무 없음' : '')}</span></span>${s.locked ? `<button class="btn sm hit ad-up" data-ul="${s.id}" aria-label="${esc(s.name)}님 잠금 풀기">잠금 풀기</button>` : login(s) ? `<span class="tag soft">${login(s)}</span>` : ''}</div>`).join('');
   let picking = false;
   D.pages.people = {
     async render(box) {
       const s = me(); await A.store.directory({ fresh: true }); await days();
       const wait = A.teamsLive ? await A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [];
-      const w = D.wide(), ev = everyone(), cnt = Object.fromEntries(TABS.map(([k, , f]) => [k, ev.filter(f).length])); if (!cnt[tab]) tab = 'all';
+      const w = D.wide(), ev = everyone(), cnt = Object.fromEntries(TABS.map(([k, , f]) => [k, k === 'gone' ? (D.isAll() ? A.store.gone().length : 0) : ev.filter(f).length])); if (!cnt[tab]) tab = 'all';
+      if (cnt.gone) { from = {}; (await Promise.all(A.teams().map(t => A.api.direct('admin_removed', { p_admin_id: s.id, p_pin: s.pin, p_team: t.id }).then(r => (r.data || []).forEach(x => (from[x.id] = from[x.id] || []).push(t.id)))))); }
       const linked = ev.filter(x => x.mateyou === true).length, known = ev.filter(x => typeof x.mateyou === 'boolean').length;
       const btns = `${D.isAll() ? '' : `<button class="btn${w ? '' : ' sm hit'}" data-add>${I.plus}직원 추가</button>`}<button class="btn${w ? '' : ' sm hit'} icon" data-menu aria-label="더 보기">${I.more}</button>`;
       box.innerHTML = `<div class="ad-sc" data-keep="ppl"><header class="ad-h"><h1>직원 <span>${ev.length}</span></h1>${known ? `<span class="ad-h-d">메이트유 연결 ${Math.floor(linked * 100 / known)}%</span>` : '<span class="ad-h-d"></span>'}${btns}</header>
@@ -37,8 +40,12 @@
         <div class="ad-fl2"><input class="fld" type="search" data-q placeholder="이름, 초성 검색" aria-label="직원 이름 찾기" autocomplete="off" value="${esc(q)}">${w ? '' : `<button class="btn sm hit" data-pick>${picking ? '고르기 끝' : '여럿 고르기'}</button>`}</div><div data-body></div></div><div class="ad-sel" hidden></div>`;
       const body = box.querySelector('[data-body]'), bar = box.querySelector('.ad-sel');
       const draw = () => {
-        const l = list(), CUT = 40, cut = !more && !q && l.length > CUT + 5; body.innerHTML = (w ? tableHtml(cut ? l.slice(0, CUT) : l) : rowsHtml(cut ? l.slice(0, CUT) : l)) + (cut ? `<button class="btn ad-more" data-more>나머지 ${l.length - CUT}명</button>` : '') || '<p class="tl-none">검색 결과가 없어요</p>';
+        const l = list(), CUT = 40, cut = !more && !q && l.length > CUT + 5; body.innerHTML = (tab === 'gone' ? goneHtml(cut ? l.slice(0, CUT) : l) : w ? tableHtml(cut ? l.slice(0, CUT) : l) : rowsHtml(cut ? l.slice(0, CUT) : l)) + (cut ? `<button class="btn ad-more" data-more>나머지 ${l.length - CUT}명</button>` : '') || '<p class="tl-none">검색 결과가 없어요</p>';
         if (!l.length) body.innerHTML = '<p class="tl-none">검색 결과가 없어요</p>';
+        const pb = box.querySelector('[data-pick]'); if (pb) pb.hidden = tab === 'gone';
+        const gp = id => A.store.gone().find(x => String(x.id) === id);
+        body.querySelectorAll('[data-gone]').forEach(b => b.onclick = () => { const p = gp(b.dataset.gone); X.openGone(p, from[p.id] || []); });
+        body.querySelectorAll('[data-re]').forEach(b => b.onclick = () => X.withBusy(b, () => { const p = gp(b.dataset.re); return X.rejoin(p, from[p.id] || []); }));
         const m = body.querySelector('[data-more]'); if (m) m.onclick = () => { more = true; draw(); };
         body.querySelectorAll('[data-by]').forEach(b => b.onclick = () => { by = b.dataset.by; draw(); });
         body.querySelectorAll('[data-ck]').forEach(c => c.onclick = e => { e.stopPropagation(); const id = everyone().find(x => String(x.id) === c.dataset.ck).id; if (c.checked) picked.add(id); else picked.delete(id); selBar(); const a = body.querySelector('[data-all]'); if (a) a.checked = l.every(x => picked.has(x.id)); });
@@ -79,7 +86,7 @@
   async function bulk(k, l) {
     if (k === 'note') { notice(l); return; }
     if (k === 'unlock') { const x = l.filter(p => p.locked); if (!await A.confirm({ title: `${x.length}명의 잠금을 풀까요?`, ok: '잠금 풀기' })) return; await each(x, p => A.api.rpc('admin_unlock_staff', { p_admin_id: me().id, p_target_id: Number(p.id) }, { quiet: true })); return; }
-    if (k === 'out') { if (!await A.confirm({ title: `${l.length}명을 팀에서 뺄까요?`, text: '오늘부터의 근무는 빈 자리가 돼요.', ok: '빼기', danger: true })) return; await each(l, p => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: A.teamId(), p_target_id: Number(p.id), p_role: 'none' }, { quiet: true })); return; }
+    if (k === 'out') { if (!await A.confirm({ title: `${l.length}명을 팀에서 뺄까요?`, text: X.OUT, ok: '빼기', danger: true })) return; await each(l, p => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: A.teamId(), p_target_id: Number(p.id), p_role: 'none' }, { quiet: true })); return; }
     const ts = A.teams().filter(t => D.isAll() || t.id !== A.teamId());
     A.sheet({ title: '어느 팀에 넣을까요?', html: `<div class="menu-list">${ts.map(t => `<button class="menu-row" data-t="${t.id}">${esc(t.name)}${I.chev}</button>`).join('')}</div>`, onOpen: (el, close) => el.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => {
       close(); const t = ts.find(x => String(x.id) === b.dataset.t), x = l.filter(p => !A.store.roleIn(p, t.id)); if (!x.length) { A.toast('이미 모두 그 팀이에요'); return; }
@@ -115,7 +122,7 @@
     grid: `${ym} 근무 ${b.c}칸 바꿈`, grid_undo: `${ym} 근무 ${b.c}칸 되돌림`, app_ok: `${at} ${who} 신청 수락`, app_no: `${at} ${who} 신청 거절`, swap_del: `${at} ${who} 대타 글 내림`, comment_del: `${at} ${who} 댓글 지움`,
     publish: `${ym} 근무표 공개`, unpublish: `${ym} 근무표 비공개로`, submit_on: `${ym} 희망 받기`, submit_off: `${ym} 희망 마감`, submit_until: b.d ? `${ym} 희망 마감일 ${md}` : `${ym} 희망 마감일 지움`, remind: `${ym} 희망 미제출 ${b.c}명에게 알림`, remind_link: `메이트유 미연결 ${b.c}명에게 알림`, notice: `${b.c}명에게 공지: ${b.b || ''}`,
     staff_add: `${who} 추가`, staff_del: `${who} 삭제`, rename: `${b.from}님 이름을 ${b.n}으로`, ig: `${who} 인스타그램 바꿈`, unlock: `${who} 잠금 풀기`, pin_reset: `${who} 임시 PIN 만듦`, pin_set: `${who} PIN 정함`, default_pin: `PIN 없는 ${b.c}명 임시 PIN`,
-    member_in: `${who} 팀에 넣음`, member_out: `${who} 팀에서 뺌`, member_admin: `${who} 팀 관리자로`, member_staff: `${who} 직원으로`, super_on: `${who} 종합 관리자로`, super_off: `${who} 종합 관리자에서 뺌`,
+    member_in: `${who} 팀에 넣음`, member_out: `${who} 팀에서 뺌`, leave: `${who} 퇴사 처리`, member_admin: `${who} 팀 관리자로`, member_staff: `${who} 직원으로`, super_on: `${who} 종합 관리자로`, super_off: `${who} 종합 관리자에서 뺌`,
     store_add: `${b.wp} 매장 만듦`, store_del: `${b.wp} 매장 지움`, store_in: `${b.wp} 매장 들어옴`, store_gone: `${b.wp} 매장 나감`, store_hide: `${b.wp} 가리기`, store_show: `${b.wp} 보이기`, store_edit: `${b.wp} 정보 고침`, store_week: `${b.wp} 기본 인원 바꿈`, team_add: '팀 만듦', team_edit: '팀 정보 고침' }; };
   let logs = [], logEnd = false;
   D.pages.log = {

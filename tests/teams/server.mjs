@@ -31,6 +31,10 @@ is('두 팀 직원, 옛 화면 → 기본 팀', await push('dual', { to: 'admins
 is('새 팀 직원, 옛 화면 → 새 팀', await push('t2Staff', { to: 'admins' }), 'TMK관리,총괄');
 is('남의 팀 근무 번호 → 안 감', await push('homeStaff', { to: 'admins', shift_id: X.t2.shift }), ''); is('없는 번호 → 안 감', await push('homeStaff', { to: 'admins', shift_id: 999999 }), ''); is('팀 없는 사람 → 안 감', await push('waiting', { to: 'admins' }), '');
 is('댓글: 우리 팀 글', await push('homeStaff', { request_id: X.home.req, body: 'a' }), 'HMK사람'); is('댓글: 남의 팀 글', await push('homeStaff', { request_id: X.t2.req, body: 'a' }), '');
+{ const c = id => ps(DB, `insert into swap_comments(request_id, author_id, body) values (${X.home.req}, ${id}, 'x')`), say = () => push('homeAdmin', { request_id: X.home.req, body: 'a' }); c(4); c(6); c(1); is('댓글: 쓴 사람들', await say(), 'HMK사람,HMK직원,두팀,총괄');
+  ps(DB, `select admin_set_member(1,'tk_super',${X.home.team},4,'none')`); is('댓글: 퇴사한 사람에게는 안 감', await say(), 'HMK사람,두팀,총괄'); ps(DB, `select admin_set_member(1,'tk_super',${X.home.team},6,'none')`); is('댓글: 그 팀에서만 빠진 사람에게도 안 감', await say(), 'HMK사람,총괄');
+  is('퇴사한 사람의 켜 둔 로그인으로는 아무에게도 안 감', await push('homeStaff', { to: 'admins' }), ''); is('퇴사한 사람의 댓글 알림', await push('homeStaff', { request_id: X.home.req, body: 'a' }), '');
+  for (const id of [4, 6]) ps(DB, `select admin_set_member(1,'tk_super',${X.home.team},${id},'staff')`); is('댓글: 다시 넣으면 다시 감', await say(), 'HMK사람,HMK직원,두팀,총괄'); }
 ps(DB, `select admin_set_published(3,'tk_t2Admin','2027-02',true)`); ps(DB, `select admin_set_published(2,'tk_homeAdmin','2027-02',true)`);
 is('본점 관리자가 새 팀 공개 알림을 못 보냄', await push('homeAdmin', { event: 'published', ym: '2027-02', team: X.t2.team }), '');
 { const r = await push('t2Admin', { event: 'published', ym: '2027-02', team: X.t2.team }); ok('새 팀 공개 → 새 팀만', /TMK직원/.test(r.to) && /두팀/.test(r.to) && !/HMK|총괄/.test(r.to), r.to); }

@@ -14,6 +14,7 @@
 
 begin;
 set local lock_timeout = '5s';
+do $do$ begin if to_regprocedure('public._left(staff)') is not null then raise exception '퇴사 처리(supabase-v2-leave.sql)가 들어가 있어요. 이 파일을 다시 넣으면 막은 것이 풀려요. supabase-v2-leave-rollback.sql 을 먼저 넣어 주세요'; end if; end $do$;
 do $do$ begin
   if to_regclass('public.stores') is null then raise exception 'supabase-v2-stores.sql 을 먼저 넣어 주세요'; end if;
   if to_regprocedure('public._open_until()') is null then raise exception 'supabase-v2-private-reads.sql 을 먼저 넣어 주세요'; end if;

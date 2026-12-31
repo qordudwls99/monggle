@@ -11,6 +11,7 @@
 -- 되돌리기: supabase-v2-admin-rollback.sql. 다섯 기능을 한 트랜잭션으로 넣고 빼요. 여러 번 돌려도 같아요
 begin;
 set local lock_timeout = '5s';   -- 누가 쓰는 중이면 기다리다 멈춰요. 바뀐 것 없이 끝나니 다시 넣으면 돼요
+do $do$ begin if to_regprocedure('public._left(staff)') is not null then raise exception '퇴사 처리(supabase-v2-leave.sql)가 들어가 있어요. 이 파일을 다시 넣으면 막은 것이 풀려요. supabase-v2-leave-rollback.sql 을 먼저 넣어 주세요'; end if; end $do$;
 do $do$
 begin
   if to_regprocedure('public._store_month(text, date)') is null then raise exception 'supabase-v2-teams.sql 을 먼저 넣어 주세요'; end if;

@@ -181,6 +181,11 @@ Deno.serve(async (req) => {
       if (reqRow.requester_id) ids.add(reqRow.requester_id);
       const { data: coms } = await supa.from('swap_comments').select('author_id').eq('request_id', request_id);
       (coms || []).forEach((c: any) => c.author_id && ids.add(c.author_id));
+      // 글을 쓴 뒤 그 팀에서 빠졌거나 퇴사한 사람에게는 보내지 않아요 (supabase-v2-leave.sql). 못 읽으면 아무에게도
+      const { data: now } = await supa.from('team_members').select('staff_id').eq('team_id', sh.team).in('staff_id', [...ids]);
+      const { data: sup } = await supa.from('staff').select('id').eq('is_admin', true).in('id', [...ids]);
+      const here = new Set<number>([...(now || []).map((m: any) => Number(m.staff_id)), ...(sup || []).map((m: any) => Number(m.id))]);
+      [...ids].forEach((id) => { if (!here.has(Number(id))) ids.delete(id); });
       ids.delete(callerId);
       title = '대타 게시판 새 댓글';
       body = `${meRow.name || '누군가'}: ${cbody || ''}`.slice(0, 120);
