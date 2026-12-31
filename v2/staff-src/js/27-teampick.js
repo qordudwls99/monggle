@@ -62,5 +62,21 @@
     btn.hidden = false; btn.querySelector('small').textContent = c.teams.filter(t => t.mine).map(t => t.name).join(', ') || '없음';
     if (c.more && A.MATEYOU_ON) btn.onclick = () => { close(); start(); }; else { btn.disabled = true; btn.classList.add('ro'); const v = btn.querySelector(':scope > svg'); if (v) v.remove(); }
   }
-  A.teamPick = { next, start, row };
+  // 팀이 없는 화면: 고를 팀이 남아 있나
+  async function any() { const c = await choices(); return !!c && !!c.more; }
+  // 관리 화면의 「뺀 사람」. el 끝에 붙여요. 뺀 사람이 없거나 DB 에 함수가 없으면 아무것도 안 보여요
+  async function removed(el) {
+    const s = A.session, team = A.teamId(); if (!s || !A.teamsLive) return;
+    const r = await A.api.direct('admin_removed', { p_admin_id: s.id, p_pin: s.pin, p_team: team });
+    if (r.error || !(r.data || []).length ) return;
+    const sec = document.createElement('section'); sec.className = 'sec ad-sec'; sec.id = 'adRemoved';
+    sec.innerHTML = `<div class="sec-h"><h2>뺀 사람</h2><span class="aside">${r.data.length}명</span></div>${r.data.map(x => `<div class="lrow ad-st"><span class="ad-main">${A.avatar(x.name)}<span class="lt">${esc(x.name)}</span></span><button class="btn sm hit" data-restore="${x.id}" aria-label="${esc(x.name)}님을 다시 넣기">다시 넣기</button></div>`).join('')}`;
+    sec.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      if (await A.api.rpc('admin_restore_member', { p_admin_id: A.session.id, p_team: team, p_staff_id: Number(b.dataset.restore) }) === false) { b.disabled = false; return; }
+      A.store.invalidateAll(); await A.render({ keep: true }); A.toast('다시 넣었어요');
+    });
+    el.append(sec);
+  }
+  A.teamPick = { next, start, row, any, removed };
 }

@@ -693,6 +693,7 @@
       bindStores(el); bindTeams(el, teamList); bindWait(el, waiting);
       bindLink(el, staff);
       bindStaff(el, staff);
+      if (A.teamPick) await A.teamPick.removed(el);
     },
   });
 }
