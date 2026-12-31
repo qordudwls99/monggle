@@ -10,6 +10,7 @@
 -- 새 함수   admin_set_submits (그 팀의 관리자와 종합 관리자). 여러 명을 한 문장으로 켜고 꺼요. 이 칸 말고는 아무것도 쓰지 않아요
 -- 고치는 것 (지금 DB 의 정의에서 그 줄만)
 --   admin_remind_submission  켜져 있고 _unasked 가 아닌 사람에게만. 보낸 사람 자신도 안 냈으면 들어요 (화면의 미제출 수와 같게. 푸시는 본인에게 안 가요). PIN 없이 메이트유로만 로그인하는 사람도 받아요 (예전에는 목록에는 있는데 알림은 안 갔어요)
+--   admin_remind_mateyou_link  쉬는 중인 사람에게는 보내지 않아요 (근무 제출을 꺼 둔 관리자에게는 그대로 가요)
 --   admin_staff_directory    teams 의 팀마다 submits · rest · block 을 같이 줘요
 --   admin_merge_staff        같은 사람 계정을 합칠 때 꺼 둔 값도 따라가요 (같은 이름 받기 SQL 이 있을 때만)
 --   team_view                본인 것 submits 한 칸을 끝에 더해요 (팀에 없는 종합 관리자와 손님은 비어요)
@@ -101,6 +102,7 @@ do $do$
 declare d text;
 begin
   perform pg_temp.sb_patch('public.admin_remind_submission(bigint,text,text,bigint)', 'where s.pin is not null and s.id <> v.id', 'where m.submits and not exists (select 1 from _unasked() u where u.team_id = m.team_id and u.staff_id = m.staff_id)');
+  perform pg_temp.sb_patch('public.admin_remind_mateyou_link(bigint,text,bigint)', $q$where s.pin is not null and s.id <> v.id$q$, $q$where s.pin is not null and s.id <> v.id and not (m.submits and exists (select 1 from _unasked() u where u.team_id = m.team_id and u.staff_id = m.staff_id and u.why = 'rest'))$q$);
   perform pg_temp.sb_patch('public.admin_staff_directory(bigint,text)', $a$jsonb_build_object('id', m.team_id, 'role', m.role)$a$, $b$jsonb_build_object('id', m.team_id, 'role', m.role, 'submits', m.submits, 'rest', (m.team_id, m.staff_id) in (select u.team_id, u.staff_id from _unasked() u where u.why = 'rest'), 'block', (m.team_id, m.staff_id) in (select u.team_id, u.staff_id from _unasked() u where u.why = 'block'))$b$);
   if to_regprocedure('public.admin_merge_staff(bigint,text,bigint,bigint)') is not null then
     perform pg_temp.sb_patch('public.admin_merge_staff(bigint,text,bigint,bigint)', $a$insert into team_members(team_id, staff_id, role, added_by) select m.team_id, b.id, 'staff', v.id from team_members m$a$, $b$insert into team_members(team_id, staff_id, role, added_by, submits) select m.team_id, b.id, 'staff', v.id, m.submits from team_members m$b$);

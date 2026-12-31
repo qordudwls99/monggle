@@ -73,7 +73,8 @@
       const pk = box.querySelector('[data-pick]'); if (pk) pk.onclick = () => { picking = !picking; if (!picking) picked.clear(); pk.textContent = picking ? '고르기 끝' : '여럿 고르기'; draw(); selBar(); };
       const ad = box.querySelector('[data-add]'); if (ad) ad.onclick = () => X.openStaffAdd(A.store.staff());
       box.querySelectorAll('[data-join]').forEach(b => b.onclick = () => X.withBusy(b, async () => { const p = wait.find(x => String(x.id) === b.dataset.join); if (await X.setMember(A.teamId(), p.id, 'staff') === false) return; await X.after(`${p.name}님을 넣었어요`); }));
-      box.querySelector('[data-menu]').onclick = () => { const no = ev.filter(x => x.mateyou === false).length, np = ev.filter(x => x.has_pin === false && !x.mateyou).length;
+      box.querySelector('[data-menu]').onclick = () => { const no = on.filter(x => x.mateyou === false && x.has_pin !== false && x.id !== s.id).length,   // 받는 사람 수: 쉬는 중, 로그인할 수 없는 사람, 나는 빼요 (admin_remind_mateyou_link 와 같아요)
+        np = ev.filter(x => x.has_pin === false && !x.mateyou).length;
         const items = [...(!D.isAll() && no && A.features && A.features.v2db ? [[`메이트유 미연결 ${no}명에게 알림`, () => remindLink(no)]] : []), ...(!D.isAll() && D.has.notice ? [['직원 공지', () => notice(null)]] : []), ...(!D.isAll() && A.teamsLive && A.isSuper() && A.teams().length > 1 ? [['다른 팀 직원 넣기', () => X.openPull()]] : []), ...(A.isSuper() && np ? [[`PIN 없는 직원 ${np}명 임시 PIN`, () => X.bulkPin()]] : []), ['엑셀로 받기', excel]];
         A.sheet({ title: '직원', html: `<div class="menu-list">${items.map(([l], i) => `<button class="menu-row" data-i="${i}">${esc(l)}${I.chev}</button>`).join('')}</div>`, onOpen: (el, close) => el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { close(); items[+b.dataset.i][1](); }) }); };
       draw(); selBar();
