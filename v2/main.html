@@ -55,7 +55,7 @@ body{
 }
 ::selection{background:var(--acc-soft);color:var(--acc-ink)}
 button{font-family:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:8px}
+:focus-visible{outline:2px solid var(--acc-line,var(--acc));outline-offset:2px;border-radius:8px}
 .app{width:100%;max-width:480px;min-height:100vh;min-height:100dvh;position:relative;display:flex;flex-direction:column;background:#fff}
 #mainApp{flex:1;min-height:0;height:100dvh}
 
@@ -85,14 +85,14 @@ button{font-family:inherit;color:inherit}
 .datebar .nav svg{width:18px;height:18px}
 .dlabel{flex:1;border:none;background:none;cursor:pointer;min-width:0;font-size:22px;font-weight:800;letter-spacing:-.5px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .subline{height:28px;margin-top:2px;display:flex;align-items:center;justify-content:center}
-.today-tag{font-size:12px;font-weight:800;color:#fff;background:var(--acc);border-radius:99px;padding:3px 10px}
+.today-tag{font-size:12px;font-weight:800;color:var(--acc-on,#fff);background:var(--acc);border-radius:99px;padding:3px 10px}
 .today-btn{border:1px solid var(--line);background:#fff;color:var(--ink2);font-size:12.5px;font-weight:700;border-radius:99px;padding:4px 12px;cursor:pointer}
 .today-tag[hidden],.today-btn[hidden]{display:none}
 #list{margin-top:12px}
 
 /* event day */
-.event{display:flex;align-items:center;gap:10px;background:var(--acc);color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:6px}
-.event .ev-tag{flex-shrink:0;font-size:11.5px;font-weight:800;border-radius:99px;padding:3px 9px;background:rgba(255,255,255,.2)}
+.event{display:flex;align-items:center;gap:10px;background:var(--acc);color:var(--acc-on,#fff);border-radius:14px;padding:14px 16px;margin-bottom:6px}
+.event .ev-tag{flex-shrink:0;font-size:11.5px;font-weight:800;border-radius:99px;padding:3px 9px;background:var(--band-tint,rgba(255,255,255,.2))}
 [data-theme="devil"] .event .ev-tag{background:#b3262f}
 .event .ev-name{min-width:0;font-size:18px;font-weight:800;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -105,7 +105,7 @@ button{font-family:inherit;color:inherit}
 .av{width:40px;height:40px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--av-bg) center/cover no-repeat;color:var(--av-ink);font-size:16px;font-weight:800}
 .av.photo{color:transparent}
 .nm{flex:1;min-width:0;font-size:18px;font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gbadge{flex-shrink:0;display:inline-flex;align-items:center;gap:3px;font-size:12.5px;font-weight:800;color:#fff;background:var(--acc);border-radius:99px;padding:3px 10px 3px 8px}
+.gbadge{flex-shrink:0;display:inline-flex;align-items:center;gap:3px;font-size:12.5px;font-weight:800;color:var(--acc-on,#fff);background:var(--acc);border-radius:99px;padding:3px 10px 3px 8px}
 .gbadge svg,.gcount svg,.wn svg{width:11px;height:11px;flex-shrink:0}
 .gcount{display:inline-flex;align-items:center;gap:3px;font-size:13px;font-weight:800;color:var(--ink2);margin-right:8px}
 .ig{width:44px;height:44px;margin:-6px -6px -6px 0;display:flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:12px;transition:transform .12s ease}
@@ -142,7 +142,7 @@ button{font-family:inherit;color:inherit}
 .wd .dn{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
 .wrow.weekend .wd .dow{color:var(--acc-ink)}
 .wrow.today .wd .dow{color:var(--acc-ink)}
-.wrow.today .wd .dn{background:var(--acc);color:#fff}
+.wrow.today .wd .dn{background:var(--acc);color:var(--acc-on,#fff)}
 .wbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px;padding-top:3px}
 .wnames{display:flex;flex-wrap:wrap;gap:6px}
 .wn{display:inline-flex;align-items:center;gap:5px;font-size:14.5px;font-weight:700;padding:3px 10px 3px 3px;border-radius:99px;background:var(--chip-bg);color:var(--chip-ink)}
@@ -185,11 +185,11 @@ button{font-family:inherit;color:inherit}
 .cal-cell:active{transform:scale(.9)}
 .cal-cell.dim{pointer-events:none}
 .cal-cell.sun{color:#d92d20}.cal-cell.sat{color:#2e6be6}
-.cal-cell.today{box-shadow:inset 0 0 0 1.5px var(--acc)}
-.cal-cell.sel{background:var(--acc)!important;color:#fff!important;font-weight:800}
+.cal-cell.today{box-shadow:inset 0 0 0 1.5px var(--acc-line,var(--acc))}
+.cal-cell.sel{background:var(--acc)!important;color:var(--acc-on,#fff)!important;font-weight:800}
 .cal-cell:disabled{color:#d6d2d9;pointer-events:none}
 
-.spin{display:inline-block;width:20px;height:20px;border:3px solid #ece8ee;border-top-color:var(--acc);border-radius:50%;animation:rot .8s linear infinite}
+.spin{display:inline-block;width:20px;height:20px;border:3px solid #ece8ee;border-top-color:var(--acc-line,var(--acc));border-radius:50%;animation:rot .8s linear infinite}
 @keyframes rot{to{transform:rotate(360deg)}}
 @keyframes slideR{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
 @keyframes slideL{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
@@ -285,8 +285,8 @@ button{font-family:inherit;color:inherit}
 .mc:disabled{opacity:.35;cursor:default}
 .mc .mn{align-self:center;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums}
 .mc.sun .mn{color:#d92d20}.mc.sat .mn{color:#2e6be6}
-.mc.today{background:#fff;box-shadow:inset 0 0 0 1.5px var(--acc)}
-.mc.today .mn{background:var(--acc);color:#fff}
+.mc.today{background:#fff;box-shadow:inset 0 0 0 1.5px var(--acc-line,var(--acc))}
+.mc.today .mn{background:var(--acc);color:var(--acc-on,#fff)}
 .mev{font-size:9px;font-weight:800;color:var(--acc-ink);white-space:nowrap;overflow:hidden;letter-spacing:-.4px}
 .mp{display:flex;align-items:center;justify-content:center;gap:1px;font-size:10.5px;font-weight:800;line-height:1.3;border-radius:5px;background:var(--chip-bg);color:var(--chip-ink);font-variant-numeric:tabular-nums}
 .mp svg{width:8px;height:8px}
@@ -304,7 +304,7 @@ button{font-family:inherit;color:inherit}
 .wt-h .dow{font-size:11px;font-weight:700;color:var(--ink2)}
 .wt-h.sun .dow{color:#d92d20}.wt-h.sat .dow{color:#2e6be6}
 .wt-h .dn{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
-.wt-h.today .dn{background:var(--acc);color:#fff}
+.wt-h.today .dn{background:var(--acc);color:var(--acc-on,#fff)}
 .wt-h .st{font-size:10px;font-weight:700;color:var(--muted)}
 .wt-e{min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:0 1px 2px}
 .wt-e span{max-width:100%;font-size:10px;font-weight:800;line-height:1.25;color:var(--acc-ink);background:var(--acc-soft);border-radius:5px;padding:2px 3px;word-break:break-all;text-align:center}
@@ -331,14 +331,14 @@ button{font-family:inherit;color:inherit}
 .mlegend i{background:var(--band);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
 .wt-c .no{font-size:10.5px;font-weight:600;color:var(--muted)}
 /* 이벤트 데이: 층 색으로 채운 태그 */
-.wt-c .ev,.mev{align-self:stretch;margin:0 3px;font-size:10px;font-weight:800;line-height:1.25;color:#fff;background:var(--acc);box-shadow:none;border-radius:5px;padding:3px 2px;word-break:break-all;text-align:center;white-space:normal;overflow:visible;letter-spacing:-.3px}
+.wt-c .ev,.mev{align-self:stretch;margin:0 3px;font-size:10px;font-weight:800;line-height:1.25;color:var(--acc-on,#fff);background:var(--acc);box-shadow:none;border-radius:5px;padding:3px 2px;word-break:break-all;text-align:center;white-space:normal;overflow:visible;letter-spacing:-.3px}
 .mev{margin:0 1px 2px;font-size:9.5px}
 [data-theme="devil"] .wt-c .ev,[data-theme="devil"] .mev{background:#b3262f}
 /* 게스트: 아이콘 없이 글자로만 (진한 금색 + 아주 굵게) */
 .wt-c .n,.mnm{white-space:normal;word-break:break-all;text-align:center;justify-content:center}
 .gbadge{padding:3px 10px}
 /* 층 띠 색 진하게 (구분 우선) */
-.wt-band{color:var(--band-ink)}
+.wt-band{color:var(--band-ink);box-shadow:var(--band-edge,none)}
 .wt-label{color:var(--band-ink)}
 [data-theme="devil"] .wt-label i{background:#e0525c}
 .wt-c{color:var(--band-ink)}
@@ -368,7 +368,7 @@ button{font-family:inherit;color:inherit}
 .gl{font-size:8.5px;font-weight:700;line-height:1.1;color:var(--band-sub);letter-spacing:0}
 .gsep{align-self:stretch;height:1px;background:var(--band-line);margin:2px 5px}
 .mg .gsep{margin:2px 4px}
-.gbadge{background:var(--acc);color:#fff}
+.gbadge{background:var(--acc);color:var(--acc-on,#fff)}
 .night .gbadge{background:#b3262f;color:#fff}
 .row.guest .av,.night .row.guest .av{background-color:var(--av-bg);color:var(--av-ink)}
 .night .row.guest .av{background-color:rgba(255,255,255,.12);color:#fff}
@@ -383,8 +383,8 @@ button{font-family:inherit;color:inherit}
 .mc .mn{position:relative}
 .mc.sel{background:#fff;box-shadow:inset 0 0 0 2px #17151a}
 .mc.today .mn{background:#17151a;color:#fff}
-.mb{display:flex;align-items:center;justify-content:center;gap:1px;height:13px;margin:0 1px;border-radius:4px;background:var(--band);color:#fff;font-size:9.5px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-.mb svg{width:7px;height:7px;color:#fff}
+.mb{display:flex;align-items:center;justify-content:center;gap:1px;height:13px;margin:0 1px;border-radius:4px;background:var(--band);box-shadow:var(--band-edge,none);color:var(--band-ink);font-size:9.5px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.mb svg{width:7px;height:7px;color:var(--band-ink)}
 .mb.thin{height:5px;border-radius:3px}
 .mb.full{flex-direction:column;align-items:stretch;gap:1px;height:auto;padding:3px 1px;border-radius:5px;font-weight:700;color:var(--band-ink)}
 .mb .mev{margin:0 0 1px;padding:2px 1px}
@@ -398,7 +398,7 @@ button{font-family:inherit;color:inherit}
 .d-acts{display:flex;align-items:center;gap:8px;flex:none}
 .md-go{display:flex;align-items:center;gap:2px;border:none;background:var(--fill);border-radius:99px;padding:6px 8px 6px 12px;font-size:12.5px;font-weight:700;color:var(--ink2);cursor:pointer;font-family:inherit}
 .md-go svg{width:14px;height:14px}
-.dfl{background:var(--band);color:var(--band-ink);border-radius:14px;padding:10px 12px 12px;margin-bottom:8px}
+.dfl{background:var(--band);box-shadow:var(--band-edge,none);color:var(--band-ink);border-radius:14px;padding:10px 12px 12px;margin-bottom:8px}
 .dfh{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;margin-bottom:6px}
 .dfh i{width:8px;height:8px;border-radius:2px;background:#fff}
 .dfh .dev{font-size:11.5px;font-weight:800;background:#fff;color:var(--acc-ink);border-radius:99px;padding:2px 8px}
@@ -440,8 +440,8 @@ a.p-ig:active{transform:scale(.92)}
 .pc .d{font-size:13.5px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}
 .pc.sun .d{color:#d92d20}.pc.sat .d{color:#2e6be6}
 .pc.today{box-shadow:inset 0 0 0 2px var(--ink)}
-.pc.on{border-color:transparent;background:var(--c);color:#fff;cursor:pointer}
-.pc.on .d{color:#fff}
+.pc.on{border-color:transparent;background:var(--c);color:var(--on,#fff);cursor:pointer}
+.pc.on .d{color:var(--on,#fff)}
 .pc.on:active{opacity:.8}
 .pc .w{display:flex;align-items:center;gap:2px;font-size:10.5px;font-weight:800;line-height:1.2;white-space:nowrap}
 .pc .w svg{width:9px;height:9px}
@@ -562,7 +562,7 @@ html[data-appearance="dark"] body[data-theme="all"] .today-tag,html[data-appeara
 html[data-appearance="dark"] .modal-c{background:var(--sf)}
 html[data-appearance="dark"] .grab{background:#4a4a52}
 html[data-appearance="dark"] .modal.in{background:rgba(0,0,0,calc(.6 * var(--dim,1)))}
-html[data-appearance="dark"] .spin{border-color:var(--line);border-top-color:var(--acc)}
+html[data-appearance="dark"] .spin{border-color:var(--line);border-top-color:var(--acc-line,var(--acc))}
 html[data-appearance="dark"] .dn-col{background:var(--sf)}
 html[data-appearance="dark"] .night{background:var(--night)}
 html[data-appearance="dark"] .f-q{background:var(--sf)}
@@ -572,7 +572,7 @@ html[data-appearance="dark"] .pc.blank{background:none}
 html[data-appearance="dark"] .pc.on{background:var(--c)}
 html[data-appearance="dark"] .cal-dow span.sun,html[data-appearance="dark"] .cal-cell.sun,html[data-appearance="dark"] .pc.sun .d,html[data-appearance="dark"] .eb-d.sun small,html[data-appearance="dark"] .wt-h.sun .dow,html[data-appearance="dark"] .mdow .sun,html[data-appearance="dark"] .mc.sun .mn{color:#ff6b5e}
 html[data-appearance="dark"] .cal-dow span.sat,html[data-appearance="dark"] .cal-cell.sat,html[data-appearance="dark"] .pc.sat .d,html[data-appearance="dark"] .eb-d.sat small,html[data-appearance="dark"] .wt-h.sat .dow,html[data-appearance="dark"] .mdow .sat,html[data-appearance="dark"] .mc.sat .mn{color:#6f9bff}
-html[data-appearance="dark"] .pc.on .d{color:#fff}
+html[data-appearance="dark"] .pc.on .d{color:var(--on,#fff)}
 html[data-appearance="dark"] .cal-cell:disabled{color:#4a4a52}
 html[data-appearance="dark"] .cal-cell.sel{background:#ece9ee!important;color:#17151a!important}
 html[data-appearance="dark"] .cal-cell.today{box-shadow:inset 0 0 0 1.5px #ece9ee}
@@ -949,8 +949,22 @@ const floorOf = wp => (FLOORS.find(f=>f[0]===wp)||[])[1]||'';
 const floorName = wp => `${floorOf(wp)} ${wp}`.trim();
 const themeFor = wp => THEMES[wp] || THEMES['전체'];                   // 화면을 연 뒤에 생긴 매장이어도 멈추지 않게
 const mix = (hex, to, k) => '#'+[1,3,5].map(i=>{ const v=parseInt(hex.slice(i,i+2),16); return Math.round(v+(to-v)*k).toString(16).padStart(2,'0'); }).join('');
+// 매장 색 하나로 만드는 색들. 어떤 색이어도 글자가 4.5:1 로 읽히게 검정 · 흰 글자와 진하기를 골라요. v2/staff-src/js/03-core.js 의 palette 와 같아야 해요
+const lum = h => { const f = i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(1) + .7152 * f(3) + .0722 * f(5); };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const inkOn = c => ['#ffffff', '#17151a', '#000000'].find(k => contrast(k, c) >= 4.5);
+const shade = (c, to, on, min, k = 0) => { for (; k < 1; k += .03) { const v = mix(c, to, k); if (on.every(b => contrast(v, b) >= min)) return v; } return mix(c, to, 1); };
+const palette = (color, dark) => {
+  const c = dark ? shade(color, 255, ['#121214'], 1.4) : color, on = inkOn(c), w = on === '#ffffff', to = w ? 255 : 0;   // 띠
+  const soft = dark ? shade(mix(color, 0, .62), 255, ['#121214'], 1.12) : mix(color, 255, .92), chip = dark ? soft : [.84, .55, .25, 0].map(k => mix(color, 255, k)).find(v => contrast(v, '#ffffff') > 1.12) || mix(color, 0, .07);
+  return { c, on, soft, chip, evi: shade(color, 0, ['#ffffff'], 4.5, .18),
+    ci: dark ? shade(color, 255, ['#1c1c20', soft], 4.5, .45) : shade(color, 0, [chip], 4.5, .18), chi: dark ? shade(color, 255, [chip], 4.5, .75) : shade(color, 0, [chip], 4.5, .18),
+    cl: dark ? shade(color, 255, ['#121214'], 3) : shade(color, 0, ['#ffffff'], 3), sub: shade(c, to, [c], 4.5, .7),
+    tint: w ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.4)', line: w ? 'rgba(255,255,255,.2)' : 'rgba(0,0,0,.14)', edge: !dark && contrast(c, '#ffffff') < 1.3 ? 'inset 0 0 0 1px rgba(0,0,0,.12)' : 'none' };
+};
+const paletteVars = p => `--acc:${p.c};--acc-on:${p.on};--acc-ink:${p.ci};--acc-line:${p.cl};--acc-soft:${p.soft};--chip-bg:${p.chip};--chip-ink:${p.chi};--av-bg:${p.chip};--av-ink:${p.chi};--band:${p.c};--band-ink:${p.on};--band-sub:${p.sub};--band-line:${p.line};--band-tint:${p.tint};--band-edge:${p.edge};--ev-ink:${p.evi}`;
 // 로고: 올린 것(DB 주소)이 먼저. 없으면 저장소 그림, 그것도 없으면 매장 색에 첫 글자
-const letterLogo = (wp, c) => 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g,'%27');
+const letterLogo = (wp, c) => 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c}"/><text x="30" y="31" fill="${inkOn(c)}" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g,'%27');
 const logoOf = wp => { const t=themeFor(wp); return t.logo || (BUILT[wp] ? `/v2/assets/logo-${t.key}.jpg` : letterLogo(wp, t.c)); };
 async function loadStores(){
   let r; try{ r = await supa.from('store_view').select('*').order('sort'); }catch(e){ return; }
@@ -958,16 +972,21 @@ async function loadStores(){
   if(r.error || !rows.length) return;
   FLOORS.splice(0, FLOORS.length, ...rows.map(s=>[s.name, s.floor||'']));
   NIGHT = new Set(rows.filter(s=>s.night).map(s=>s.name));
-  Object.keys(THEMES).forEach(k=>{ if(!BUILT[k]) delete THEMES[k]; });
+  Object.keys(THEMES).forEach(k=>{ if(BUILT[k]) THEMES[k]=BUILT[k]; else delete THEMES[k]; });
   let css = '';
   rows.forEach(s=>{
-    if(BUILT[s.name]){ THEMES[s.name] = {...BUILT[s.name], ig:igUrl(s.instagram), logo:/^https:\/\//.test(s.logo_url||'') ? s.logo_url : ''}; return; }
-    const c=s.color, ci=mix(c,0,.18), chip=mix(c,255,.84), k=s.code, lt=mix(c,255,.55), dk=mix(c,0,.62);
-    THEMES[s.name] = {key:k, c, cs:mix(c,255,.92), ci, ig:igUrl(s.instagram), logo:/^https:\/\//.test(s.logo_url||'') ? s.logo_url : ''};
-    css += `[data-theme="${k}"]{--acc:${c};--acc-ink:${ci};--acc-soft:${mix(c,255,.92)};--chip-bg:${chip};--chip-ink:${ci};--av-bg:${chip};--av-ink:${ci};--band:${c};--band-ink:#fff;--band-sub:rgba(255,255,255,.7);--band-line:rgba(255,255,255,.2)}
-html[data-appearance="dark"] [data-theme="${k}"]{--acc-ink:${lt};--acc-soft:${dk};--chip-bg:${dk};--chip-ink:${mix(c,255,.75)};--av-bg:${dk};--av-ink:${mix(c,255,.75)}}
-html[data-appearance="dark"] .tab[data-k="${k}"]{--ci:${lt}!important}
-html[data-appearance="dark"] [data-theme="${k}"] .wt-c .ev,html[data-appearance="dark"] [data-theme="${k}"] .mev,html[data-appearance="dark"] [data-theme="${k}"] .dfh .dev{color:${ci}}\n`;
+    const ig = igUrl(s.instagram), logo = /^https:\/\//.test(s.logo_url||'') ? s.logo_url : '', b = BUILT[s.name], k = s.code, c = s.color;
+    if(b && c===b.c){ THEMES[s.name] = {...b, ig, logo}; return; }          // 원래 세 매장의 원래 색
+    const p = palette(c), d = palette(c, true), dark = 'html[data-appearance="dark"]';
+    THEMES[s.name] = {key:k, c, cl:p.cl, cs:p.soft, ci:p.ci, ig, logo};
+    css += `[data-theme="${k}"]{${paletteVars(p)}}
+${dark} [data-theme="${k}"]{${paletteVars(d)}}
+[data-theme="${k}"] .event .ev-tag{background:var(--band-tint)}
+[data-theme="${k}"] .wn .wa{background-color:rgba(255,255,255,.8);color:var(--ev-ink)}
+[data-theme="${k}"] .wt-c .ev,[data-theme="${k}"] .mev,[data-theme="${k}"] .dfh .dev,${dark} [data-theme="${k}"] .wt-c .ev,${dark} [data-theme="${k}"] .mev,${dark} [data-theme="${k}"] .dfh .dev{color:${p.evi}}
+${dark} .tab[data-k="${k}"][data-w]{--c:${d.cl}!important;--ci:${d.ci}!important}
+.p-pill i[style*="${c}"],.eb-sw i[style*="${c}"]{box-shadow:${p.edge}}
+${dark} .pc.on[style*="${c}"],${dark} .p-pill i[style*="${c}"],${dark} .eb-sw i[style*="${c}"]{--c:${d.c}!important;--on:${d.on}!important}\n`;
   });
   let el=$('storeCss'); if(!el){ el=document.createElement('style'); el.id='storeCss'; document.head.appendChild(el); }
   el.textContent = css;
@@ -999,7 +1018,7 @@ function renderChips(){
   c.innerHTML = ['전체',...FLOORS.map(f=>f[0])].map(w=>{ const t=THEMES[w];
     const ic = w==='전체' ? `<span class="tab-ic">${building()}</span>` : `<img src="${esc(logoOf(w))}" alt="" onerror="this.dataset.missing=1">`;
     const label = w==='전체' ? '전체' : esc(floorName(w));
-    return `<button class="tab${w===wpFilter?' on':''}" data-w="${esc(w)}" data-k="${t.key}" style="--c:${t.c};--ci:${t.ci}"${w===wpFilter?' aria-current="true"':''}>${ic}<span>${label}</span></button>`; }).join('');
+    return `<button class="tab${w===wpFilter?' on':''}" data-w="${esc(w)}" data-k="${t.key}" style="--c:${t.cl||t.c};--ci:${t.ci}"${w===wpFilter?' aria-current="true"':''}>${ic}<span>${label}</span></button>`; }).join('');
   c.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{ wpFilter=b.dataset.w; applyTheme(wpFilter); renderChips(); navDir=0; render(); });
 }
 async function fetchRange(from,to){
@@ -1499,7 +1518,7 @@ async function drawPerson(){
     const label = l.map(x=>`<span class="w">${x.day ? esc(x.wp) : ''}${x.night ? ICON.moon + (x.day ? '' : '야간') : ''}</span>`).join('');
     const sub = main.time || ev || '';
     const aria = `${m}월 ${d}일 ${l.map(x=>x.wp + (x.day && x.night ? ' 주간·야간' : x.night ? ' 야간' : '')).join(', ')}${ev ? ' · ' + ev : ''}`;
-    cells += `<button class="${cls.join(' ')}" style="--c:${themeFor(main.wp).c}" data-pday="${ds}" aria-label="${esc(aria)}"><span class="d">${d}</span>${label}${sub ? `<span class="x">${esc(sub)}</span>` : ''}</button>`;
+    cells += `<button class="${cls.join(' ')}" style="--c:${themeFor(main.wp).c};--on:${inkOn(themeFor(main.wp).c)}" data-pday="${ds}" aria-label="${esc(aria)}"><span class="d">${d}</span>${label}${sub ? `<span class="x">${esc(sub)}</span>` : ''}</button>`;
   }
   $('pBody').innerHTML = `<div class="p-sum">${pills}</div><div class="cal-dow">${DAYS.map((x,i)=>`<span class="${i===0?'sun':i===6?'sat':''}">${x}</span>`).join('')}</div><div class="pc-grid">${cells}</div>`;
   $('pBody').querySelectorAll('[data-pday]').forEach(b=>b.onclick=()=>{
@@ -1584,7 +1603,7 @@ function monthCanvas(name, ym, data){
       continue;
     }
     rr(x, yy, CW, CH, 16); c.fillStyle = themeFor(l[0].wp).c; c.fill();
-    c.fillStyle = '#fff'; c.font = `800 34px ${F}`; c.fillText(String(d), x+CW/2, yy+46);
+    c.fillStyle = inkOn(themeFor(l[0].wp).c); c.font = `800 34px ${F}`; c.fillText(String(d), x+CW/2, yy+46);
     c.font = `800 24px ${F}`;
     l.slice(0, 2).forEach((v, i)=>{ c.fillText(fit(`${v.day?v.wp:''}${v.night?(v.day?' 야간':'야간'):''}`, CW-12), x+CW/2, yy+78+i*28); });
     const ev = l.map(v=>data.memo[ds+'|'+v.wp]).find(Boolean);

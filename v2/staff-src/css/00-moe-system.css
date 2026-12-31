@@ -28,7 +28,7 @@ html,body{height:100%}
 html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{font-family:var(--font);color:var(--ink);background:var(--fill);letter-spacing:-0.2px}
 button,input,select,textarea{font-family:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:8px}
+:focus-visible{outline:2px solid var(--acc-line,var(--acc));outline-offset:2px;border-radius:8px}
 ::selection{background:var(--acc-soft);color:var(--acc-ink)}
 
 /* ── 앱 틀 ── */
@@ -53,7 +53,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .datebar .nav:disabled{opacity:.3;pointer-events:none}
 .dlabel{flex:1;border:none;background:none;cursor:pointer;min-width:0;font-size:22px;font-weight:800;letter-spacing:-.5px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .subline{height:28px;margin-top:2px;display:flex;align-items:center;justify-content:center}
-.today-tag{font-size:12px;font-weight:800;color:#fff;background:var(--acc);border-radius:99px;padding:3px 10px}
+.today-tag{font-size:12px;font-weight:800;color:var(--acc-on,#fff);background:var(--acc);border-radius:99px;padding:3px 10px}
 .today-btn{border:1px solid var(--line);background:#fff;color:var(--ink2);font-size:12.5px;font-weight:700;border-radius:99px;padding:4px 12px;cursor:pointer}
 .today-tag[hidden],.today-btn[hidden]{display:none}
 
@@ -91,8 +91,8 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .ig-mini svg{width:14px;height:14px}
 
 /* 이벤트 날: 층 색으로 꽉 찬 띠 */
-.event{display:flex;align-items:center;gap:10px;background:var(--acc);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:4px}
-.event .ev-tag{flex-shrink:0;font-size:11.5px;font-weight:800;border-radius:99px;padding:3px 9px;background:rgba(255,255,255,.2)}
+.event{display:flex;align-items:center;gap:10px;background:var(--acc);color:var(--acc-on,#fff);border-radius:14px;padding:12px 14px;margin-bottom:4px}
+.event .ev-tag{flex-shrink:0;font-size:11.5px;font-weight:800;border-radius:99px;padding:3px 9px;background:var(--band-tint,rgba(255,255,255,.2))}
 [data-theme="devil"] .event .ev-tag{background:var(--devil-red)}
 .event .ev-name{min-width:0;font-size:17px;font-weight:800;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -103,7 +103,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .av.photo{color:transparent}
 .nm{flex:1;min-width:0;font-size:18px;font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 게스트: 노란색 금지. 매장 색 뱃지, 데빌 야간은 데빌 빨강 */
-.gbadge{flex-shrink:0;display:inline-flex;align-items:center;font-size:12.5px;font-weight:800;color:#fff;background:var(--acc);border-radius:99px;padding:3px 10px}
+.gbadge{flex-shrink:0;display:inline-flex;align-items:center;font-size:12.5px;font-weight:800;color:var(--acc-on,#fff);background:var(--acc);border-radius:99px;padding:3px 10px}
 .night .gbadge,.dn-col.night .gbadge{background:var(--devil-red)}
 .gcount{display:inline-flex;align-items:center;font-size:13px;font-weight:800;color:var(--ink2);margin-right:8px}
 .ig{width:44px;height:44px;margin:-6px -6px -6px 0;display:flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:12px}
@@ -148,9 +148,9 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .wt-h .dow{font-size:11px;font-weight:700;color:var(--ink2)}
 .wt-h.sun .dow{color:var(--sun)}.wt-h.sat .dow{color:var(--sat)}
 .wt-h .dn{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
-.wt-h.today .dn{background:var(--acc);color:#fff}
+.wt-h.today .dn{background:var(--acc);color:var(--acc-on,#fff)}
 .wt-h .st{font-size:10px;font-weight:700;color:var(--muted)}
-.wt-band{margin-top:8px;border-radius:12px;background:var(--band);color:var(--band-ink);overflow:hidden}
+.wt-band{margin-top:8px;box-shadow:var(--band-edge,none);border-radius:12px;background:var(--band);color:var(--band-ink);overflow:hidden}
 .wt-label{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:var(--band-ink);padding:8px 10px 2px}
 .wt-label i{width:8px;height:8px;border-radius:2px;background:#fff}
 .wt-c{min-width:0;border:none;background:none;cursor:pointer;padding:4px 1px 9px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--band-ink)}
@@ -163,6 +163,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 [data-theme="devil"] .wt-c .ev,[data-theme="devil"] .mev{color:var(--devil-red)}
 /* 칸 안: 게스트 묶음 · 야간 묶음 */
 .gl{font-size:8.5px;font-weight:700;line-height:1.1;color:var(--band-sub)}
+.wt-c .gl,.mb .gl,.vm-c .gl{background:none}   /* 한눈에 보기의 .gl 흰 바탕이 섞이지 않게 */
 .gsep{align-self:stretch;height:1px;background:var(--band-line);margin:2px 5px}
 .nsep{align-self:stretch;height:2px;border-radius:1px;background:var(--band-line);margin:4px 3px 2px}
 .ntl{display:flex;align-items:center;justify-content:center;gap:2px;font-size:9px;font-weight:800;line-height:1.1;color:var(--band-ink)}
@@ -171,7 +172,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 /* ── 월간: 작은 달력 + 아래 상세 ── */
 .mlegend{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;font-weight:700;color:var(--ink2);margin-bottom:6px}
 .mlegend span{display:inline-flex;align-items:center;gap:4px}
-.mlegend i{width:10px;height:10px;border-radius:3px;background:var(--band)}
+.mlegend i{width:10px;height:10px;border-radius:3px;box-shadow:var(--band-edge,none);background:var(--band)}
 .mlegend i.evd{width:7px;height:7px;border-radius:50%;background:var(--ink);box-shadow:none}
 .mdow{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;font-weight:700;color:var(--ink2);padding:4px 0}
 .mdow .sun{color:var(--sun)}.mdow .sat{color:var(--sat)}
@@ -186,14 +187,14 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 .mc.sel{background:#fff;box-shadow:inset 0 0 0 2px var(--ink)}
 .mc .mn .evd{position:absolute;top:-1px;right:-5px}
 .evd{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1.5px #fff}
-.mb{display:flex;align-items:center;justify-content:center;gap:1px;height:13px;margin:0 1px;border-radius:4px;background:var(--band);color:#fff;font-size:9.5px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-.mb svg{width:7px;height:7px;margin-left:2px;color:#fff}
+.mb{display:flex;align-items:center;justify-content:center;gap:1px;height:13px;margin:0 1px;border-radius:4px;background:var(--band);box-shadow:var(--band-edge,none);color:var(--band-ink);font-size:9.5px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.mb svg{width:7px;height:7px;margin-left:2px;color:var(--band-ink)}
 .moff{font-size:10px;font-weight:600;color:var(--muted);margin-top:4px}
 .md-h{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 10px;margin-top:14px}
 .md-h b{font-size:18px;font-weight:800;letter-spacing:-.4px}
 .md-go{display:flex;align-items:center;gap:2px;border:none;background:var(--fill);border-radius:99px;padding:6px 8px 6px 12px;font-size:12.5px;font-weight:700;color:var(--ink2);cursor:pointer}
 .md-go svg{width:14px;height:14px}
-.dfl{background:var(--band);color:var(--band-ink);border-radius:14px;padding:10px 12px 12px;margin-bottom:8px}
+.dfl{background:var(--band);box-shadow:var(--band-edge,none);color:var(--band-ink);border-radius:14px;padding:10px 12px 12px;margin-bottom:8px}
 .dfh{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;margin-bottom:6px}
 .dfh i{width:8px;height:8px;border-radius:2px;background:#fff}
 .dfh .dev{font-size:11.5px;font-weight:800;background:#fff;color:var(--acc-ink);border-radius:99px;padding:2px 8px}
@@ -249,7 +250,7 @@ button,input,select,textarea{font-family:inherit;color:inherit}
 textarea.fld{height:auto;min-height:88px;padding:12px 14px;resize:vertical;line-height:1.5}
 .fld:focus{outline:none;border-color:var(--ink);background:#fff}
 
-.spin{display:inline-block;width:20px;height:20px;border:3px solid #ece8ee;border-top-color:var(--acc);border-radius:50%;animation:rot .8s linear infinite}
+.spin{display:inline-block;width:20px;height:20px;border:3px solid #ece8ee;border-top-color:var(--acc-line,var(--acc));border-radius:50%;animation:rot .8s linear infinite}
 @keyframes rot{to{transform:rotate(360deg)}}
 @keyframes slideR{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
 @keyframes slideL{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}

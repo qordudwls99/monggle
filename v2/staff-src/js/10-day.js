@@ -34,7 +34,7 @@
   // ── 스케줄 화면 ──
   function chipsHtml() {
     const chip = (wp, inner, cls = '') => { const t = A.THEMES[wp];
-      return `<button class="chip${cls}${S.wp === wp ? ' on' : ''}" data-chip="${wp}" aria-pressed="${S.wp === wp}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}">${inner}</button>`; };
+      return `<button class="chip${cls}${S.wp === wp ? ' on' : ''}" data-chip="${wp}" aria-pressed="${S.wp === wp}" style="--c:${t.cl || t.c};--cs:${t.cs};--ci:${t.ci}">${inner}</button>`; };
     const n = A.FLOORS.length;
     return `<div class="chips${n > 3 ? ' many' : ''}" style="--n:${n}" role="group" aria-label="매장">${chip('전체', '<b>전체</b>', ' all')}${A.FLOORS.map(([wp, fl]) =>
       chip(wp, `<img src="${A.logo(wp)}" alt=""><span class="ct"><b>${esc(wp)}</b>${fl || A.isHidden(wp) ? `<small>${[esc(fl), A.isHidden(wp) ? '가림' : ''].filter(Boolean).join(' ')}</small>` : ''}</span>`)).join('')}</div>`;

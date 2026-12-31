@@ -22,7 +22,7 @@
   // 1주 · 1일 그림은 세 층 모두 연한 메이드 톤이라 글자를 진하게 써요
   const pale = wp => (TH[wp] ? { ...TH[wp], ink: PANEL_INK, sub: TH['메이드'].sub, ev: TH[wp].ac } : thOf(wp));
   // 그림이 없는 매장: DB 의 매장 색으로
-  const thOf = wp => TH[wp] || { ink: '#231f20', sub: '#6f6a70', ac: A.THEMES[wp].c, ev: A.THEMES[wp].ci, off: '휴무' };
+  const thOf = wp => TH[wp] || { ink: '#231f20', sub: '#6f6a70', ac: A.THEMES[wp].ci, ev: A.THEMES[wp].ci, off: '휴무' };
 
   // title: [x, y, w, h, 글자색] · x/y: 칸 경계 (2주) · week: 매장별 [칸 경계, 칸 위, 칸 아래, 요일 줄 위] (1주) · panels: 층 순서대로 [x, y, w, h] (1일) · labels: 층 이름판 [x, y, w, h]
   const LAYOUT = {
@@ -79,9 +79,9 @@
     const x0 = L.x[0], x1 = L.x[L.x.length - 1], y0 = L.y[0], y1 = L.y[L.y.length - 1];
     c.fillStyle = '#fff'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
     c.fillStyle = t.c; c.fillRect(x0, y0 - 52, x1 - x0, 52);
-    c.fillStyle = '#fff'; c.font = fontOf(F.body, 27);
+    c.fillStyle = t.on; c.font = fontOf(F.body, 27);
     L.x.slice(0, -1).forEach((x, i) => c.fillText(i < 7 ? A.DAYS[i] : '야간', (x + L.x[i + 1]) / 2, y0 - 25));
-    c.fillStyle = t.c; c.globalAlpha = .28;
+    c.fillStyle = t.cl; c.globalAlpha = .28;
     L.x.forEach(x => c.fillRect(x - .75, y0, 1.5, y1 - y0)); L.y.forEach(y => c.fillRect(x0, y - .75, x1 - x0, 1.5));
     c.globalAlpha = 1;
   }
@@ -269,7 +269,7 @@
       c.font = fontOf(F.body, fs0 * .56); c.fillStyle = th.ac; c.fillText(label, x + colW / 2, top + labelH / 2);
       nameDots(c, [x, top + labelH, colW, listH], list, th, fs);
     });
-    c.fillStyle = TH[wp] ? PANEL_LINE : A.THEMES[wp].c + '47'; c.fillRect(px + pw / 2 - 1, top + 6, 2, h - 12);
+    c.fillStyle = TH[wp] ? PANEL_LINE : A.THEMES[wp].cl + '47'; c.fillRect(px + pw / 2 - 1, top + 6, 2, h - 12);
   }
 
   function drawTwoWeeks(c, L, o, from) {
@@ -367,7 +367,7 @@
       const each = st.scope === '2w' ? WPS() : plains().length ? [...(arts().length ? [arts()[0].wp] : []), ...plains()] : [];
       if (each.length < (st.scope === '2w' ? 1 : 2)) return '';
       const joined = w => st.scope !== '2w' && !!TH[w], on = w => w === st.wp || (joined(w) && !!TH[st.wp]);
-      return `<div class="chips cp-chips${each.length > 3 ? ' many' : ''}" style="--n:${each.length}" role="group" aria-label="매장">${each.map(w => { const t = A.THEMES[joined(w) ? '전체' : w]; return `<button class="chip${on(w) ? ' on' : ''}" data-w="${A.esc(w)}" aria-pressed="${on(w)}" style="--c:${t.c};--cs:${t.cs};--ci:${t.ci}">${joined(w) ? '' : `<img src="${A.logo(w)}" alt="">`}<span class="ct"><b>${joined(w) ? arts().map(a => A.esc(a.wp)).join(' · ') : A.esc(w)}</b></span></button>`; }).join('')}</div>`;
+      return `<div class="chips cp-chips${each.length > 3 ? ' many' : ''}" style="--n:${each.length}" role="group" aria-label="매장">${each.map(w => { const t = A.THEMES[joined(w) ? '전체' : w]; return `<button class="chip${on(w) ? ' on' : ''}" data-w="${A.esc(w)}" aria-pressed="${on(w)}" style="--c:${t.cl || t.c};--cs:${t.cs};--ci:${t.ci}">${joined(w) ? '' : `<img src="${A.logo(w)}" alt="">`}<span class="ct"><b>${joined(w) ? arts().map(a => A.esc(a.wp)).join(' · ') : A.esc(w)}</b></span></button>`; }).join('')}</div>`;
     };
     const controls = () => `${seg('scope', [['2w', '2주'], ['1w', '1주'], ['1d', '1일']])}${seg('fmt', [['story', '스토리'], ['post', '게시글']])}
       ${chips()}
