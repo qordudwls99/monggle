@@ -806,7 +806,7 @@ const bizToday = () => new Date(bizClock().date+'T00:00:00');
 let supa=null, selectedDate=bizToday(), wpFilter='전체', viewMode='day', navDir=0;
 let minDate=null, maxDate=null;   // 손님이 볼 수 있는 범위 (직원 출근표가 있는 첫 달 ~ 마지막 등록일)
 let TEAM=new Map();               // 매장 → 팀 번호 (팀이 없는 DB 는 모두 0)
-let draftMonths=new Set();        // 아직 공개 안 된(작성중) 달 → 손님에게 숨김
+let draftMonths={ has: () => false, day: () => false };        // 아직 공개 안 된(작성중) 달 → 손님에게 숨김
 const ymOf = d => ymd(d).slice(0,7);
 // 달의 공개는 팀마다. 본점 주소에 두 팀 매장이 같이 있으면 '전체'는 모두 공개 전일 때만, 매장을 고르면 그 매장의 팀만 봐요
 async function loadDraftMonths(){
@@ -815,8 +815,13 @@ async function loadDraftMonths(){
     if(error) ({ data } = await supa.from('schedule_status_view').select('*'));   // 팀이 없는 DB
     const pub = new Map((data||[]).map(r=>[(r.team_id||0)+'|'+r.ym, r.published!==false]));
     const open = (t, ym) => { const v = pub.get(t+'|'+ym); return v===undefined ? monthDefault : v; };   // 줄이 없는 달은 팀 기본값
-    draftMonths = { has: (ym, wp='전체') => { const ts = wp!=='전체' && TEAM.has(wp) ? [TEAM.get(wp)] : TEAM.size ? [...new Set(TEAM.values())] : [0]; return !ts.some(t=>open(t, ym)); } };
-  }catch(e){ draftMonths = { has: () => !!SLUG }; }
+    // 2주처럼 주 단위로 공개하는 팀 (supabase-v2-periods.sql): 그 날이 든 기간을 봐요. 없는 DB 면 모두 달로
+    const pr = await supa.from('submit_period_view').select('team_id,starts,ends,published').then(x=>x, ()=>({})), per = !pr.error && pr.data || [], last = ym => { const [y,m]=ym.split('-').map(Number); return ymd(new Date(y, m, 0)); };
+    const dayOpen = (t, ds) => { const p = per.find(x=>x.team_id===t && x.starts<=ds && ds<=x.ends); return p ? p.published : open(t, ds.slice(0,7)); };
+    const monOpen = (t, ym) => { const a=ym+'-01', b=last(ym), l=per.filter(x=>x.team_id===t && x.starts<=b && x.ends>=a); if(!l.length) return open(t, ym); for(let d=1; d<=+b.slice(8); d++) if(dayOpen(t, ym+'-'+String(d).padStart(2,'0'))) return true; return false; };
+    const teamsOf = wp => wp!=='전체' && TEAM.has(wp) ? [TEAM.get(wp)] : TEAM.size ? [...new Set(TEAM.values())] : [0];
+    draftMonths = { has: (ym, wp='전체') => !teamsOf(wp).some(t=>monOpen(t, ym)), day: (ds, wp='전체') => !teamsOf(wp).some(t=>dayOpen(t, ds)) };   // has 달 모두, day 그날
+  }catch(e){ draftMonths = { has: () => !!SLUG, day: () => !!SLUG }; }
 }
 
 function isConfigured(){
@@ -1181,7 +1186,7 @@ async function renderDay(){
   setTodayLine(isToday, '오늘', '오늘로');
   drawEvents();
   dayState = null;
-  if(draftMonths.has(ymOf(d), wpFilter)){
+  if(draftMonths.day(ds, wpFilter)){
     $('list').innerHTML = emptyBox('lock', '스케줄 공개 전이에요');
     animList(); return;
   }
@@ -1211,7 +1216,7 @@ function buildDay(){
     const memo = rows.find(r=>r.memo)?.memo;
     const guests = named.filter(s=>s.is_guest).length + mem.filter(m=>m.is_guest).length;
     total += named.length+(isClosed && !(all && closed.rest.has(ds+'|'+wp))?1:0)+(nightHrs?1:0);   // 한 매장이 쉬는 요일이라고 전 매장 휴무는 아니에요
-    if(all && !named.length && !nightHrs && draftMonths.has(ds.slice(0,7), wp)){ later++; return; }   // 전체: 그 팀만 아직 공개 전
+    if(all && !named.length && !nightHrs && draftMonths.day(ds, wp)){ later++; return; }   // 전체: 그 팀만 아직 공개 전
     if(all && (isClosed || (!named.length && !nightHrs))) return;   // 전체: 쉬는 층은 숨김
     shown++;
     let inner='';
@@ -1258,7 +1263,7 @@ async function loadEvents(){
   const m = new Map();
   rows.forEach(r=>{
     const t = String(r.memo||'').trim();
-    if(!t || closedSet.has(r.work_date+'|'+r.workplace) || draftMonths.has(r.work_date.slice(0,7), r.workplace)) return;
+    if(!t || closedSet.has(r.work_date+'|'+r.workplace) || draftMonths.day(r.work_date, r.workplace)) return;
     const k = r.work_date+'|'+t; if(!m.has(k)) m.set(k, { d:r.work_date, t, ws:new Set() });
     m.get(k).ws.add(r.workplace);
   });
@@ -1370,16 +1375,16 @@ async function renderWeek(){
   const all = wpFilter==='전체';
   const groups = all ? FLOORS.map(f=>f[0]) : [wpFilter];
   const days = [...Array(7)].map((_,i)=>{ const day=new Date(mon); day.setDate(day.getDate()+i); const ds=ymd(day);
-    const draft = draftMonths.has(ymOf(day), wpFilter);
+    const draft = draftMonths.day(ds, wpFilter);
     const dayShifts = draft ? [] : shifts.filter(s=>s.work_date===ds);
     const per = Object.fromEntries(groups.map(wp=>[wp, dayInfo(dayShifts, closed, night, ds, wp, nmem)]));
-    return { day, ds, draft, per, off: !draft && groups.every(wp=>!per[wp].any && per[wp].shut && !draftMonths.has(ymOf(day), wp)) };
+    return { day, ds, draft, per, off: !draft && groups.every(wp=>!per[wp].any && per[wp].shut && !draftMonths.day(ds, wp)) };
   });
   const head = days.map(x=>`<button class="wt-h${dowCls(x.day)}${x.ds===todayStr?' today':''}" data-goday="${x.ds}"><span class="dow">${DAYS[x.day.getDay()]}</span><span class="dn">${x.day.getDate()}</span>${x.draft?'<span class="st">미공개</span>':x.off?'<span class="st">휴무</span>':''}</button>`).join('');
   const bands = groups.map(wp=>{ const t=themeFor(wp);
     const cells = days.map(x=>{ const p=x.per[wp];
       const names = cellBody(p, 'n', 11.5, 46);
-      return `<button class="wt-c${x.off||x.draft?' off':''}" data-goday="${x.ds}">${p.memo?`<span class="ev"${fitName(p.memo, 10, 42)}>${esc(p.memo)}</span>`:''}${names || (x.off||x.draft?'':`<span class="no">${draftMonths.has(ymOf(x.day), wp)?'미공개':p.shut?'휴무':'없음'}</span>`)}</button>`; }).join('');
+      return `<button class="wt-c${x.off||x.draft?' off':''}" data-goday="${x.ds}">${p.memo?`<span class="ev"${fitName(p.memo, 10, 42)}>${esc(p.memo)}</span>`:''}${names || (x.off||x.draft?'':`<span class="no">${draftMonths.day(x.ds, wp)?'미공개':p.shut?'휴무':'없음'}</span>`)}</button>`; }).join('');
     return `<div class="wt-band" data-theme="${t.key}"><div class="wt-label"><i></i>${esc(floorName(wp))}</div><div class="wt-row">${cells}</div></div>`; }).join('');
   $('list').innerHTML = `<div class="wt"><div class="wt-row wt-head">${head}</div>${bands}</div>`;
   animList(); goDay($('list'));
@@ -1415,13 +1420,13 @@ async function renderMonth(){
   const todayStr = ymd(now);
   const all = wpFilter==='전체';
   const groups = all ? FLOORS.map(f=>f[0]) : [wpFilter];
-  const byDay = {}, shut = {}, later = new Set(groups.filter(wp=>draftMonths.has(ymOf(first), wp)));   // shut: 보는 매장이 모두 닫은 날, later: 아직 공개 전인 매장
+  const byDay = {}, shut = {}, later = {};   // shut: 보는 매장이 모두 닫은 날, later: 공개 전인 매장이 있는 날
   for(let d=1; d<=last.getDate(); d++){
     const ds=ymd(new Date(y,m,d)), dayShifts=shifts.filter(s=>s.work_date===ds);
     const list = groups.map(wp=>({wp, ...dayInfo(dayShifts, closed, night, ds, wp, nmem)}));
-    byDay[ds] = list.filter(x=>x.any); shut[ds] = list.every(x=>x.shut && !later.has(x.wp));
+    byDay[ds] = list.filter(x=>x.any); shut[ds] = list.every(x=>x.shut && !draftMonths.day(ds, x.wp)); later[ds] = groups.some(wp=>draftMonths.day(ds, wp));
   }
-  monthData = { byDay, all, shut, later: later.size>0 };
+  monthData = { byDay, all, shut, later };
   // 선택 날짜: 이번 달이면 오늘, 아니면 고른 날(근무 있으면) → 첫 근무일
   let sel = thisMonth ? todayStr : ymd(selectedDate);
   if(!byDay[sel] || (!thisMonth && !byDay[sel].length)) sel = Object.keys(byDay).find(k=>byDay[k].length) || ymd(first);
@@ -1454,7 +1459,7 @@ function openMonthDetail(ds){
       ? `<div class="dl"><em>주간</em><div class="dnm">${line(x.filled)||'<span class="no">없음</span>'}</div></div><div class="dl"><em>${ICON.moon}야간</em><div class="dnm">${line(x.nightList)||'<span class="no">미정</span>'}</div></div>`
       : `<div class="dl"><div class="dnm">${line(x.filled)}</div></div>`;
     return `<div class="dfl" data-theme="${t.key}"><div class="dfh"><i></i>${esc(floorName(x.wp))}${x.memo?`<span class="dev">${esc(x.memo)}</span>`:''}<span class="dcnt">${x.filled.length+(x.night?x.nightList.length:0)}명</span></div>${rows}</div>`; }).join('')
-    : `<div class="none">${monthData.shut[ds]?'전 매장 휴무':monthData.later?'스케줄 공개 전이에요':'등록된 근무가 없어요'}</div>`;
+    : `<div class="none">${monthData.shut[ds]?'전 매장 휴무':monthData.later[ds]?'스케줄 공개 전이에요':'등록된 근무가 없어요'}</div>`;
   $('dTitle').textContent = `${d.getMonth()+1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})`;
   $('dBody').innerHTML = body;
   $('dGo').innerHTML = `출근표 보기 ${ICON.chev}`;

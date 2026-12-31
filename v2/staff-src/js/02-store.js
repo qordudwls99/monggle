@@ -338,6 +338,12 @@
     const r = await Promise.all(jobs);
     return okStatus !== false && r.every(x => x !== false);
   }
+  // 첫 기간보다 앞이고 그 달의 앞쪽에 근무가 하나도 없으면 아직 열지 않은 팀이에요. 기본 인원만큼 빈자리로 세면 연 적 없는 날이 모두 빨갛게 떠요 (주 단위 팀만)
+  function notYet(ds, wp, d) {
+    const t = A.teamOf(wp), l = listOf(t); if (!l.length || ds >= l[0].starts) return false;
+    d.began = d.began || {}; if (d.began[t] == null) { const mine = k => { const [x, w] = k.split('|'); return x < l[0].starts && A.teamOf(w) === t; }; d.began[t] = [...d.shifts].some(([k, v]) => mine(k) && v.some(s => !s.empty)) || [...d.members].some(([k, v]) => mine(k) && v.some(m => !m.short)); }
+    return !d.began[t];
+  }
   // 바로 읽기 (ensure 뒤). 관리자가 아니면 공개 전 달은 비워서 줘요 (draft:true 만 남김).
   function day(ds, wp) {
     const key = ds + '|' + wp, e = months.get(ymOf(ds)), d = e && e.data;
@@ -346,7 +352,7 @@
     if (!d || (draft && !canEdit(wp))) return blank;
     if (d.closed.has(key)) return { ...blank, closed: true };
     if (d.rest.has(key)) return { ...blank, closed: true, rest: true };
-    const plan = d.plans.get(key) || {}, dayNeed = plan.day_need ?? null, nightNeed = plan.night_need ?? null, live = ds >= A.today();
+    const plan = !notYet(ds, wp, d) && d.plans.get(key) || {}, dayNeed = plan.day_need ?? null, nightNeed = plan.night_need ?? null, live = ds >= A.today();
     const all = d.shifts.get(key) || [];
     const shifts = all.filter(s => !s.empty).sort(byGuestFirst);
     let slots = all.filter(s => s.empty).map(s => ({ ...s, applicants: (d.apps.get(s.id) || []).slice() }));

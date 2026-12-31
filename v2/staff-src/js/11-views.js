@@ -73,6 +73,8 @@
     dss.forEach(ds => { const p = A.unit.at(ds), ym = p ? p.starts : A.ymOf(ds); if (!seen.has(ym) && A.store.isDraft(ds)) { seen.add(ym); out.push(draftBar(ds)); } });
     return out.join('');
   }
+  // 월간 · 야간: 주 단위 팀은 공개할 차례인 기간 하나만 (한 달에 셋이 걸치기도 해요)
+  const draftNext = dss => { const l = dss.filter(ds => A.unit.at(ds) && A.store.isDraft(ds)), ds = l.find(x => A.unit.at(x).ends >= A.today()) || l[0]; return ds ? draftBar(ds) : ''; };
 
   // ───────────────────────── 주간 ─────────────────────────
   function person(p, o) {
@@ -214,7 +216,7 @@
       }
       return `<section class="vm-floor" data-theme="${A.themeKey(g)}"><div class="vm-h">${A.storeTag(g)}</div>${dow}<div class="mgrid">${cells}</div></section>`;
     }).join('');
-    const bar = admin && per && !A.looking(wp) ? draftBars(mds) : admin && draft ? draftBar(first) : '';
+    const bar = admin && per && !A.looking(wp) ? draftNext(mds) : admin && draft ? draftBar(first) : '';
     listEl.innerHTML = `${bar}${groups.every(A.looking) ? '' : '<button class="btn vm-capture" data-act="capture">출근표 이미지</button>'}${grids}`;
     bindTap(listEl, '.vm-c[data-goday]', c => admin && !c.dataset.look ? A.dayEdit(c.dataset.goday, c.dataset.dropWp) : A.goDay(c.dataset.goday, c.dataset.look && admin ? c.dataset.look : wp, !!c.dataset.look));
     act(listEl, 'capture', () => A.exportImg.open({ wp, ds: ym === A.ymOf(today) ? today : first }));
@@ -307,7 +309,7 @@
         : `<div class="nt-none${info.night ? ' wait' : ''}">${info.closed ? '휴무일이에요' : info.night ? '멤버 미정' : '야간 없음'}</div>${shortBtn}`;
       return `<li class="nt-i${isToday ? ' today' : ''}" data-ds="${x}"><div class="nt-h"><span class="nt-d">${A.fmtShort(x)}</span>${isToday ? '<span class="tag">오늘</span>' : ''}${acts}</div>${hours ? `<div class="nt-hrs">${I.moon}<span>${esc(hours)}</span></div>` : ''}${body}${(hope[x] || []).length ? `<div class="hope"><div class="hope-h"><b>희망</b></div><div class="hchips">${hope[x].map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-ds="${x}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${A.fmt(x)} 야간에 넣기">${A.nm(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : ''}</li>`;
     }).join('');
-    const bar = admin && per ? draftBars(mds) : admin && draft ? draftBar(first) : '';
+    const bar = admin && per ? draftNext(mds) : admin && draft ? draftBar(first) : '';
     listEl.innerHTML = `${bar}${pick}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div>${rows ? `<ol class="nt-list">${rows}</ol>` : '<div class="none">야간 없음</div>'}`;
     bindPick();
     if (admin) {

@@ -29,7 +29,7 @@ do $do$ declare v text; begin
   foreach v in array array['shift_view','closure_view','day_event_view','night_view','night_member_view','application_view','rest_day_view'] loop perform pg_temp.pd_view_back(v); end loop;
   perform pg_temp.pd_back('public._store_month(text,date)', '_period_shown(s.team_id, p_date), ', '');
   perform pg_temp.pd_back('public.staff_day_shorts(bigint,text,date,date)', '_period_shown(s.team_id, d.work_date), ', '');
-  perform pg_temp.pd_back('public.submit_shift(bigint,text,text,jsonb,bigint)', E'  if _weekly(t, p_ym, false) then raise exception ''화면을 새로고침한 뒤 다시 제출해 주세요''; end if;\n', '');
+  perform pg_temp.pd_back('public.submit_shift(bigint,text,text,jsonb,bigint)', E'  if _weekly(t, p_ym, false) then raise exception ''이 팀은 제출 단위가 바뀌었어요. 화면을 새로고침한 뒤 다시 제출해 주세요''; end if;\n', '');
   perform pg_temp.pd_back('public.admin_set_submit_open(bigint,text,text,boolean,bigint)', ' if p_open and _weekly(t, p_ym, false) then raise exception ''화면을 새로고침해 주세요''; end if;', '');
   perform pg_temp.pd_back('public.admin_set_submit_until(bigint,text,text,date,bigint)', E'  if _weekly(t, p_ym, false) then raise exception ''화면을 새로고침해 주세요''; end if;\n', '');
   perform pg_temp.pd_back('public.admin_set_published(bigint,text,text,boolean,bigint)', ' if p_pub and _weekly(t, p_ym, true) then raise exception ''화면을 새로고침해 주세요''; end if;', '');

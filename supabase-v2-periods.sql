@@ -319,7 +319,7 @@ do $do$ declare v text; g text := 't := _admin_team(v, p_team);'; begin
   perform pg_temp.pd_fn('public._store_month(text,date)', 'coalesce(tm.published, t.month', 'coalesce(_period_shown(s.team_id, p_date), tm.published, t.month');
   perform pg_temp.pd_fn('public.staff_day_shorts(bigint,text,date,date)', 'coalesce(tm.published, t.month', 'coalesce(_period_shown(s.team_id, d.work_date), tm.published, t.month');
   perform pg_temp.pd_fn('public.submit_shift(bigint,text,text,jsonb,bigint)', '  if not exists (select 1 from team_months where team_id = t and ym = p_ym and submit_open) then',
-    E'  if _weekly(t, p_ym, false) then raise exception ''화면을 새로고침한 뒤 다시 제출해 주세요''; end if;\n  if not exists (select 1 from team_months where team_id = t and ym = p_ym and submit_open) then');
+    E'  if _weekly(t, p_ym, false) then raise exception ''이 팀은 제출 단위가 바뀌었어요. 화면을 새로고침한 뒤 다시 제출해 주세요''; end if;\n  if not exists (select 1 from team_months where team_id = t and ym = p_ym and submit_open) then');
   perform pg_temp.pd_fn('public.admin_set_submit_open(bigint,text,text,boolean,bigint)', g, g || ' if p_open and _weekly(t, p_ym, false) then raise exception ''화면을 새로고침해 주세요''; end if;');
   perform pg_temp.pd_fn('public.admin_set_submit_until(bigint,text,text,date,bigint)', '  -- 줄이 없던 달은 팀 기본값으로', E'  if _weekly(t, p_ym, false) then raise exception ''화면을 새로고침해 주세요''; end if;\n  -- 줄이 없던 달은 팀 기본값으로');
   perform pg_temp.pd_fn('public.admin_set_published(bigint,text,text,boolean,bigint)', g, g || ' if p_pub and _weekly(t, p_ym, true) then raise exception ''화면을 새로고침해 주세요''; end if;');

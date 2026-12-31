@@ -72,7 +72,7 @@ const views = (x, who) => VIEWS.map(v => v + x.as(who, `select md5(coalesce(stri
   is('달을 넘는 공개', (x.set('2027-01-29', { published: true }), x.see('t2Staff')), '1/10 1/15 1/29 2/5'); is('비공개로 돌리기', (x.set('2027-01-29', { published: false }), x.see('t2Staff')), '1/10 1/15');
   is('빈자리 셈과 부족 표시도 같은 공개', x.q(`select _store_month('${W}','2027-01-15')::text||_store_month('${W}','2027-01-29')||_store_month('${W}','2027-01-10')`), 'truefalsetrue');
   // 옛 화면
-  is('옛 화면이 1월을 달로 내면', x.call('t2Staff', 'submit_shift', '2027-01', [{ qkey: 'd:2027-01-28', choice: W }], T), '!화면을 새로고침한 뒤 다시 제출해 주세요'); is('옛 관리 화면: 받기 · 마감일 · 2월 공개', [x.call('t2Admin', 'admin_set_submit_open', '2027-02', true, T), x.call('t2Admin', 'admin_set_submit_until', '2027-01', '2027-01-20', T), x.call('t2Admin', 'admin_set_published', '2027-02', true, T)].join(), Array(3).fill('!화면을 새로고침해 주세요').join());
+  is('옛 화면이 1월을 달로 내면', x.call('t2Staff', 'submit_shift', '2027-01', [{ qkey: 'd:2027-01-28', choice: W }], T), '!이 팀은 제출 단위가 바뀌었어요. 화면을 새로고침한 뒤 다시 제출해 주세요'); is('옛 관리 화면: 받기 · 마감일 · 2월 공개', [x.call('t2Admin', 'admin_set_submit_open', '2027-02', true, T), x.call('t2Admin', 'admin_set_submit_until', '2027-01', '2027-01-20', T), x.call('t2Admin', 'admin_set_published', '2027-02', true, T)].join(), Array(3).fill('!화면을 새로고침해 주세요').join());
   is('1월 1~14일은 달의 공개로', (x.call('t2Admin', 'admin_set_published', '2027-01', false, T), x.see('t2Staff')), '1/15');
   // 급히 되돌리기: 보이던 것은 그대로, 안 보이던 것은 그대로
   x.call('t2Admin', 'admin_set_published', '2027-01', true, T); x.q("delete from shifts where work_date = '2027-01-29'"); const seen = x.see('t2Staff'), a1 = rows();

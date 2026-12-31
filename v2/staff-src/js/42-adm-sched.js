@@ -26,7 +26,8 @@
     if (!ok || ans.failed || nq.failed || busy.error || mon.error || A.teamId() !== team) return null;
     const g = { ym, team, days, st: A.store.status(ym), until: A.unit.isP(ym) ? A.store.status(ym).until : ((mon.data || []).find(m => m.team_id === team) || {}).submit_until || null, nq, pref: {}, npref: {}, day: {}, night: {}, sent: new Set(), busy: new Set((busy.data || []).map(b => b.staff_id + '|' + b.work_date)), kinds, wps: names, L: lineOf(team, ym) };
     const qn = Object.fromEntries(nq.map(n => ['n:' + n.id, n]));
-    ans.forEach(a => { if (A.teamsLive && a.team_id !== g.team) return; g.sent.add(Number(a.staff_id)); if (a.qkey.startsWith('d:')) g.pref[a.staff_id + '|' + a.qkey.slice(2)] = a.choice; else { const n = qn[a.qkey]; if (n) g.npref[a.staff_id + '|' + n.date + '|' + n.wp] = a.choice; } });
+    const gap = !A.unit.isP(ym) && A.unit.list().length ? new Set(days) : null;     // 첫 기간 앞에 남은 며칠: 그 날짜의 답만
+    ans.forEach(a => { if (A.teamsLive && a.team_id !== g.team) return; if (gap && !gap.has(a.qkey[0] === 'd' ? a.qkey.slice(2) : (qn[a.qkey] || {}).date)) return; g.sent.add(Number(a.staff_id)); if (a.qkey.startsWith('d:')) g.pref[a.staff_id + '|' + a.qkey.slice(2)] = a.choice; else { const n = qn[a.qkey]; if (n) g.npref[a.staff_id + '|' + n.date + '|' + n.wp] = a.choice; } });
     // off: 근무 제출이 꺼졌거나 쉬는 중. 그 달에 냈거나 근무가 있으면 줄이 나오고, 아니면 이름을 칠 때만 (showing)
     if (A.unit.isP(ym)) { const r = await A.supa.from('submit_send_view').select('*').eq('team_id', team).eq('starts', ym); if (r.error) return null; g.sent = new Set((r.data || []).map(x => Number(x.staff_id))); }   // 주 단위 팀은 낸 기록으로 (답만 남은 사람은 미제출)
     await A.store.directory({ maxAge: 30000 }); g.ask = A.store.asked(A.store.staff(), g.sent, team);

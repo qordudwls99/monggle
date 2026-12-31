@@ -2154,6 +2154,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const r = await Promise.all(jobs);
     return okStatus !== false && r.every(x => x !== false);
   }
+  // 첫 기간보다 앞이고 그 달의 앞쪽에 근무가 하나도 없으면 아직 열지 않은 팀이에요. 기본 인원만큼 빈자리로 세면 연 적 없는 날이 모두 빨갛게 떠요 (주 단위 팀만)
+  function notYet(ds, wp, d) {
+    const t = A.teamOf(wp), l = listOf(t); if (!l.length || ds >= l[0].starts) return false;
+    d.began = d.began || {}; if (d.began[t] == null) { const mine = k => { const [x, w] = k.split('|'); return x < l[0].starts && A.teamOf(w) === t; }; d.began[t] = [...d.shifts].some(([k, v]) => mine(k) && v.some(s => !s.empty)) || [...d.members].some(([k, v]) => mine(k) && v.some(m => !m.short)); }
+    return !d.began[t];
+  }
   // 바로 읽기 (ensure 뒤). 관리자가 아니면 공개 전 달은 비워서 줘요 (draft:true 만 남김).
   function day(ds, wp) {
     const key = ds + '|' + wp, e = months.get(ymOf(ds)), d = e && e.data;
@@ -2162,7 +2168,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     if (!d || (draft && !canEdit(wp))) return blank;
     if (d.closed.has(key)) return { ...blank, closed: true };
     if (d.rest.has(key)) return { ...blank, closed: true, rest: true };
-    const plan = d.plans.get(key) || {}, dayNeed = plan.day_need ?? null, nightNeed = plan.night_need ?? null, live = ds >= A.today();
+    const plan = !notYet(ds, wp, d) && d.plans.get(key) || {}, dayNeed = plan.day_need ?? null, nightNeed = plan.night_need ?? null, live = ds >= A.today();
     const all = d.shifts.get(key) || [];
     const shifts = all.filter(s => !s.empty).sort(byGuestFirst);
     let slots = all.filter(s => s.empty).map(s => ({ ...s, applicants: (d.apps.get(s.id) || []).slice() }));
@@ -4026,6 +4032,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     dss.forEach(ds => { const p = A.unit.at(ds), ym = p ? p.starts : A.ymOf(ds); if (!seen.has(ym) && A.store.isDraft(ds)) { seen.add(ym); out.push(draftBar(ds)); } });
     return out.join('');
   }
+  // 월간 · 야간: 주 단위 팀은 공개할 차례인 기간 하나만 (한 달에 셋이 걸치기도 해요)
+  const draftNext = dss => { const l = dss.filter(ds => A.unit.at(ds) && A.store.isDraft(ds)), ds = l.find(x => A.unit.at(x).ends >= A.today()) || l[0]; return ds ? draftBar(ds) : ''; };
 
   // ───────────────────────── 주간 ─────────────────────────
   function person(p, o) {
@@ -4167,7 +4175,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       }
       return `<section class="vm-floor" data-theme="${A.themeKey(g)}"><div class="vm-h">${A.storeTag(g)}</div>${dow}<div class="mgrid">${cells}</div></section>`;
     }).join('');
-    const bar = admin && per && !A.looking(wp) ? draftBars(mds) : admin && draft ? draftBar(first) : '';
+    const bar = admin && per && !A.looking(wp) ? draftNext(mds) : admin && draft ? draftBar(first) : '';
     listEl.innerHTML = `${bar}${groups.every(A.looking) ? '' : '<button class="btn vm-capture" data-act="capture">출근표 이미지</button>'}${grids}`;
     bindTap(listEl, '.vm-c[data-goday]', c => admin && !c.dataset.look ? A.dayEdit(c.dataset.goday, c.dataset.dropWp) : A.goDay(c.dataset.goday, c.dataset.look && admin ? c.dataset.look : wp, !!c.dataset.look));
     act(listEl, 'capture', () => A.exportImg.open({ wp, ds: ym === A.ymOf(today) ? today : first }));
@@ -4260,7 +4268,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         : `<div class="nt-none${info.night ? ' wait' : ''}">${info.closed ? '휴무일이에요' : info.night ? '멤버 미정' : '야간 없음'}</div>${shortBtn}`;
       return `<li class="nt-i${isToday ? ' today' : ''}" data-ds="${x}"><div class="nt-h"><span class="nt-d">${A.fmtShort(x)}</span>${isToday ? '<span class="tag">오늘</span>' : ''}${acts}</div>${hours ? `<div class="nt-hrs">${I.moon}<span>${esc(hours)}</span></div>` : ''}${body}${(hope[x] || []).length ? `<div class="hope"><div class="hope-h"><b>희망</b></div><div class="hchips">${hope[x].map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-ds="${x}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${A.fmt(x)} 야간에 넣기">${A.nm(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : ''}</li>`;
     }).join('');
-    const bar = admin && per ? draftBars(mds) : admin && draft ? draftBar(first) : '';
+    const bar = admin && per ? draftNext(mds) : admin && draft ? draftBar(first) : '';
     listEl.innerHTML = `${bar}${pick}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div>${rows ? `<ol class="nt-list">${rows}</ol>` : '<div class="none">야간 없음</div>'}`;
     bindPick();
     if (admin) {
@@ -6399,7 +6407,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     let weeks = cur ? cur.weeks : 0, due = cur ? cur.due_before : 7, from = cur ? cur.starts : U.plus(today, (8 - (A.parse(today).getDay() || 7)) % 7 || 7), month = firstOf(cur ? U.plus(today, 1) : today).slice(0, 7);
     A.sheet({ title: `${t.name} 제출 단위`, html: '<div data-u></div><p class="sheet-err" hidden></p>', onOpen: el => {
       const box = el.querySelector('[data-u]'), draw = () => {
-        const rows = weeks ? [0, 1, 2].map(i => { const s = U.plus(from, i * weeks * 7); return [s, U.plus(s, weeks * 7 - 1), U.plus(s, -weeks * 7), U.plus(s, -due)]; }) : [], dues = [...new Set([3, 5, 7, 10, 14, due])].filter(n => n <= weeks * 7).sort((a, b) => a - b);
+        let at = from; while (weeks && U.plus(at, weeks * 7) <= today) at = U.plus(at, weeks * 7);   // 지난 기간은 건너뛰고
+        const rows = weeks ? [0, 1, 2].map(i => { const s = U.plus(at, i * weeks * 7); return [s, U.plus(s, weeks * 7 - 1), U.plus(s, -weeks * 7), U.plus(s, -due)]; }) : [], dues = [...new Set([3, 5, 7, 10, 14, due])].filter(n => n <= weeks * 7).sort((a, b) => a - b);
         box.innerHTML = `<div class="seg" role="radiogroup" aria-label="제출 단위">${[[0, '한 달'], [2, '2주']].map(([w, n]) => `<button type="button" role="radio" class="${weeks === w ? 'on' : ''}" aria-checked="${weeks === w}" data-w="${w}">${n}</button>`).join('')}</div>
           ${weeks ? `<div class="fld-row"><label class="fld-l">첫날<input class="fld" type="date" data-f value="${from}" min="${cur && cur.starts < today ? cur.starts : today}"></label><label class="fld-l">마감<select class="fld" data-due>${dues.map(n => `<option value="${n}"${n === due ? ' selected' : ''}>시작 ${n}일 전</option>`).join('')}</select></label></div>
           <table class="ad-tb pd-pv"><thead><tr><th>기간</th><th class="r">열림</th><th class="r">마감</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${U.span(r[0], r[1], true)}</b></td><td class="r">${sh(r[2])}</td><td class="r">${sh(r[3])}</td></tr>`).join('')}</tbody></table>` : cur ? `<label class="fld-l">시작하는 달<select class="fld" data-mo>${ms.map(m => `<option value="${m}"${m === month ? ' selected' : ''}>${+m.slice(0, 4)}년 ${+m.slice(5)}월</option>`).join('')}</select></label>` : ''}`;
@@ -8783,7 +8792,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     if (!ok || ans.failed || nq.failed || busy.error || mon.error || A.teamId() !== team) return null;
     const g = { ym, team, days, st: A.store.status(ym), until: A.unit.isP(ym) ? A.store.status(ym).until : ((mon.data || []).find(m => m.team_id === team) || {}).submit_until || null, nq, pref: {}, npref: {}, day: {}, night: {}, sent: new Set(), busy: new Set((busy.data || []).map(b => b.staff_id + '|' + b.work_date)), kinds, wps: names, L: lineOf(team, ym) };
     const qn = Object.fromEntries(nq.map(n => ['n:' + n.id, n]));
-    ans.forEach(a => { if (A.teamsLive && a.team_id !== g.team) return; g.sent.add(Number(a.staff_id)); if (a.qkey.startsWith('d:')) g.pref[a.staff_id + '|' + a.qkey.slice(2)] = a.choice; else { const n = qn[a.qkey]; if (n) g.npref[a.staff_id + '|' + n.date + '|' + n.wp] = a.choice; } });
+    const gap = !A.unit.isP(ym) && A.unit.list().length ? new Set(days) : null;     // 첫 기간 앞에 남은 며칠: 그 날짜의 답만
+    ans.forEach(a => { if (A.teamsLive && a.team_id !== g.team) return; if (gap && !gap.has(a.qkey[0] === 'd' ? a.qkey.slice(2) : (qn[a.qkey] || {}).date)) return; g.sent.add(Number(a.staff_id)); if (a.qkey.startsWith('d:')) g.pref[a.staff_id + '|' + a.qkey.slice(2)] = a.choice; else { const n = qn[a.qkey]; if (n) g.npref[a.staff_id + '|' + n.date + '|' + n.wp] = a.choice; } });
     // off: 근무 제출이 꺼졌거나 쉬는 중. 그 달에 냈거나 근무가 있으면 줄이 나오고, 아니면 이름을 칠 때만 (showing)
     if (A.unit.isP(ym)) { const r = await A.supa.from('submit_send_view').select('*').eq('team_id', team).eq('starts', ym); if (r.error) return null; g.sent = new Set((r.data || []).map(x => Number(x.staff_id))); }   // 주 단위 팀은 낸 기록으로 (답만 남은 사람은 미제출)
     await A.store.directory({ maxAge: 30000 }); g.ask = A.store.asked(A.store.staff(), g.sent, team);
