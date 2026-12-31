@@ -34,9 +34,9 @@
   // ── 묻기 ──
   const names = l => uniq(l.map(p => A.storeName(p.wp))).join(', ');
   // lose: 옮기면 빠지는 근무 모두. 둘 이상이면 적어요 (묻는 까닭이 된 매장 말고도 함께 빠져요)
-  const choose = (title, ds, wp, lose) => new Promise(res => {
+  const choose = (title, ds, wp, lose, note) => new Promise(res => {
     let v = null; const act = (label, k, kind) => ({ label, kind, onClick: c => { v = k; c(); } });
-    A.sheet({ title, html: `<p class="sheet-p">${esc(A.fmt(ds))}${uniq(lose.map(p => p.wp)).length > 1 ? `<br>옮기면 ${esc(names(lose))} 근무가 빠져요` : ''}</p>`, onClose: () => res(v), actions: lose.length ? [act('둘 다 넣기', 'both'), act(`${A.storeName(wp)}${A.ro(wp)} 옮기기`, 'move', 'primary')] : [{ label: '취소' }, act('둘 다 넣기', 'both', 'primary')] });
+    A.sheet({ title, html: `<p class="sheet-p">${esc(A.fmt(ds))}${uniq(lose.map(p => p.wp)).length > 1 ? `<br>옮기면 ${esc(names(lose))} 근무가 빠져요` : ''}${note ? `<br>${esc(note)}` : ''}</p>`, onClose: () => res(v), actions: lose.length ? [act('둘 다 넣기', 'both'), act(`${A.storeName(wp)}${A.ro(wp)} 옮기기`, 'move', 'primary')] : [{ label: '취소' }, act('둘 다 넣기', 'both', 'primary')] });
   });
   // 나눠 서는 시간. rows [{wp, start, end}] → 적은 것 또는 null
   const times = (title, rows, ok) => new Promise(res => {
@@ -81,15 +81,16 @@
   // 한 사람을 한 매장에 넣기. 그날 다른 매장에 있으면 묻고, 고른 대로 해요. 묻는 것이 모두 끝나고, 그 사이 바뀐 것이 없을 때만 써요
   //   write(start, end, plain) 원래 넣던 일. plain 은 묻지 않고 온 것이라 부르는 쪽의 확인 창을 띄울 차례예요
   //   except 옮기는 근무 번호 · slot 채우는 빈자리 번호 (그 자리에 적힌 시간을 써요) · timed write 가 시간을 받는지 · after 그 줄에 먼저 쓰고 나머지를 뺄지 (사람 바꾸기 · 줄 옮기기) · before 고른 뒤 쓰기 전에 할 일 · fresh 방금 읽었는지
+  //   note 묻는 창에 함께 적을 말
   //   그만두거나 못 하면 false, 아니면 {r, moved, undo, left 빼지 못한 매장, half 시간을 못 적은 매장}
-  async function put({ ds, wp, id, name, start = '', end = '', except = null, slot = null, timed = false, after = false, fresh = false, before, write }) {
+  async function put({ ds, wp, id, name, start = '', end = '', except = null, slot = null, timed = false, after = false, fresh = false, before, note = '', write }) {
     if (!(fresh ? (await Promise.all([A.store.ensure(ds, ds), A.store.ensureLook(ds)]))[0] : await read(ds))) return false;
     const sl = slot != null && A.store.day(ds, wp).slots.find(x => String(x.id) === String(slot)); if (sl) { start = start || sl.start; end = end || sl.end; }
     const here = { wp, start, edit: true }, seen = places(ds, id), others = seen.filter(p => p.wp !== wp && !(p.edit && same(except, p.shift.id)));
     const go = async (s, e, plain) => { if (before && await before() === false) return false; const r = await write(s, e, plain); return r === false ? false : { r }; };
     if (!others.some(p => !apart(here, p))) return go(start, end, true);
     const no = except != null ? except : sl && !sl.virtual ? sl.id : null, was = JSON.stringify(no == null ? null : row(ds, no)), same0 = async () => await still(ds, id, seen) && (no == null || JSON.stringify(row(ds, no)) === was || stale());
-    const mine = others.filter(p => p.edit), k = await choose(`${name}님은 이날 ${names(others)}에 있어요`, ds, wp, mine); if (!k) return false;
+    const mine = others.filter(p => p.edit), k = await choose(`${name}님은 이날 ${names(others)}에 있어요`, ds, wp, mine, note); if (!k) return false;
     const fix = async (s, e) => { if (!await read(ds)) return; const x = A.store.day(ds, wp).shifts.find(y => same(y.staffId, id)); if (x) await setTime(x, s, e); };
     if (k === 'both') {
       const got = await times(`${name}님 ${A.fmtShort(ds)}`, [...mine.map(ask), { wp, start, end }], '넣기'); if (!got || !await same0()) return false;
@@ -114,6 +115,8 @@
     const bad = await saveTimes(ds, id, got); if (!bad.length) return true;
     await A.render({ keep: true }); A.toast(`${names(bad)} 시간은 적지 못했어요`, true); return false;
   }
+  // 신청 하나를 받으면 같은 자리의 다른 신청은 거절돼요
+  const rest = n => n > 0 ? `다른 신청 ${n}개는 거절돼요.` : '';
   // 끝난 뒤의 말. 일부만 됐으면 남은 것을 말해요
   function said(x, name, wp) {
     if (x.left) return `${name}님을 ${A.storeName(wp)}에 넣었어요. ${x.left}에서는 빼지 못했어요`;
@@ -125,5 +128,5 @@
     if (!x || !x.undo) { A.toast(msg, !!(x && (x.left || x.half))); return; }
     A.adm.say(msg, async () => { const ok = await x.undo(); A.store.invalidate(ds, ds); await A.render({ keep: true }); if (ok) A.toast('되돌렸어요'); else A.toast('되돌리지 못했어요', true); });
   }
-  A.twice = { places, scan, where, put, keep, divide, said, tell, stale };
+  A.twice = { places, scan, where, put, keep, divide, said, tell, rest, stale };
 }
