@@ -105,9 +105,9 @@
   const answersC = {};
   async function allAnswers(ym, fresh) {                                       // 볼 수 있는 모든 팀의 답. 30초 기억
     const c = answersC[ym]; if (!fresh && c && Date.now() - c.at < 30000) return c.p;
-    const p = (async () => { const out = [], N = 1000;                          // 한 번에 주는 줄 수에 끝이 있어서 나눠 읽어요 (백 명이면 한 달에 삼천 줄)
-      for (let i = 0; i < 30; i++) { const { data, error } = await A.supa.from('submission_answer_view').select('*').eq('ym', ym).order('staff_id').order('qkey').range(i * N, i * N + N - 1); if (error) { delete answersC[ym]; return out; } out.push(...(data || [])); if (!data || data.length < N) break; }
-      return out; })();
+    // 02-store.js 의 answers 와 같은 읽기: 천 줄씩, 끝에 걸린 사람은 버렸다가 다음 번에 통째로 (읽는 사이 다시 제출해도 빠지지 않게)
+    const p = (async () => { const out = []; for (let from = 0; ;) { const { data, error } = await A.supa.from('submission_answer_view').select('*').eq('ym', ym).gte('staff_id', from).order('staff_id').order('qkey').limit(1000), last = !error && data.length === 1000 ? data[999].staff_id : null;
+      if (error || last === from) { delete answersC[ym]; A.toast('불러오지 못했어요. 당겨서 새로고침해 주세요', true); return []; } out.push(...data.filter(a => a.staff_id !== last)); if (last === null) return out; from = last; } })();
     answersC[ym] = { at: Date.now(), p }; return p;
   }
   const forget = () => { Object.keys(answersC).forEach(k => delete answersC[k]); };

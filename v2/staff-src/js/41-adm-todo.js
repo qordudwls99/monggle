@@ -31,7 +31,7 @@
       if (!await A.night.ensureOn(ds, wp)) return false;
       if (await A.api.rpc('admin_add_night_member', { p_admin_id: aid, p_date: ds, p_workplace: wp, p_staff_id: id, p_name: null }) === false) return false;
       if (short) await A.api.rpc('admin_remove_night_member', { p_admin_id: aid, p_id: Number(short.id) }, { quiet: true });
-      return async () => { await A.store.ensure(ds, ds); const n = A.store.day(ds, wp).night, m = n && n.members.find(x => Number(x.staffId) === id); if (m && await A.api.rpc('admin_remove_night_member', { p_admin_id: aid, p_id: Number(m.id) }) === false) return; if (short) await A.api.rpc('admin_add_night_member', { p_admin_id: aid, p_date: ds, p_workplace: wp, p_staff_id: null, p_name: '부족' }, { quiet: true }); };
+      return async () => { A.store.invalidate(ds, ds); await A.store.ensure(ds, ds); const n = A.store.day(ds, wp).night, m = n && n.members.find(x => Number(x.staffId) === id); if (m && await A.api.rpc('admin_remove_night_member', { p_admin_id: aid, p_id: Number(m.id) }) === false) return; if (short) await A.api.rpc('admin_add_night_member', { p_admin_id: aid, p_date: ds, p_workplace: wp, p_staff_id: null, p_name: '부족' }, { quiet: true }); };
     }
     let real = i.slots.find(s => !s.virtual && !(s.applicants || []).length), gone = false;
     // 남은 자리가 신청이 걸린 자리뿐이면 그 신청을 거절하고 그 자리에 넣어요
@@ -44,7 +44,7 @@
       : await A.api.rpc('admin_add_shift', { p_admin_id: aid, p_work_date: ds, p_workplace: wp, p_start: '', p_end: '', p_assignee: id, p_memo: null, p_guest: null });
     if (r === false) return false;
     if (gone) return null;                                                      // 거절한 신청은 되살릴 수 없어서 되돌리기가 없어요
-    return async () => { await A.store.ensure(ds, ds); const s = A.store.day(ds, wp).shifts.find(x => Number(x.staffId) === id); if (!s) return;
+    return async () => { A.store.invalidate(ds, ds); await A.store.ensure(ds, ds); const s = A.store.day(ds, wp).shifts.find(x => Number(x.staffId) === id); if (!s) return;
       if (real) await A.api.rpc('admin_update_shift', { p_admin_id: aid, p_shift_id: Number(s.id), p_start: s.start, p_end: s.end, p_assignee: null, p_guest: null });
       else await A.api.rpc('admin_delete_shift', { p_admin_id: aid, p_shift_id: Number(s.id) }); };
   }

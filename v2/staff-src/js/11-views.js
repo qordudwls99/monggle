@@ -8,7 +8,10 @@
   // 야간 보기에 띄울 매장: 야간이 있는 매장 (stores.night). 둘 이상이면 위에서 골라요
   let NIGHT_WP = '데빌';
   const DEFAULT_HOURS = '주간 16:00~23:00 · 야간 23:00~익일 05:00';   // 운영 기본값 (ensureNightOn, 2131)
-  const floorsOf = wp => wp === '전체' ? A.FLOORS.map(f => f[0]) : [wp];
+  const floorsOf = wp => wp === '전체' ? [...A.FLOORS.map(f => f[0]), ...A.lookStores()] : [wp];   // 내 팀 매장 먼저, 그다음 다른 팀 매장 (보기만)
+  const NO_LOOK = (ds, wp) => ({ ds, wp, look: true, draft: true, closed: false, event: null, shifts: [], slots: [], night: null });   // 못 읽었으면 비공개처럼 비워 둬요
+  const info = (ds, wp) => A.looking(wp) ? A.store.look(ds, wp) || NO_LOOK(ds, wp) : A.store.day(ds, wp);
+  const load = (from, to) => Promise.all([A.store.ensure(from, to), A.store.ensureLook(from, to)]).then(r => r[0]);
   const dowCls = d => d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : '';
   const stepMonth = (d, dir) => new Date(d.getFullYear(), d.getMonth() + dir, 1);   // setMonth 는 31일에 달을 건너뛰어요
   const sameYM = (d, ds) => A.ymd(d).slice(0, 7) === String(ds).slice(0, 7);
@@ -74,7 +77,7 @@
   // ───────────────────────── 주간 ─────────────────────────
   function person(p, o) {
     const me = isMe(p);
-    const attrs = o.night ? ` data-night-id="${p.id}"` : ` data-shift-id="${p.id}" data-date="${esc(p.date)}" data-wp="${esc(p.wp)}"`;
+    const attrs = o.look ? '' : o.night ? ` data-night-id="${p.id}"` : ` data-shift-id="${p.id}" data-date="${esc(p.date)}" data-wp="${esc(p.wp)}"`;
     return `<span class="n vw-p${p.guest ? ' g' : ''}${me ? ' me' : ''}"${attrs}${memAttrs(p, o)}>${A.avatar({ name: p.name, avatar: p.guest ? null : p.avatar }, 'wav')}<span class="vw-nm"${fitName(p.name, 11.5, o.avail)}>${esc(p.name)}</span>${me ? meMark : ''}</span>`;
   }
   // 칸 안 이름: 게스트를 위에 모아 작은 '게스트' 글자로 묶고, 선 아래에 직원
@@ -83,7 +86,8 @@
     return (gs.length ? `<span class="gl">게스트</span>${gs.map(p => person(p, o)).join('')}${st.length ? '<span class="gsep"></span>' : ''}` : '') + st.map(p => person(p, o)).join('');
   }
   function weekCell(info, { avail, admin, hopes }) {
-    const ds = info.ds, wp = info.wp, o = { avail, admin, ds };
+    if (info.look) admin = false;
+    const ds = info.ds, wp = info.wp, o = { avail, admin, ds, look: info.look };
     const open = info.slots.length ? `<span class="vw-op">모집중 ${info.slots.length}</span>` : '';
     const day = weekNames(info.shifts, o) + open;
     const evFit = info.event ? fitName(info.event, admin ? 13 : 10, avail + 14) : '';
@@ -107,14 +111,15 @@
     const sun = sundayOf(A.parse(ds));
     const dates = [...Array(7)].map((_, i) => new Date(sun.getFullYear(), sun.getMonth(), sun.getDate() + i));
     const dss = dates.map(A.ymd);
-    if (!(await Promise.all([A.store.ensure(dss[0], dss[6]), admin ? warmHopes(dss) : null]))[0]) { listEl.innerHTML = failBox(); return; }
+    if (!(await Promise.all([load(dss[0], dss[6]), admin ? warmHopes(dss) : null]))[0]) { listEl.innerHTML = failBox(); return; }
     const hopes = admin ? await hopeCounts(dss) : null;
     const groups = floorsOf(wp), today = A.today();
     const avail = (vw() - 20) / 7 - 20;   // 칸 너비 - 사진(14) - 틈
     const days = dates.map((day, i) => {
-      const d = dss[i], draft = A.store.isDraft(d), hide = draft && !admin, per = {};
-      if (!hide) groups.forEach(g => { per[g] = A.store.day(d, g); });
-      return { day, ds: d, draft, hide, per, off: !hide && groups.every(g => per[g].closed) };
+      const d = dss[i], per = {}, mine = groups.filter(g => !A.looking(g));
+      groups.forEach(g => { per[g] = info(d, g); });
+      const draft = mine.length ? A.store.isDraft(d) : per[wp].draft, shut = g => A.looking(g) ? per[g].draft : draft && !admin;   // 공개 전인지는 매장의 팀마다 달라요
+      return { day, ds: d, draft, shut, hide: groups.every(shut), per, off: groups.every(g => !shut(g) && per[g].closed) };
     });
     if (days.every(x => x.hide)) { listEl.innerHTML = locked(); return; }
     const head = days.map(x => `<button class="wt-h${dowCls(x.day)}${x.ds === today ? ' today' : ''}" data-goday="${x.ds}" aria-label="${A.fmt(x.ds)} 일별로 보기"><span class="dow">${A.DAYS[x.day.getDay()]}</span><span class="dn">${x.day.getDate()}</span>${x.draft ? '<span class="st">미공개</span>' : x.off ? '<span class="st">휴무</span>' : ''}</button>`).join('');
@@ -122,7 +127,7 @@
       const cells = days.map(x => {
         const info = x.per[g];
         let inner, label;
-        if (x.hide) { inner = '<span class="no">비공개</span>'; label = '비공개'; }
+        if (x.shut(g)) { inner = '<span class="no">비공개</span>'; label = '비공개'; }
         else if (info.closed) { inner = '<span class="no">휴무</span>'; label = '휴무'; }
         else {
           inner = weekCell(info, { avail, admin, hopes });
@@ -130,14 +135,14 @@
           const mine = info.shifts.some(isMe) || (info.night && info.night.members.some(isMe));
           label = `${info.shifts.length}명${info.slots.length ? ` · 모집중 ${info.slots.length}` : ''}${info.night ? ` · 야간 ${nightN}명` : ''}${info.event ? ` · ${info.event}` : ''}${mine ? ' · 내 근무' : ''}`;
         }
-        return `<div class="wt-c" role="button" tabindex="0" data-goday="${x.ds}" data-drop-wp="${esc(g)}" data-date="${x.ds}" aria-label="${esc(`${A.fmt(x.ds)} ${A.storeName(g)} ${label}`)}">${inner}</div>`;
+        return `<div class="wt-c" role="button" tabindex="0" data-goday="${x.ds}" ${A.looking(g) ? `data-look="${esc(g)}"` : `data-drop-wp="${esc(g)}"`} data-date="${x.ds}" aria-label="${esc(`${A.fmt(x.ds)} ${A.storeName(g)} ${label}`)}">${inner}</div>`;
       }).join('');
       return `<div class="wt-band" data-theme="${A.themeKey(g)}"><div class="wt-label"><i></i>${esc(A.floorName(g))}${A.hidTag(g)}</div><div class="wt-row">${cells}</div></div>`;
     }).join('');
-    const bar = admin ? draftBars(dss) : '';
+    const bar = admin && !A.looking(wp) ? draftBars(dss) : '';
     listEl.innerHTML = `${bar}<div class="wt vw"><div class="wt-row wt-head">${head}</div>${bands}</div>`;
-    listEl.querySelectorAll('.wt-h[data-goday]').forEach(b => b.onclick = () => A.goDay(b.dataset.goday, wp));
-    bindTap(listEl, '.wt-c[data-goday]', c => admin ? A.dayEdit(c.dataset.goday, c.dataset.dropWp) : A.goDay(c.dataset.goday, wp));
+    listEl.querySelectorAll('.wt-h[data-goday]').forEach(b => b.onclick = () => A.goDay(b.dataset.goday, wp, A.looking(wp)));
+    bindTap(listEl, '.wt-c[data-goday]', c => admin && !c.dataset.look ? A.dayEdit(c.dataset.goday, c.dataset.dropWp) : A.goDay(c.dataset.goday, c.dataset.look && admin ? c.dataset.look : wp, !!c.dataset.look));
     if (admin) bindEdit(listEl);
     if (bar && A.bindDraft) A.bindDraft(listEl);
     if (A.drag && A.drag.bind) A.drag.bind(listEl);
@@ -154,7 +159,7 @@
   function monthNames(list, o) {
     const nm = p => {
       const me = isMe(p);
-      const attrs = o.night ? ` data-night-id="${p.id}"` : ` data-shift-id="${p.id}" data-date="${esc(p.date)}" data-wp="${esc(p.wp)}"`;
+      const attrs = o.look ? '' : o.night ? ` data-night-id="${p.id}"` : ` data-shift-id="${p.id}" data-date="${esc(p.date)}" data-wp="${esc(p.wp)}"`;
       return `<span class="mnm${p.guest ? ' g' : ''}${me ? ' me' : ''}"${attrs}${memAttrs(p, o)}${fitName(p.name, 13, o.avail)}>${esc(p.name)}${me ? meMark : ''}</span>`;
     };
     const gs = list.filter(p => p.guest), st = list.filter(p => !p.guest);
@@ -166,6 +171,7 @@
   // 기본 인원에서 모자란 수는 한 칸에 모아서. 누르면 칸과 같이 그날이 열려요
   const openTag = list => { const n = list.filter(x => x.virtual).length; return n ? `<span class="vm-short">부족 ${n}</span>` : ''; };
   function monthCell(info, day, o) {
+    if (info.look) o = { ...o, admin: false, look: true };
     const ds = info.ds, wp = info.wp;
     const night = !info.closed && info.night;
     const num = `<span class="mn">${day.getDate()}${night ? `<span class="vm-moon" aria-hidden="true">${I.moon}</span>` : ''}</span>`;
@@ -178,37 +184,37 @@
       let ns = '';
       if (night) {
         const ms = info.night.members.filter(m => !m.short), sh = info.night.members.filter(m => m.short);
-        ns = `<span class="vm-nsep"></span><span class="vm-ntl">${I.moon}야간</span>${monthNames(ms, { avail: o.avail, night: true, admin: o.admin, ds })}${sh.filter(m => !m.virtual).map(m => shortTag(o.admin, 'nshort', m.id, ds, wp)).join('')}${openTag(sh)}`;
+        ns = `<span class="vm-nsep"></span><span class="vm-ntl">${I.moon}야간</span>${monthNames(ms, { avail: o.avail, night: true, admin: o.admin, ds, look: o.look })}${sh.filter(m => !m.virtual).map(m => shortTag(o.admin, 'nshort', m.id, ds, wp)).join('')}${openTag(sh)}`;
       }
       const tools = o.admin ? `<span class="vm-tools"><button class="vm-tb" ${toolAttrs('addp', ds, wp)} aria-label="근무 넣기">＋근무</button>${hopeBtn('vm-tb', ds, wp, (o.hopes || {})[`${ds}|${wp}`] || 0, 12.5, o.avail)}</span>` : '';
-      body = ev + monthNames(info.shifts, { avail: o.avail, admin: o.admin, ds }) + info.slots.filter(s => !s.virtual).map(s => shortTag(o.admin, 'short', s.id, ds, wp)).join('') + openTag(info.slots) + ns + tools;
+      body = ev + monthNames(info.shifts, { avail: o.avail, admin: o.admin, ds, look: o.look }) + info.slots.filter(s => !s.virtual).map(s => shortTag(o.admin, 'short', s.id, ds, wp)).join('') + openTag(info.slots) + ns + tools;
       const mine = info.shifts.some(isMe) || (night && info.night.members.some(isMe));
       label = `${info.shifts.length}명${info.slots.length ? ` 부족 ${info.slots.length}` : ''}${night ? ` 야간 ${info.night.members.filter(m => !m.short).length}명` : ''}${info.event ? `, ${info.event}` : ''}${mine ? ', 내 근무' : ''}`;
     }
-    return `<div class="mc vm-c${dowCls(day)}${ds === o.today ? ' today' : ''}" role="button" tabindex="0" data-goday="${ds}" data-drop-wp="${esc(wp)}" data-date="${ds}" aria-label="${esc(`${A.fmt(ds)} ${A.storeName(wp)} ${label}`)}">${num}${body}</div>`;
+    return `<div class="mc vm-c${dowCls(day)}${ds === o.today ? ' today' : ''}" role="button" tabindex="0" data-goday="${ds}" ${o.look ? `data-look="${esc(wp)}"` : `data-drop-wp="${esc(wp)}"`} data-date="${ds}" aria-label="${esc(`${A.fmt(ds)} ${A.storeName(wp)} ${label}`)}">${num}${body}</div>`;
   }
   async function renderMonth(listEl, { ds, wp, admin }) {
     const d0 = A.parse(ds), y = d0.getFullYear(), m = d0.getMonth(), N = new Date(y, m + 1, 0).getDate();
     const ym = A.ymOf(ds), first = `${ym}-01`, last = `${ym}-${A.pad(N)}`;
     const mds = Array.from({ length: N }, (_, i) => `${ym}-${A.pad(i + 1)}`);
-    if (!(await Promise.all([A.store.ensure(first, last), admin ? warmHopes(mds) : null]))[0]) { listEl.innerHTML = failBox(); return; }
-    const draft = A.store.isDraft(first);
-    if (draft && !admin) { listEl.innerHTML = locked(); return; }
-    const hopes = admin ? await hopeCounts(mds) : null;
-    const groups = floorsOf(wp), today = A.today(), lead = new Date(y, m, 1).getDay();
+    if (!(await Promise.all([load(first, last), admin ? warmHopes(mds) : null]))[0]) { listEl.innerHTML = failBox(); return; }
+    const draft = !A.looking(wp) && A.store.isDraft(first);
+    const groups = floorsOf(wp).filter(g => A.looking(g) ? !info(first, g).draft : admin || !draft);   // 공개 전인 팀의 매장은 빼요
+    if (!groups.length) { listEl.innerHTML = locked(); return; }
+    const hopes = admin ? await hopeCounts(mds) : null, today = A.today(), lead = new Date(y, m, 1).getDay();
     const avail = (vw() - 50) / 7 - 6;
     const dow = `<div class="mdow" aria-hidden="true">${A.DAYS.map((x, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${x}</span>`).join('')}</div>`;
     const grids = groups.map(g => {
       let cells = '<span class="mc blank" aria-hidden="true"></span>'.repeat(lead);
       for (let d = 1; d <= N; d++) {
         const day = new Date(y, m, d);
-        cells += monthCell(A.store.day(A.ymd(day), g), day, { admin, avail, today, hopes });
+        cells += monthCell(info(A.ymd(day), g), day, { admin, avail, today, hopes });
       }
       return `<section class="vm-floor" data-theme="${A.themeKey(g)}"><div class="vm-h">${A.storeTag(g)}</div>${dow}<div class="mgrid">${cells}</div></section>`;
     }).join('');
     const bar = admin && draft ? draftBar(first) : '';
-    listEl.innerHTML = `${bar}<button class="btn vm-capture" data-act="capture">출근표 이미지</button>${grids}`;
-    bindTap(listEl, '.vm-c[data-goday]', c => admin ? A.dayEdit(c.dataset.goday, c.dataset.dropWp) : A.goDay(c.dataset.goday, wp));
+    listEl.innerHTML = `${bar}${groups.every(A.looking) ? '' : '<button class="btn vm-capture" data-act="capture">출근표 이미지</button>'}${grids}`;
+    bindTap(listEl, '.vm-c[data-goday]', c => admin && !c.dataset.look ? A.dayEdit(c.dataset.goday, c.dataset.dropWp) : A.goDay(c.dataset.goday, c.dataset.look && admin ? c.dataset.look : wp, !!c.dataset.look));
     act(listEl, 'capture', () => A.exportImg.open({ wp, ds: ym === A.ymOf(today) ? today : first }));
     if (admin) {
       bindEdit(listEl);
@@ -262,22 +268,24 @@
     return `<span class="nt-p${url ? ' has-ig' : ''}" data-night-id="${m.id}">${main}${ig}</span>`;
   }
   async function renderNight(listEl, { ds, admin }) {
-    const nw = A.nightStores();
+    const nw = [...A.nightStores(), ...A.lookStores().filter(A.hasNight)];
     if (A.state.wp !== '전체' && nw.includes(A.state.wp)) NIGHT_WP = A.state.wp; else if (!nw.includes(NIGHT_WP)) NIGHT_WP = nw[0] || A.FLOORS[0][0];
+    const looks = A.looking(NIGHT_WP); if (looks) admin = false;
     listEl.dataset.theme = A.themeKey(NIGHT_WP);
     const d0 = A.parse(ds), y = d0.getFullYear(), m = d0.getMonth(), N = new Date(y, m + 1, 0).getDate();
     const ym = A.ymOf(ds), first = `${ym}-01`;
-    if (!await A.store.ensure(first, `${ym}-${A.pad(N)}`)) { listEl.innerHTML = failBox(); return; }
-    const draft = A.store.isDraft(first);
-    if (draft && !admin) { listEl.innerHTML = locked(); return; }
+    if (!await load(first, `${ym}-${A.pad(N)}`)) { listEl.innerHTML = failBox(); return; }
+    const draft = looks ? info(first, NIGHT_WP).draft : A.store.isDraft(first), pick = nw.length > 1 ? `<div class="seg nt-pick" role="group" aria-label="매장">${nw.map(w => `<button data-nw="${esc(w)}" class="${w === NIGHT_WP ? 'on' : ''}" aria-pressed="${w === NIGHT_WP}">${esc(w)}${A.hidTag(w)}</button>`).join('')}</div>` : '';
+    const bindPick = () => listEl.querySelectorAll('[data-nw]').forEach(b => b.onclick = () => { if (b.dataset.nw === NIGHT_WP) return; NIGHT_WP = b.dataset.nw; if (nw.includes(A.state.wp)) A.state.wp = NIGHT_WP; A.state.dir = 0; A.render(); });
+    if (draft && !admin) { listEl.innerHTML = pick + locked(); bindPick(); return; }
     const today = A.today();
     // 야간 날짜는 제출 받은 야간 문항대로 (2026-11-25 사장님: 금 · 토로 늘었는데 토요일만 보이던 것).
     // 문항이 없는 달은 예전처럼 토요일. 야간이 잡힌 날은 언제나 보여요
     const asked = new Set((await A.store.nightQuestions(ym)).filter(n => n.wp === NIGHT_WP && n.date).map(n => n.date));
     const items = [];
     for (let d = 1; d <= N; d++) {
-      const day = new Date(y, m, d), info = A.store.day(A.ymd(day), NIGHT_WP);
-      if ((asked.size ? asked.has(info.ds) : day.getDay() === 6) || info.night) items.push(info);
+      const day = new Date(y, m, d), one = info(A.ymd(day), NIGHT_WP);
+      if (!looks && (asked.size ? asked.has(one.ds) : day.getDay() === 6) || one.night) items.push(one);
     }
     // 야간 희망 (관리자): 그날 야간 일정에 '가능'이라고 낸 사람을 줄마다 보여 주고 눌러서 넣어요 (2026-11-25 사장님 "여기도 없고")
     const hope = {};
@@ -297,9 +305,8 @@
       return `<li class="nt-i${isToday ? ' today' : ''}" data-ds="${x}"><div class="nt-h"><span class="nt-d">${A.fmtShort(x)}</span>${isToday ? '<span class="tag">오늘</span>' : ''}${acts}</div>${hours ? `<div class="nt-hrs">${I.moon}<span>${esc(hours)}</span></div>` : ''}${body}${(hope[x] || []).length ? `<div class="hope"><div class="hope-h"><b>희망</b></div><div class="hchips">${hope[x].map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-ds="${x}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${A.fmt(x)} 야간에 넣기">${esc(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : ''}</li>`;
     }).join('');
     const bar = admin && draft ? draftBar(first) : '';
-    const pick = nw.length > 1 ? `<div class="seg nt-pick" role="group" aria-label="매장">${nw.map(w => `<button data-nw="${esc(w)}" class="${w === NIGHT_WP ? 'on' : ''}" aria-pressed="${w === NIGHT_WP}">${esc(w)}${A.hidTag(w)}</button>`).join('')}</div>` : '';
-    listEl.innerHTML = `${bar}${pick}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div><ol class="nt-list">${rows}</ol>`;
-    listEl.querySelectorAll('[data-nw]').forEach(b => b.onclick = () => { if (b.dataset.nw === NIGHT_WP) return; NIGHT_WP = b.dataset.nw; if (nw.includes(A.state.wp)) A.state.wp = NIGHT_WP; A.state.dir = 0; A.render(); });
+    listEl.innerHTML = `${bar}${pick}<div class="nt-cap">${A.storeTag(NIGHT_WP)}<span>야간 멤버</span></div>${rows ? `<ol class="nt-list">${rows}</ol>` : '<div class="none">야간 없음</div>'}`;
+    bindPick();
     if (admin) {
       act(listEl, 'add', b => openAdd(b.dataset.ds, NIGHT_WP));
       act(listEl, 'short', b => addMember(b.dataset.ds, NIGHT_WP, { staffId: null, name: '부족' }, null));

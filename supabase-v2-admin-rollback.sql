@@ -859,7 +859,7 @@ create or replace view public.schedule_status_view with (security_barrier = true
 
 revoke all on public.team_month_view, public.schedule_status_view from public, anon, authenticated;
 grant select on public.team_month_view, public.schedule_status_view to anon, authenticated;
-drop function if exists public._log_person(staff, bigint, text, jsonb), public._log_wp(staff, text, text, jsonb), public._log(staff, bigint, text, jsonb), public._put_day(bigint, date, bigint, text, boolean),
+drop function if exists public._log_person(staff, bigint, text, jsonb), public._log_wp(staff, text, text, jsonb), public._log(staff, bigint, text, jsonb), public._put_day(bigint, date, bigint, text, boolean, boolean),
   public._put_night(bigint, date, bigint, text, boolean), public._lock_days(bigint, date[]), public._untrash(text, bigint, bigint), public._trash(text, bigint, bigint);
 notify pgrst, 'reload schema';
 commit;

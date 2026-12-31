@@ -144,15 +144,16 @@ begin
 end; $function$;
 
 -- 한 사람의 하루를 그 매장으로 (null 이면 빼기). 잠금과 팀 확인은 부르는 쪽이 끝낸 뒤예요.
+-- p_slots: 그 매장의 빈자리와 본인 신청을 쓸지. 한 칸 저장(admin_set_assignment)은 쓰지 않아요. 그쪽은 되돌리는 줄을 받지 않아서, 넣었다 빼면 빈자리가 사라져요
 -- 돌려주는 것: undo 되돌리는 줄들, apps 수락된 신청 번호
-create or replace function public._put_day(p_team bigint, p_d date, p_s bigint, p_w text, p_all boolean) returns jsonb
+create or replace function public._put_day(p_team bigint, p_d date, p_s bigint, p_w text, p_all boolean, p_slots boolean) returns jsonb
 language plpgsql security definer set search_path to 'public' as $function$
 declare o shifts; e shifts; x shifts; a slot_applications; u jsonb := '[]'; ap jsonb := '[]'; sw bigint; nid bigint; others bigint[];
 begin
   if p_w is not null and not exists (select 1 from shifts where work_date = p_d and staff_id = p_s and workplace = p_w) then
     -- ① 본인이 신청한 빈자리가 있으면 그 줄에 넣고 수락으로 (열린 채 두면 나중에 수락할 때 겹쳐요)
     select sh.* into e from shifts sh join slot_applications q on q.shift_id = sh.id and q.applicant_id = p_s and q.status = 'open'
-     where sh.work_date = p_d and sh.workplace = p_w and sh.staff_id is null and sh.guest_name is null order by sh.id limit 1 for update of sh;
+     where p_slots and sh.work_date = p_d and sh.workplace = p_w and sh.staff_id is null and sh.guest_name is null order by sh.id limit 1 for update of sh;
     if e.id is not null then
       select * into a from slot_applications where shift_id = e.id and applicant_id = p_s;
       select array_agg(applicant_id) into others from slot_applications where shift_id = e.id and status = 'open' and id <> a.id;
@@ -160,27 +161,27 @@ begin
       update slot_applications set status = case when id = a.id then 'approved' else 'rejected' end where shift_id = e.id and status = 'open';
       perform _add_notifications(array[p_s], 'application_approved', '빈자리 신청이 수락됐어요', format('%s %s 근무가 확정됐어요', _md_label(p_d), p_w), jsonb_build_object('tab','schedule','date',p_d,'workplace',p_w,'app_id',a.id));
       perform _add_notifications(others, 'application_rejected', '빈자리 신청이 거절됐어요', format('%s %s 신청이 거절됐어요', _md_label(p_d), p_w), jsonb_build_object('tab','schedule','date',p_d,'workplace',p_w));
-      u := u || jsonb_build_object('free', e.id, 'd', p_d); ap := ap || to_jsonb(a.id);
+      u := u || jsonb_build_object('free', e.id, 's', p_s, 'd', p_d); ap := ap || to_jsonb(a.id);
     else
       select sh.* into o from shifts sh join stores s on s.name = sh.workplace where sh.work_date = p_d and sh.staff_id = p_s and s.team_id = p_team and (p_all or not s.hidden) order by sh.id limit 1 for update of sh;
       -- 신청이 없는 빈 줄. 손으로 올린 것부터
-      select sh.* into e from shifts sh where sh.work_date = p_d and sh.workplace = p_w and sh.staff_id is null and sh.guest_name is null
+      select sh.* into e from shifts sh where p_slots and sh.work_date = p_d and sh.workplace = p_w and sh.staff_id is null and sh.guest_name is null
          and not exists (select 1 from slot_applications q where q.shift_id = sh.id and q.status = 'open')
        order by exists (select 1 from auto_slots z where z.shift_id = sh.id), sh.id limit 1 for update of sh;
       if o.id is not null then
         -- ② 다른 매장에서 옮기기: 줄은 그대로 두고 매장만. 열린 대타 글은 지우지 않고 닫아요
         update swap_requests set status = 'cancelled', resolved_at = now() where shift_id = o.id and status = 'open' returning id into sw;
         update shifts set workplace = p_w, status = 'confirmed' where id = o.id;
-        u := u || jsonb_build_object('d', p_d, 's', p_s, 'w', o.workplace);
+        u := u || jsonb_build_object('move', o.id, 's', p_s, 'w', o.workplace, 'at', p_w, 'd', p_d);
         if sw is not null then u := u || jsonb_build_object('swap', sw, 'd', p_d); end if;
         if e.id is not null then perform _trash('d', e.id, p_team); u := u || jsonb_build_object('back', e.id, 'k', 'd', 'd', p_d); end if;
       elsif e.id is not null then
         -- ③ 빈 줄 채우기. 되돌릴 때는 사람만 비워요
         update shifts set staff_id = p_s, status = 'confirmed' where id = e.id;
-        u := u || jsonb_build_object('free', e.id, 'd', p_d);
+        u := u || jsonb_build_object('free', e.id, 's', p_s, 'd', p_d);
       else
         insert into shifts(work_date, workplace, start_time, end_time, staff_id) values (p_d, p_w, '', '', p_s) returning id into nid;
-        u := u || jsonb_build_object('d', p_d, 's', p_s, 'w', null);
+        u := u || jsonb_build_object('drop', nid, 's', p_s, 'at', p_w, 'd', p_d);
       end if;
     end if;
   end if;
@@ -193,7 +194,7 @@ begin
 end; $function$;
 create or replace function public._put_night(p_team bigint, p_d date, p_s bigint, p_w text, p_on boolean) returns jsonb
 language plpgsql security definer set search_path to 'public' as $function$
-declare e bigint; u jsonb := '[]'; m bigint;
+declare e bigint; u jsonb := '[]'; m bigint; nid bigint;
 begin
   if not p_on then
     for m in select id from night_members where work_date = p_d and workplace = p_w and staff_id = p_s order by id loop
@@ -206,9 +207,9 @@ begin
   -- 「부족」 자리가 있으면 그 줄을 채워요
   select id into e from night_members where work_date = p_d and workplace = p_w and staff_id is null and member_name = '부족' order by id limit 1 for update;
   if e is not null then
-    update night_members set staff_id = p_s, member_name = null where id = e; u := u || jsonb_build_object('nfree', e, 'd', p_d);
+    update night_members set staff_id = p_s, member_name = null where id = e; u := u || jsonb_build_object('nfree', e, 's', p_s, 'd', p_d);
   else
-    insert into night_members(work_date, workplace, staff_id) values (p_d, p_w, p_s); u := u || jsonb_build_object('d', p_d, 's', p_s, 'night', p_w, 'on', false);
+    insert into night_members(work_date, workplace, staff_id) values (p_d, p_w, p_s) returning id into nid; u := u || jsonb_build_object('ndrop', nid, 's', p_s, 'd', p_d);
   end if;
   return u;
 end; $function$;
@@ -224,12 +225,14 @@ begin
 end; $function$;
 
 -- p_rows 의 한 줄: {d, s, w} 그날 그 매장으로 (w 가 null 이면 빼기) · {d, s, night, on} 야간.
---   되돌리기 줄(이 함수가 돌려준 것): {free} 사람만 비우기 · {nfree} 야간 「부족」으로 · {back, k} 뺀 줄 살리기 · {swap} 대타 글 다시 열기 · {nclose} 열었던 야간 닫기
+--   되돌리기 줄(이 함수가 돌려준 것): {move, s, at, w} 그 줄의 매장 칸만 · {drop, s, at} 새로 넣은 줄 빼기 · {free, s} 사람만 비우기 · {back, k} 뺀 줄 살리기 · {swap} 대타 글 다시 열기
+--     야간은 {ndrop, s} · {nfree, s} 「부족」으로 · {nclose} 열었던 야간 닫기. 빈자리와 신청은 보지 않아요
+--     그 줄이 넣었을 때와 다르면 (사람이나 매장이 바뀌었거나 없어졌으면) 하나도 되돌리지 않아요. 그 사이 확정된 다른 사람의 근무를 비우지 않게
 -- 모두 되거나 모두 안 돼요. 넣기를 먼저, 빼기를 나중에 해요 (쉬는 요일에 한 명뿐인 근무를 먼저 빼면 다음 넣기가 막혀요)
 create or replace function public.admin_set_assignments(p_admin_id bigint, p_pin text, p_team bigint, p_rows jsonb)
 returns jsonb
 language plpgsql security definer set search_path to 'public' as $function$
-declare v staff; t bigint; r record; res jsonb; u jsonb := '[]'; ap jsonb := '[]'; days date[]; at_row text := ''; n int := 0; puts int := 0; outs int := 0; w text; prune record;
+declare v staff; t bigint; r record; res jsonb; u jsonb := '[]'; ap jsonb := '[]'; days date[]; at_row text := ''; n int := 0; puts int := 0; outs int := 0; w text; prune record; hit bigint; UNDO constant text[] := array['move','drop','free','back','swap','ndrop','nfree','nclose']; is_undo boolean;
 begin
   v := _need_admin(p_admin_id, p_pin);
   if p_team is null then raise exception '팀을 골라 주세요'; end if;
@@ -242,25 +245,41 @@ begin
   -- 줄마다 그 매장이 이 팀 것인지, 그 사람이 이 팀 사람인지. 남의 팀 것과 없는 것은 같은 답
   if exists (select 1 from jsonb_array_elements(p_rows) e cross join lateral (values (nullif(btrim(e->>'w'), '')), (e->>'night'), (e->>'nclose')) q(wp)
               where q.wp is not null and not exists (select 1 from stores s where s.name = q.wp and s.team_id = t)) then raise exception '근무지가 올바르지 않습니다'; end if;
-  if exists (select 1 from jsonb_array_elements(p_rows) e where not (e ?| array['free','nfree','back','swap','nclose'])
+  if exists (select 1 from jsonb_array_elements(p_rows) e where not (e ?| UNDO)
               and not exists (select 1 from team_members m where m.team_id = t and m.staff_id = (e->>'s')::bigint)) then raise exception '직원을 찾을 수 없습니다'; end if;
+  is_undo := exists (select 1 from jsonb_array_elements(p_rows) e where e ?| UNDO);
   perform _lock_days(t, days);
   begin
     for r in select e, i, (e->>'d')::date d, (e->>'s')::bigint s,
-                    case when e ? 'night' then case when coalesce((e->>'on')::boolean, true) then 1 else 5 end when e ? 'swap' then 3 when e ? 'nclose' then 6 when e ?| array['free','nfree','back'] then 2
+                    case when e ? 'night' then case when coalesce((e->>'on')::boolean, true) then 1 else 5 end when e ? 'move' then 1 when e ? 'swap' then 3 when e ?| array['drop','ndrop'] then 5 when e ? 'nclose' then 6 when e ?| array['free','nfree','back'] then 2
                          when nullif(btrim(e->>'w'), '') is not null then 0 else 4 end o
                from jsonb_array_elements(p_rows) with ordinality q(e, i) order by 5, i loop
       at_row := _md_label(r.d) || coalesce(' ' || (select name from staff where id = r.s) || '님', '');
-      w := coalesce(nullif(btrim(r.e->>'w'), ''), case when r.o = 1 then r.e->>'night' end);
+      w := coalesce(nullif(btrim(r.e->>'w'), ''), case when r.o = 1 then r.e->>'night' end); hit := null;
       if w is not null and exists (select 1 from closures c where c.work_date = r.d and c.workplace = w) then raise exception '% 휴무일이에요', w; end if;
       res := '[]';
-      if r.o in (0, 4) then res := _put_day(t, r.d, r.s, w, true); ap := ap || (res->'apps'); res := res->'undo';
-      elsif r.o in (1, 5) then res := _put_night(t, r.d, r.s, r.e->>'night', r.o = 1);
+      if r.e ? 'move' then
+        update shifts sh set workplace = w from stores s where s.name = sh.workplace and s.team_id = t and sh.id = (r.e->>'move')::bigint and sh.work_date = r.d and sh.staff_id = r.s and sh.workplace = r.e->>'at' returning sh.id into hit;
+        if hit is null then raise exception '그 사이 바뀌어서 되돌리지 못했어요'; end if;
+        -- 옮긴 뒤에 새로 올린 대타 글은 닫아요 (옮기기 전에 있던 글은 아래 swap 줄이 다시 열어요)
+        update swap_requests set status = 'cancelled', resolved_at = now() where shift_id = hit and status = 'open'; update shifts set status = 'confirmed' where id = hit; res := '[1]';
+      elsif r.e ? 'drop' then
+        select sh.id into hit from shifts sh join stores s on s.name = sh.workplace where s.team_id = t and sh.id = (r.e->>'drop')::bigint and sh.work_date = r.d and sh.staff_id = r.s and sh.workplace = r.e->>'at';
+        if hit is null then raise exception '그 사이 바뀌어서 되돌리지 못했어요'; end if;
+        perform _trash('d', hit, t); res := '[1]';
       elsif r.e ? 'free' then
-        update shifts sh set staff_id = null, status = 'confirmed' from stores s where s.name = sh.workplace and s.team_id = t and sh.id = (r.e->>'free')::bigint and sh.work_date = r.d and sh.staff_id is not null returning sh.id, sh.workplace into prune;
-        -- 신청해서 들어갔던 사람이면 신청도 다시 열어요
-        update slot_applications set status = 'open' where shift_id = prune.id and status = 'approved'; res := '[1]';
-      elsif r.e ? 'nfree' then update night_members m set staff_id = null, member_name = '부족' from stores s where s.name = m.workplace and s.team_id = t and m.id = (r.e->>'nfree')::bigint and m.work_date = r.d; res := '[1]';
+        update shifts sh set staff_id = null, status = 'confirmed' from stores s where s.name = sh.workplace and s.team_id = t and sh.id = (r.e->>'free')::bigint and sh.work_date = r.d and sh.staff_id = r.s returning sh.id into hit;
+        if hit is null then raise exception '그 사이 바뀌어서 되돌리지 못했어요'; end if;
+        update swap_requests set status = 'cancelled', resolved_at = now() where shift_id = hit and status = 'open';
+        -- 신청해서 들어갔던 사람이면 그 신청도 다시 열어요. 함께 거절된 다른 사람의 신청은 이미 알림이 갔으니 그대로 둬요
+        update slot_applications set status = 'open' where shift_id = hit and applicant_id = r.s and status = 'approved'; res := '[1]';
+      elsif r.e ? 'ndrop' then
+        select m.id into hit from night_members m join stores s on s.name = m.workplace where s.team_id = t and m.id = (r.e->>'ndrop')::bigint and m.work_date = r.d and m.staff_id = r.s for update of m;
+        if hit is null then raise exception '그 사이 바뀌어서 되돌리지 못했어요'; end if;
+        perform _trash('n', hit, t); res := '[1]';
+      elsif r.e ? 'nfree' then
+        update night_members m set staff_id = null, member_name = '부족' from stores s where s.name = m.workplace and s.team_id = t and m.id = (r.e->>'nfree')::bigint and m.work_date = r.d and m.staff_id = r.s returning m.id into hit;
+        if hit is null then raise exception '그 사이 바뀌어서 되돌리지 못했어요'; end if; res := '[1]';
       elsif r.e ? 'back' then
         if exists (select 1 from shift_trash b join closures c on c.work_date = (b.row->>'work_date')::date and c.workplace = b.row->>'workplace' where b.k = r.e->>'k' and b.row_id = (r.e->>'back')::bigint and b.team_id = t) then raise exception '휴무일이에요'; end if;
         perform _untrash(r.e->>'k', (r.e->>'back')::bigint, t); res := '[1]';
@@ -269,26 +288,28 @@ begin
           and not exists (select 1 from swap_requests z where z.shift_id = sh.id and z.status = 'open');
         if found then update swap_requests set status = 'open', resolved_at = null where id = (r.e->>'swap')::bigint; end if; res := '[1]';
       elsif r.e ? 'nclose' then delete from night_days d where d.work_date = r.d and d.workplace = r.e->>'nclose' and not exists (select 1 from night_members m where m.work_date = d.work_date and m.workplace = d.workplace and (m.staff_id is not null or m.member_name is distinct from '부족'));
+      elsif r.o in (0, 4) then res := _put_day(t, r.d, r.s, w, true, true); ap := ap || (res->'apps'); res := res->'undo';
+      else res := _put_night(t, r.d, r.s, r.e->>'night', r.o = 1);
       end if;
       if jsonb_array_length(res) > 0 then
         n := n + 1; if r.o in (4, 5) or r.e ?| array['free','nfree'] then outs := outs + 1; else puts := puts + 1; end if;
         if jsonb_typeof(res->0) = 'object' then u := u || res; end if;
         -- 몇 칸이면 칸마다, 많으면 아래에서 한 줄로
-        if jsonb_array_length(p_rows) <= 3 and r.o in (0, 1, 4, 5) then
-          perform _log(v, t, case r.o when 0 then case when res->0 ? 'w' and res->0->>'w' is not null then 'shift_move' else 'shift_put' end when 1 then 'night_put' when 4 then 'shift_out' else 'night_out' end,
+        if jsonb_array_length(p_rows) <= 3 and not is_undo then
+          perform _log(v, t, case r.o when 0 then case when res->0 ? 'move' then 'shift_move' else 'shift_put' end when 1 then 'night_put' when 4 then 'shift_out' else 'night_out' end,
             jsonb_build_object('d', r.d, 's', r.s, 'wp', coalesce(w, r.e->>'night', (select b.row->>'workplace' from shift_trash b where b.k = 'd' and b.row_id = (res->0->>'back')::bigint)), 'from', case when r.o = 0 then res->0->>'w' end)); end if;
       end if;
     end loop;
   exception when raise_exception then raise exception '%: %', at_row, sqlerrm using detail = coalesce(r.i::text, '');
   end;
-  if n > 0 and not (jsonb_array_length(p_rows) <= 3 and not exists (select 1 from jsonb_array_elements(p_rows) e where e ?| array['free','nfree','back','swap','nclose'])) then
-    perform _log(v, t, case when exists (select 1 from jsonb_array_elements(p_rows) e where e ?| array['free','nfree','back','swap','nclose']) then 'grid_undo' else 'grid' end, jsonb_build_object('ym', to_char(days[1], 'YYYY-MM'), 'c', n, 'in', puts, 'out', outs)); end if;
+  if n > 0 and (is_undo or jsonb_array_length(p_rows) > 3) then
+    perform _log(v, t, case when is_undo then 'grid_undo' else 'grid' end, jsonb_build_object('ym', to_char(days[1], 'YYYY-MM'), 'c', n, 'in', puts, 'out', outs)); end if;
   for prune in select distinct s.name, d from stores s cross join unnest(days) d where s.team_id = t and exists (select 1 from auto_slots a join shifts x on x.id = a.shift_id where x.workplace = s.name and x.work_date = d) loop perform _prune_auto_slots(prune.name, prune.d); end loop;
   delete from shift_trash where team_id = t and at < now() - interval '30 days';
   return jsonb_build_object('n', n, 'undo', u, 'apps', ap);
 end; $function$;
 
--- 옛 화면과 휴대폰의 한 칸 저장도 같은 길로. 지우고 새로 넣지 않아요
+-- 옛 화면의 한 칸 저장도 같은 길로. 지우고 새로 넣지 않아요. 빈자리와 신청은 건드리지 않아요 (옛 정의와 같게)
 create or replace function public.admin_set_assignment(p_admin_id bigint, p_pin text, p_date date, p_staff_id bigint, p_workplace text,
   p_all boolean default false, p_team bigint default null)
 returns void
@@ -307,7 +328,7 @@ begin
   if wp is not null and exists (select 1 from closures where work_date = p_date and workplace = wp) then raise exception '% % 휴무일이에요', _md_label(p_date), wp; end if;
   select sh.workplace into was from shifts sh join stores s on s.name = sh.workplace where s.team_id = t and sh.work_date = p_date and sh.staff_id = p_staff_id order by sh.id limit 1;
   -- 이 팀 매장의 근무만 바꿔요. p_all 이 없으면(옛 화면) 가린 매장 근무도 남겨요
-  res := _put_day(t, p_date, p_staff_id, wp, coalesce(p_all, false));
+  res := _put_day(t, p_date, p_staff_id, wp, coalesce(p_all, false), false);
   if jsonb_array_length(res->'undo') > 0 then
     perform _log(v, t, case when wp is null then 'shift_out' when was is null then 'shift_put' else 'shift_move' end, jsonb_build_object('d', p_date, 'wp', coalesce(wp, was), 's', p_staff_id, 'from', case when wp is not null then was end)); end if;
 end; $function$;
