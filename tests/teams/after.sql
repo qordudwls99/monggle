@@ -269,3 +269,4 @@ create function t_edit14(st text, who bigint) returns text language plpgsql secu
 create or replace function _biz_today() returns date language sql stable security definer set search_path to 'public' as $$ select '2026-12-31'::date $$;
 insert into submit_rules(team_id, starts, ends, weeks) select id, '2027-04-05', '2027-04-18', 2 from teams;
 insert into submit_periods(team_id, starts, ends, submit_open) select id, '2027-04-05', '2027-04-18', true from teams;
+insert into submit_sends(team_id, starts, staff_id) select id, '2027-04-05', case when is_home then 10 else 11 end from teams;   -- 팀마다 한 사람은 냈어요

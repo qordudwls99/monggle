@@ -127,7 +127,7 @@ function buildCases() {
   const add = (k, role, sql, hdr = {}, chk = null) => c.push([k, role, sql, JSON.stringify(hdr), chk]);
   for (const fn of Object.keys(A)) for (const role of Object.keys(ID)) for (const t of ['home', 't2', 'none']) add(`${fn}|${role}|${t}`, role, `select string_agg(x::text, ' ') from public.${call(fn, role, t)} x`);
   const heads = { guest: {}, guestT2: { 'x-moe-team': 'lab' }, guestBad: { 'x-moe-team': 'zz' }, dead: { 'x-moe-token': 'tk_dead' }, ...Object.fromEntries(Object.keys(ID).map(r => [r, { 'x-moe-token': 'tk_' + r }])) };
-  for (const [r, h] of Object.entries(heads)) { for (const v of Object.keys(REG.views)) add(`view:${v}|${r}|`, r, `select string_agg(to_jsonb(x)::text, ' ') from public.${v} x`, h); add(`view:staff_directory|${r}|`, r, "select string_agg(x::text, ' ') from public.staff_directory() x", h); add(`view:staff_photos|${r}|`, r, "select string_agg(x::text, ' ') from public.staff_photos() x", h); }
+  for (const [r, h] of Object.entries(heads)) { for (const v of Object.keys(REG.views)) add(`view:${v}|${r}|`, r, `select string_agg(to_jsonb(x)::text, ' ') from public.${v} x`, h); add(`view:staff_directory|${r}|`, r, "select string_agg(x::text, ' ') from public.staff_directory() x", h); add(`view:staff_photos|${r}|`, r, "select string_agg(x::text, ' ') from public.staff_photos() x", h); add(`view:_req_periods|${r}|`, r, "select string_agg(to_jsonb(x)::text, ' ') from public._req_periods() x", h); }
   // 따로 보는 것
   const mid = n => '00000000-0000-0000-0000-0000000001' + String(n).padStart(2, '0');
   const S = (k, role, sql, chk = null) => add(`sp:${k}`, role, sql, {}, chk);   // chk: 부른 뒤 자료를 관리자 권한으로 읽는 문장. $r 는 답
@@ -434,7 +434,7 @@ async function suite(db, par = 4, only = null) {
     }
   }
   const sees = { guest: [], guestT2: [], guestBad: [], dead: [], ...MEMBER };
-  for (const v of [...Object.keys(REG.views), 'staff_directory', 'staff_photos']) if (mine('view:' + v + '|')) for (const r of Object.keys(sees)) {
+  for (const v of [...Object.keys(REG.views), 'staff_directory', 'staff_photos', '_req_periods']) if (mine('view:' + v + '|')) for (const r of Object.keys(sees)) {
     const x = R[`view:${v}|${r}|`], s = x.v || '', pub = ['guest', 'dead', 'gone'].includes(r) && !['application_view', 'swap_view', 'swap_comment_view', 'submission_night_view', 'submission_answer_view', 'submit_send_view', 'submit_rule_view', 'staff_directory', 'staff_photos'].includes(v) ? ['home'] : [];
     const may = sees[r].length ? sees[r] : pub;
     ok(`뷰 ${v} ${r}: 오류 없음`, !x.e, x.e);
@@ -442,9 +442,10 @@ async function suite(db, par = 4, only = null) {
     if (v === 'schedule_status_view') { const ym = [...s.matchAll(/"ym": "([\d-]+)"/g)].map(m => m[1]); ok(`뷰 ${v} ${r}: 달마다 한 줄`, new Set(ym).size === ym.length, ym.join()); }
     // 공개 전 달은 그 팀 관리자만
     if (!['store_view', 'team_view', 'staff_directory', 'staff_photos', 'schedule_status_view', 'team_month_view', 'swap_view', 'swap_comment_view', 'submission_night_view'].includes(v)) for (const t of ['home', 't2']) if (!(ADMIN[r] || []).includes(t)) ok(`뷰 ${v} ${r}: ${t} 공개 전 없음`, !s.includes(MARK[t] + 'DRAFT'), s.slice(0, 80));
+    if (['submit_send_view', 'submit_rule_view'].includes(v)) for (const t of ['home', 't2']) if (!(ADMIN[r] || []).includes(t)) ok(`뷰 ${v} ${r}: ${t} 관리자만`, !s.includes(`"team_id": ${X[t].team}`), s.slice(0, 80));
     // 보여야 하는 사람에게는 보여야
-    const must = v === 'submit_send_view' ? [] : ['submission_answer_view', 'submit_rule_view'].includes(v) ? ADMIN[r] || [] : r === 'waiting' ? [] : may;
-    for (const t of must) ok(`뷰 ${v} ${r}: ${t} 보임`, v.includes('status') || v === 'team_month_view' || v.startsWith('submit_') ? s.includes('2027') : v === 'night_view' || v === 'closure_view' || v === 'week_store_view' ? s.includes(T[t].wp) : v === 'rest_day_view' ? s.includes(`"${T[t].wp2}"`) : v === 'store_view' || v === 'team_view' ? s.length > 5 : s.includes(MARK[t]), s.slice(0, 100));
+    const must = ['submission_answer_view', 'submit_send_view', 'submit_rule_view'].includes(v) ? ADMIN[r] || [] : r === 'waiting' ? [] : may;
+    for (const t of must) ok(`뷰 ${v} ${r}: ${t} 보임`, v.includes('status') || v === 'team_month_view' || v.startsWith('submit_') || v === '_req_periods' ? s.includes('2027') : v === 'night_view' || v === 'closure_view' || v === 'week_store_view' ? s.includes(T[t].wp) : v === 'rest_day_view' ? s.includes(`"${T[t].wp2}"`) : v === 'store_view' || v === 'team_view' ? s.length > 5 : s.includes(MARK[t]), s.slice(0, 100));
   }
   const sp = k => R['sp:' + k], same = (a, b) => ok(`${a} = ${b}`, sp(a).e && sp(a).e === sp(b).e, `${sp(a).e ?? sp(a).v} / ${sp(b).e ?? sp(b).v}`);
   for (const w of ['넣기', '바꿔 넣기', '야간', '희망']) same(`남의 팀 사람 ${w}`, `없는 사람 ${w}`);
@@ -611,7 +612,7 @@ if (process.argv.includes('--mutate') && !bad) {
   const RULE = [[/_need_store\(p_admin_id, p_pin, \w+\)/g, '_need_admin(p_admin_id, p_pin)', '_need_store'], [/_need_person\(p_admin_id, p_pin, p_target_id\)/g, '_need_admin(p_admin_id, p_pin)', '_need_person'], [/_need_super\(p_admin_id, p_pin\)/g, '_need_admin(p_admin_id, p_pin)', '_need_super'],
     [/_can_store\(v, [\w.]+\)/g, 'true', '_can_store'], [/_sees_store\(\w+, [\w.]+(\s*->>\s*'workplace'(::text)?)?\)/g, 'true', '_sees_store'], [/_works_at\([\w.]+, [\w.]+\)/g, 'true', '_works_at'], [/:= _admin_team\(v, p_team\)/g, ':= coalesce(p_team, 1)', '_admin_team'], [/:= _my_team\(v, p_team\)/g, ':= coalesce(p_team, 1)', '_my_team'],
     [/_req_scope\(\) g\([^)]*\)/g, '(select s.name, s.team_id, true, true, true from stores s) g(name, team_id, adm, signed, month_default_public)', '_req_scope'], [/_req_teams\(\) g\([^)]*\)/g, '(select t.id, true, true, null::bigint, true from teams t) g(team_id, adm, signed, staff_id, is_default)', '_req_teams'], [/_req_teams\(\) g(?!\()/g, '(select t.id team_id, true adm, true signed, null::bigint staff_id, true is_default from teams t) g', '_req_teams']];
-  const SAME = new Set(['f:my_submission _my_team']);   // 빼도 본인 답만 읽어서 다른 팀 것이 나오지 않아요
+  const SAME = new Set(['f:my_submission _my_team', 'v:submit_period_view _req_teams']);   // 빼도 본인 답만 읽어서 다른 팀 것이 나오지 않아요 · 뷰는 _req_periods 가 이미 내 팀 것만 줘요
   const M = []; for (const d of defs) { if (REG.functions[d.n.slice(2)] === 'inner') continue; /* 밖에서 못 불러요 */ for (const [re, to, g] of RULE) { const l = [...d.d.matchAll(re)]; l.forEach((m, i) => { let c = 0; const n = `${d.n} ${g}${l.length > 1 ? ' #' + (i + 1) : ''}`; if (!SAME.has(n)) M.push({ n, sql: d.d.replace(re, x => c++ === i ? to : x) }); }); } }
   // 문지기는 아니지만 빠지면 새는 줄
   for (const [n, a, b, all] of [['join_teams', '_mateyou_verify(', '_verify(', 'all'], ['join_teams', "'staff', v.id)", "'admin', v.id)"], ['join_teams', 'or x not in (select _pick_teams(v.id))', ''], ['_pick_teams', 'and not s.hidden', ''], ['staff_signin', 'and staff.pin is not null', ''], ['mateyou_link', 'and staff.pin is not null', ''], ['_staff_pin_seat', 'or o.id < new.id', ''], ['_staff_pin_seat', '(had or o.pin', '(o.pin'], ['_staff_pin_seat', 'new.mateyou_pin_tag := _mateyou_pin_tag(new.pin);', 'null;'], ['same_names', 'where me.is_admin', 'where true'], ['admin_merge_staff', "where status = 'open' and shift_id in", 'where false and shift_id in'], ['mateyou_join_same', 'if not coalesce(p_same, false) and exists', 'if false and exists'], ['admin_rename_same', 'if not coalesce(p_same, false) and exists', 'if false and exists'], ['_pin_bulk', 'and not (s.mateyou_member_id is not null', 'and not (false'],
