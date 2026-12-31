@@ -124,8 +124,15 @@
 .ad-fl2{display:flex;align-items:center;gap:8px;flex:1;min-width:0}.ad-fl2 .fld{height:40px;font-size:15px;min-width:0}.ad-fl2 .btn svg{width:15px;height:15px}
 .ad-tr2{display:flex;gap:6px}
 
+/* 읽지 못했을 때 · 다른 팀이나 달로 옮기는 동안 */
+.ad-again{text-align:center;margin-top:-8px}
+.ad-offl{display:flex;align-items:center;gap:12px;padding:6px 0 10px;font-size:15px;font-weight:700;color:var(--red)}.ad-offl[hidden]{display:none}
+.ad-wait{pointer-events:none;opacity:.45}
+
 /* 표 */
 .ad-gw{overflow:auto;overscroll-behavior:contain;margin:0 -16px;max-height:calc(100dvh - 340px);-webkit-overflow-scrolling:touch}
+@media (max-width:389px){.ad-fl2:has(.btn){flex-basis:100%}}@media (max-width:340px){.ad-fl2{flex-basis:100%}}
+@media (max-width:1023px) and (max-height:560px){.ad-gw{max-height:max(220px,calc(100dvh - 120px));overscroll-behavior:auto}}   /* 가로로 눕힌 휴대폰 */
 .ad-g{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;--cw:34px;--nw:92px;--ch:36px;user-select:none;-webkit-user-select:none}
 .ad-g th,.ad-g td{padding:0;height:var(--ch);width:var(--cw);min-width:var(--cw);max-width:var(--cw);text-align:center;border-bottom:1px solid #f0edf2;font-weight:600}
 .ad-g .nm{position:sticky;left:0;z-index:2;background:#fff;width:var(--nw);min-width:var(--nw);max-width:var(--nw);text-align:left;padding-left:16px;box-shadow:1px 0 0 var(--line)}
@@ -279,6 +286,7 @@ i.cn{background:var(--n-c)!important}
   .ad-bar{padding:0 16px 8px;display:flex;align-items:center;gap:8px}.ad-tl{padding:0;flex:1;flex-wrap:nowrap;min-width:0}.ad-vs{flex-shrink:0}.ad-vs button{padding:7px 12px}
   .ad-fl2{flex:0 1 150px}.ad-tl .ad-brs{flex-wrap:nowrap}.ad-tr2{margin-left:auto}.v-grid .ad-tl .ad-brs{order:-1}
   @media (max-width:1360px){.ad-br{padding:0 8px;gap:5px}.ad-tl,.ad-bar{gap:6px}}
+  .ad-offl{padding:0 16px 8px}
   .ad-vb{flex:1;min-height:0;display:flex;flex-direction:column}
   .ad-gw{flex:1;min-height:0;max-height:none;margin:0}
   .ad-g{width:100%;table-layout:fixed;--cw:auto;--nw:108px;--ch:28px}

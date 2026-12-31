@@ -29,16 +29,18 @@
   // 메뉴. 모든 팀에서는 팀과 직원만. 없는 것은 보이지 않아요
   const menu = () => isAll() ? [['teams', '팀', 'teams'], ['people', '직원', 'people'], ...(D.has.log ? [['log', '기록', 'log']] : [])]
     : [['todo', '할 일', 'todo'], ['sched', '근무표', 'grid'], ['people', '직원', 'people'], ['stores', '매장', 'closed'], ...(D.has.log ? [['log', '기록', 'log']] : [])];
-  D.has = { log: false, bulk: false, until: false, notice: false, addTeam: false };                 // 새 서버 함수가 있는지 (probe)
+  D.has = { log: false, until: false, notice: false, addTeam: false };                 // 새 서버 함수가 있는지 (probe)
   const cur = () => { const m = menu(); return (m.find(x => x[0] === D.page) || m[0])[0]; };
   function go(page, o = {}) {
-    if (barEl) barEl.remove();
+    unsay(); const team0 = A.teamId(), ym0 = D.ym;
     if ('team' in o) { D.all = o.team === null; if (o.team) A.useTeam(Number(o.team)); D.sel = null; }
     if (o.ym) D.ym = o.ym;
     if (o.sel !== undefined) D.sel = o.sel;
     if (page && page !== D.page) { D.page = page; if (o.sel === undefined) D.sel = null; }
     if (!D.sel && pane && !pane.sheet) pane = null;
     save();
+    // 다른 팀이나 달이 뜰 때까지 앞 화면은 누를 수 없어요. 새 화면이 그려지면 통째로 바뀌어요
+    if (A.teamId() !== team0 || D.ym !== ym0) document.querySelectorAll('#screen .ad-main, #screen .ad-side').forEach(x => x.classList.add('ad-wait'));
     if (A.state.tab !== 'admin') return A.go('admin');
     return A.render();
   }
@@ -55,8 +57,9 @@
 
   // ── 되돌리기가 있는 알림 ──
   let barT, barEl;
+  function unsay() { if (barEl) barEl.remove(); clearTimeout(barT); }
   function say(msg, undo) {
-    if (barEl) barEl.remove(); clearTimeout(barT);
+    unsay();
     if (!undo) { A.toast(msg); return; }
     document.getElementById('toast').classList.remove('show');
     barEl = document.createElement('div'); barEl.className = 'ad-undo'; barEl.setAttribute('role', 'status');
@@ -64,7 +67,10 @@
     const el = barEl; el.querySelector('button').onclick = () => { el.remove(); undo(); };
     document.getElementById('app').appendChild(el); barT = setTimeout(() => el.remove(), 6000);
   }
-  D.say = say;
+  D.say = say; D.unsay = unsay;
+  // 읽지 못했을 때. 빈자리 없음, 근무 없음처럼 보이면 안 돼요
+  D.failBox = () => `${A.emptyBox('cal', '불러오지 못했어요')}<p class="ad-again"><button class="btn" data-again>다시 불러오기</button></p>`;
+  D.bindFail = box => { box.querySelector('[data-again]').onclick = () => A.render({ keep: true }); };
 
   // ── 넓은 화면의 오른쪽 칸 / 휴대폰의 시트 ── draw(box, api). api.close() · api.redraw()
   let pane = null;
@@ -107,19 +113,21 @@
     const c = answersC[ym]; if (!fresh && c && Date.now() - c.at < 30000) return c.p;
     // 02-store.js 의 answers 와 같은 읽기: 천 줄씩, 끝에 걸린 사람은 버렸다가 다음 번에 통째로 (읽는 사이 다시 제출해도 빠지지 않게)
     const p = (async () => { const out = []; for (let from = 0; ;) { const { data, error } = await A.supa.from('submission_answer_view').select('*').eq('ym', ym).gte('staff_id', from).order('staff_id').order('qkey').limit(1000), last = !error && data.length === 1000 ? data[999].staff_id : null;
-      if (error || last === from) { delete answersC[ym]; A.toast('불러오지 못했어요. 당겨서 새로고침해 주세요', true); return []; } out.push(...data.filter(a => a.staff_id !== last)); if (last === null) return out; from = last; } })();
+      if (error || last === from) { delete answersC[ym]; A.toast('불러오지 못했어요. 당겨서 새로고침해 주세요', true); return Object.assign([], { failed: true }); } out.push(...data.filter(a => a.staff_id !== last)); if (last === null) return out; from = last; } })();
     answersC[ym] = { at: Date.now(), p }; return p;
   }
   const forget = () => { Object.keys(answersC).forEach(k => delete answersC[k]); };
   let sumSeq = null;
+  // 하나라도 읽지 못하면 null. 못 읽은 근무를 「빈자리 없음」으로 셈하지 않게
   async function summary({ teams = mine().map(t => t.id) } = {}) {
     if (!A.teamsLive) teams = [0];
     const today = A.today(), end = addDays(today, 6), ym0 = A.ymOf(today), ym = A.ymShift(ym0, 1), s = A.session;
-    await A.store.ensure(today, daysOf(ym).pop());
-    const q = v => A.supa.from(v).select('*');
-    const [ans, nq, sw, wait, months] = await Promise.all([allAnswers(ym), q('submission_night_view').gte('work_date', today).then(r => r.data || []), A.store.swaps({ status: 'open' }),
-      A.teamsLive ? A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [], A.teamsLive ? q('team_month_view').eq('ym', ym).then(r => r.data || []) : [], A.store.directory()]);
+    const ok = await A.store.ensure(today, daysOf(ym).pop()), bad = []; if (!ok) return null;
+    const q = v => A.supa.from(v).select('*'), rows = r => { if (r.error) bad.push(r.error); return r.data || []; };
+    const [ans, nq, sw, wait, months] = await Promise.all([allAnswers(ym), q('submission_night_view').gte('work_date', today).then(rows), A.store.swaps({ status: 'open' }),
+      A.teamsLive ? A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [], A.teamsLive ? q('team_month_view').eq('ym', ym).then(rows) : [], A.store.directory()]);
     const ans0 = nq.some(n => A.ymOf(n.work_date) === ym0) ? await allAnswers(ym0) : [];
+    if (bad.length || ans.failed || ans0.failed || sw.failed) return null;
     return teams.map(id => {
       const wps = storesOf(id), people = A.store.everyone().filter(p => !A.teamsLive || A.store.roleIn(p, id)), t = A.teamRow(id) || { id: 0, name: '' };
       const week = []; for (let ds = today; ds <= end; ds = addDays(ds, 1)) wps.forEach(w => week.push(...vacs(ds, w)));
@@ -158,12 +166,14 @@
   }
   const nameV = v => `${kindName(v.wp, v.k)}${v.n ? ' ' + v.n : ''}`;
 
-  // ── 새 서버 함수가 있는지: 한 번만 물어봐요. 없으면 그 단추가 아예 없어요 ──
-  let probed = null;
+  // ── 새 서버 함수가 있는지: 답을 들을 때까지만 물어봐요. 없으면 그 단추가 아예 없어요. 연결이 끊긴 것은 답이 아니라서 다시 물어봐요 ──
+  let probed = null, tries = 0;
   function probe() {
     const s = A.session, k = s && s.id; if (probed === k) return; probed = k;
     const t = mine()[0]; if (!t) return;
-    A.api.direct('admin_log', { p_admin_id: s.id, p_pin: s.pin, p_team: t.id, p_limit: 1 }).then(r => { if (r.error) return; Object.assign(D.has, { log: true, bulk: true, until: true, notice: true, addTeam: true }); A.render({ keep: true }); });
+    A.api.direct('admin_log', { p_admin_id: s.id, p_pin: s.pin, p_team: t.id, p_limit: 1 }).then(r => { 
+      if (r.error) { if (!/^(PGRST202|P0001|42)/.test(r.error.code || r.error.message || '') && ++tries < 8) setTimeout(() => { if (probed === k) { probed = null; if (A.state.tab === 'admin') probe(); } }, tries * 3000); return; }
+      tries = 0; Object.assign(D.has, { log: true, until: true, notice: true, addTeam: true }); A.render({ keep: true }); });
   }
 
   // ── 틀 그리기 ──

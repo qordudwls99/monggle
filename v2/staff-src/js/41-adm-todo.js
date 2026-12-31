@@ -11,7 +11,7 @@
   async function pool(ds, wp, k) {
     const team = A.teamOf(wp); if (A.teamsLive) A.useTeam(team);
     const ym = A.ymOf(ds), days = D.daysOf(ym);
-    await A.store.ensure(days[0], days[days.length - 1]);
+    if (!await A.store.ensure(days[0], days[days.length - 1])) return null;
     const [ans, busy, nq] = await Promise.all([D.allAnswers(ym), A.store.busy(ds), k === 'n' ? A.store.nightQuestions(ym) : []]);
     const cnt = {}, here = {}, wps = D.storesOf(team);
     days.forEach(d => wps.forEach(w => { const i = A.store.day(d, w), add = (id, tag) => { if (id == null) return; (cnt[id] = cnt[id] || new Set()).add(d); if (d === ds) (here[id] = here[id] || []).push(tag); }; i.shifts.forEach(s => add(s.staffId, [w, 'd'])); if (i.night) i.night.members.forEach(m => add(m.staffId, [w, 'n'])); }));
@@ -23,15 +23,17 @@
       .sort((a, b) => a.grp - b.grp || (a.other.length + a.busy) - (b.other.length + b.busy) || a.days - b.days || coll.compare(a.name, b.name));
   }
 
-  // ── 넣기 ── 성공하면 되돌리는 함수, 실패하면 false
-  async function putIn(ds, wp, k, id) {
-    const aid = me().id, i = A.store.day(ds, wp);
+  const reread = ds => { A.store.invalidate(ds, ds); return A.store.ensure(ds, ds); };
+  // ── 넣기 ── 성공하면 되돌리는 함수, 실패하면 false, 그 사이 자리가 찼으면 'full'. 화면을 연 뒤 남이 채웠을 수 있어서 넣기 바로 앞에 그날을 다시 읽어요
+  async function putIn(ds, wp, k, id, room) {
+    if (!await reread(ds)) return false;
+    const aid = me().id, i = A.store.day(ds, wp), v = D.vacs(ds, wp).find(x => x.k === k); if (room && !(v && v.n)) return 'full';
     if (k === 'n') {
       const short = i.night && i.night.members.find(m => m.short && !m.virtual);
       if (!await A.night.ensureOn(ds, wp)) return false;
       if (await A.api.rpc('admin_add_night_member', { p_admin_id: aid, p_date: ds, p_workplace: wp, p_staff_id: id, p_name: null }) === false) return false;
       if (short) await A.api.rpc('admin_remove_night_member', { p_admin_id: aid, p_id: Number(short.id) }, { quiet: true });
-      return async () => { A.store.invalidate(ds, ds); await A.store.ensure(ds, ds); const n = A.store.day(ds, wp).night, m = n && n.members.find(x => Number(x.staffId) === id); if (m && await A.api.rpc('admin_remove_night_member', { p_admin_id: aid, p_id: Number(m.id) }) === false) return; if (short) await A.api.rpc('admin_add_night_member', { p_admin_id: aid, p_date: ds, p_workplace: wp, p_staff_id: null, p_name: '부족' }, { quiet: true }); };
+      return async () => { if (!await reread(ds)) return false; const n = A.store.day(ds, wp).night, m = n && n.members.find(x => Number(x.staffId) === id); if (!m || await A.api.rpc('admin_remove_night_member', { p_admin_id: aid, p_id: Number(m.id) }) === false) return false; if (short) await A.api.rpc('admin_add_night_member', { p_admin_id: aid, p_date: ds, p_workplace: wp, p_staff_id: null, p_name: '부족' }, { quiet: true }); };
     }
     let real = i.slots.find(s => !s.virtual && !(s.applicants || []).length), gone = false;
     // 남은 자리가 신청이 걸린 자리뿐이면 그 신청을 거절하고 그 자리에 넣어요
@@ -44,9 +46,9 @@
       : await A.api.rpc('admin_add_shift', { p_admin_id: aid, p_work_date: ds, p_workplace: wp, p_start: '', p_end: '', p_assignee: id, p_memo: null, p_guest: null });
     if (r === false) return false;
     if (gone) return null;                                                      // 거절한 신청은 되살릴 수 없어서 되돌리기가 없어요
-    return async () => { A.store.invalidate(ds, ds); await A.store.ensure(ds, ds); const s = A.store.day(ds, wp).shifts.find(x => Number(x.staffId) === id); if (!s) return;
-      if (real) await A.api.rpc('admin_update_shift', { p_admin_id: aid, p_shift_id: Number(s.id), p_start: s.start, p_end: s.end, p_assignee: null, p_guest: null });
-      else await A.api.rpc('admin_delete_shift', { p_admin_id: aid, p_shift_id: Number(s.id) }); };
+    return async () => { if (!await reread(ds)) return false; const s = A.store.day(ds, wp).shifts.find(x => Number(x.staffId) === id); if (!s) return false;
+      return (real ? await A.api.rpc('admin_update_shift', { p_admin_id: aid, p_shift_id: Number(s.id), p_start: s.start, p_end: s.end, p_assignee: null, p_guest: null })
+        : await A.api.rpc('admin_delete_shift', { p_admin_id: aid, p_shift_id: Number(s.id) })) !== false; };
   }
   let acting = false;
   const lock = async fn => { if (acting) return; acting = true; try { return await fn(); } finally { acting = false; } };
@@ -57,13 +59,14 @@
     decided(a.appId); await refresh(ds); return true;
   }
 
+  const failPane = (box, api) => { box.innerHTML = D.failBox(); box.querySelector('[data-again]').onclick = () => api.redraw(); };
   // ── 빈자리 채우기 칸 ──
   const personRow = (c, btn, extra = '') => `<div class="lrow ad-c"><span class="ad-av">${A.avatar(c.p || { name: c.name })}</span><span class="lm"><span class="lt">${esc(c.name)}</span><span class="ls">${[`이달 ${c.days}일`, ...c.other, c.busy ? '다른 근무' : ''].filter(Boolean).map(esc).join(', ')}${extra}</span></span>${btn}</div>`;
   D.fill = async (ds, wp, k) => {
     const key = `fill|${ds}|${wp}|${k}`, title = `${A.fmtShort(ds)} ${D.kindName(wp, k)}`;
     let list = null, q = '', all = false;
     D.panel(key, title, async (box, api) => {
-      if (!list) { box.innerHTML = '<div class="tl-load"><span class="spin"></span></div>'; list = await pool(ds, wp, k); }
+      if (!list) { box.innerHTML = '<div class="tl-load"><span class="spin"></span></div>'; list = await pool(ds, wp, k); if (!list) { failPane(box, api); return; } }
       const v = D.vacs(ds, wp).find(x => x.k === k), i = A.store.day(ds, wp), have = k === 'n' ? (i.night ? i.night.members.filter(m => !m.short).length : 0) : i.shifts.length;
       const apps = v ? v.apps : [], appIds = new Set(apps.map(a => Number(a.staffId))), byId = new Map(list.map(c => [c.id, c]));
       const rest = list.filter(c => !appIds.has(c.id)), hit = q ? rest.filter(c => A.nameHit(c.name, q)) : null;
@@ -83,14 +86,15 @@
       const allB = box.querySelector('[data-all]'); if (allB) allB.onclick = () => { all = true; api.redraw(); };
       box.querySelectorAll('[data-put]').forEach(b => b.onclick = () => lock(async () => {
         const id = +b.dataset.put, name = byId.get(id).name; b.setAttribute('aria-busy', 'true');
-        const undo = await putIn(ds, wp, k, id); if (undo === false) { b.removeAttribute('aria-busy'); return; }
+        const undo = await putIn(ds, wp, k, id, !!(v && v.n)); if (undo === false) { b.removeAttribute('aria-busy'); return; }
+        if (undo === 'full') { list = null; await A.render({ keep: true }); if (!D.wide()) api.redraw(); A.toast('다른 사람이 먼저 들어갔어요', true); return; }
         const last = !v || v.n <= 1;
-        A.store.invalidate(ds, ds); await A.store.ensure(ds, ds); list = null;
+        await reread(ds); list = null;
         if (last && !D.wide()) api.close();
         await A.render({ keep: true });
         if (!last && !D.wide()) api.redraw();
         if (last && D.wide()) nextVac();
-        D.say(`${name}님을 넣었어요`, undo && (async () => { await undo(); await refresh(ds); A.toast('되돌렸어요'); D.repane(); }));
+        D.say(`${name}님을 넣었어요`, undo && (async () => { const ok = await undo(); await refresh(ds); if (ok) A.toast('되돌렸어요'); else A.toast('되돌리지 못했어요', true); D.repane(); }));
       }));
       box.querySelectorAll('[data-ok],[data-no]').forEach(b => b.onclick = () => lock(async () => {
         const ok = 'ok' in b.dataset, a = apps.find(x => String(x.appId) === (b.dataset.ok || b.dataset.no)); b.setAttribute('aria-busy', 'true');
@@ -112,7 +116,7 @@
     let list = null, q = '';
     const key = 'swap|' + x.id; mark(key);
     D.panel(key, `${A.fmtShort(x.date)} ${x.wp} 대타`, async (box, api) => {
-      if (!list) { box.innerHTML = '<div class="tl-load"><span class="spin"></span></div>'; const [l, cm] = await Promise.all([pool(x.date, x.wp, 'd'), A.store.comments([x.id])]); list = l.filter(c => c.id !== Number(x.requesterId)); list.cm = cm[x.id] || []; }
+      if (!list) { box.innerHTML = '<div class="tl-load"><span class="spin"></span></div>'; const [l, cm] = await Promise.all([pool(x.date, x.wp, 'd'), A.store.comments([x.id])]); if (!l) { failPane(box, api); return; } list = l.filter(c => c.id !== Number(x.requesterId)); list.cm = cm[x.id] || []; }
       const rows = (q ? list.filter(c => A.nameHit(c.name, q)) : list.filter(c => c.grp < 2 && !c.other.length)).slice(0, 14);
       box.innerHTML = `<div class="ad-swh">${A.avatar(x.requesterName)}<div><b>${esc(x.requesterName)}님</b>${x.reason ? `<span>${esc(x.reason)}</span>` : ''}</div></div>
         ${list.cm.length ? `<div class="ad-cms">${list.cm.map(c => `<p><b>${esc(c.authorName)}</b> ${esc(c.body)}</p>`).join('')}</div>` : ''}
@@ -184,11 +188,11 @@
     root.querySelectorAll('[data-nights]').forEach(b => b.onclick = () => D.nightsPane(o));
     root.querySelectorAll('[data-sched]').forEach(b => b.onclick = () => D.go('sched', { ym: o.ym, sel: null, ...(D.isAll() ? { team: o.id } : {}) }));
     root.querySelectorAll('[data-unlock]').forEach(b => b.onclick = () => lock(async () => { const p = o.locked.find(x => String(x.id) === b.dataset.unlock); b.setAttribute('aria-busy', 'true'); if (await A.api.rpc('admin_unlock_staff', { p_admin_id: me().id, p_target_id: Number(p.id) }) === false) { b.removeAttribute('aria-busy'); return; } await refresh(null, true); A.toast(`${p.name}님 잠금을 풀었어요`); }));
-    root.querySelectorAll('[data-join]').forEach(b => b.onclick = () => lock(async () => { const p = o.waiting.find(x => String(x.id) === b.dataset.join), t = o.team.name; if (!await A.confirm({ title: `${p.name}님을 ${t}에 넣을까요?`, ok: '넣기' })) return; if (await X.setMember(o.id, p.id, 'staff') === false) return; await refresh(null, true); A.toast(`${p.name}님을 넣었어요`); }));
+    root.querySelectorAll('[data-join]').forEach(b => b.onclick = () => lock(async () => { const p = o.waiting.find(x => String(x.id) === b.dataset.join); if (await X.setMember(o.id, p.id, 'staff') === false) return; await refresh(null, true); A.toast(`${p.name}님을 넣었어요`); }));
   }
   D.pages.todo = {
     async render(box) {
-      const [o] = await D.summary({ teams: [A.teamId()] }); last = o;
+      const got = await D.summary({ teams: [A.teamId()] }), o = got && got[0]; last = o || null; if (!o) { box.innerHTML = D.failBox(); D.bindFail(box); return; }
       box.innerHTML = `<div class="ad-sc" data-keep="todo">${D.wide() ? `<header class="ad-h"><h1>할 일</h1></header>` : ''}${body(o)}</div>`;
       bind(box, o);
     },
@@ -245,7 +249,8 @@
   };
   D.pages.teams = {
     async render(box) {
-      sums = (await D.summary()).sort((a, b) => a.top.rank - b.top.rank || (b.todayN - a.todayN) || a.id - b.id);
+      const got = await D.summary(); sums = got || []; if (!got) { D.sideEmpty = null; box.innerHTML = D.failBox(); D.bindFail(box); return; }
+      sums.sort((a, b) => a.top.rank - b.top.rank || (b.todayN - a.todayN) || a.id - b.id);
       const w = D.wide(), add = `<button class="btn${w ? '' : ' lg'}" data-tadd>${I.plus}팀 만들기</button>`;
       box.innerHTML = `<div class="ad-sc" data-keep="teams">${w ? `<header class="ad-h"><h1>모든 팀</h1><span class="ad-h-d">${A.fmt(A.today())}</span>${D.has.addTeam ? add : ''}</header>${teamTable()}${sums.length < 6 ? weekTable() : ''}` : `${sums.map(sums.length > 2 ? teamLine : teamCard).join('')}${D.has.addTeam ? `<div class="ad-tadd">${add}</div>` : ''}`}</div>`;
       box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => jumpTo(sums.find(o => o.id === +b.dataset.t), b.dataset.j));

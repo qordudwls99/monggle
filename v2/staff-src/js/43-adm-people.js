@@ -9,10 +9,10 @@
   const teamsOf = s => A.teams().filter(t => A.store.roleIn(s, t.id)).map(t => t.name).join(', ') || '팀 없음';
   const TABS = [['all', '전체', () => true], ['need', '확인 필요', s => X.need(s)], ['nomy', '메이트유 미연결', s => s.mateyou === false], ['admin', '관리자', s => !!role(s)], ['none', '팀 없음', s => D.isAll() && A.teamsLive && !(s.teams || []).length && !s.is_admin]];
   async function days() {                                                       // 이번 달 근무일 (팀 화면에서만)
-    load = {}; if (D.isAll()) return; const ym = A.ymOf(A.today()), l = D.daysOf(ym); await A.store.ensure(l[0], l[l.length - 1]);
+    load = {}; if (D.isAll()) return; const ym = A.ymOf(A.today()), l = D.daysOf(ym); if (!await A.store.ensure(l[0], l[l.length - 1])) { load = null; return; }   // 못 읽은 것은 「근무 없음」이 아니에요
     l.forEach(ds => D.storesOf(A.teamId()).forEach(w => { const i = A.store.day(ds, w), add = id => { if (id != null) (load[id] = load[id] || new Set()).add(ds); }; i.shifts.forEach(s => add(s.staffId)); if (i.night) i.night.members.forEach(m => add(m.staffId)); }));
   }
-  const n = s => load[s.id] ? load[s.id].size : 0;
+  const n = s => !load ? '' : load[s.id] ? load[s.id].size : 0;
   const everyone = () => D.isAll() ? A.store.everyone() : A.store.staff();
   function list() {
     const f = TABS.find(t => t[0] === tab)[2], l = everyone().filter(s => f(s) && A.nameHit(s.name, q)), name = (a, b) => coll.compare(String(a.name), String(b.name));
@@ -22,7 +22,7 @@
     const all = D.isAll(), th = (k, t, c = '') => `<th class="${c}"${by === k ? ' aria-sort="ascending"' : ''}><button data-by="${k}">${t}${by === k ? I.down : ''}</button></th>`;
     return `<table class="ad-tb ppl"><thead><tr><th class="ck"><input type="checkbox" data-all aria-label="모두 고르기"${l.length && l.every(s => picked.has(s.id)) ? ' checked' : ''}></th>${th('name', '이름')}${all ? th('team', '팀') : ''}<th>역할</th><th>메이트유</th><th>로그인</th>${all ? '' : th('days', '이달 근무', 'r')}</tr></thead><tbody>${l.map(s => `<tr data-key="st|${s.id}" data-st="${s.id}"><td class="ck"><input type="checkbox" data-ck="${s.id}" aria-label="${esc(s.name)}님 고르기"${picked.has(s.id) ? ' checked' : ''}></td><td><button class="ad-pn1">${A.avatar(s)}<b>${esc(s.name)}</b></button></td>${all ? `<td>${esc(teamsOf(s))}</td>` : ''}<td>${role(s) || '직원'}</td><td>${s.mateyou === true ? '연결' : s.mateyou === false ? '<span class="dim">미연결</span>' : ''}</td><td>${login(s) ? `<span class="${s.locked ? 'red' : ''}">${login(s)}</span>${s.locked ? `<button class="btn sm hit" data-ul="${s.id}">풀기</button>` : ''}` : ''}</td>${all ? '' : `<td class="r">${n(s) ? n(s) + '일' : '-'}</td>`}</tr>`).join('')}</tbody></table>`;
   }
-  const rowsHtml = l => l.map(s => `<div class="lrow ad-pr${picked.has(s.id) ? ' on' : ''}">${picking ? `<input type="checkbox" data-ck="${s.id}" aria-label="${esc(s.name)}님 고르기"${picked.has(s.id) ? ' checked' : ''}>` : ''}<button class="ad-hit" data-st="${s.id}" aria-label="${esc(s.name)}님"></button>${A.avatar(s)}<span class="lm"><span class="lt">${esc(s.name)}</span><span class="ls">${[D.isAll() ? esc(teamsOf(s)) : '', role(s), s.mateyou === false ? '메이트유 미연결' : ''].filter(Boolean).join(', ') || (n(s) ? `이달 ${n(s)}일` : '이달 근무 없음')}</span></span>${s.locked ? `<button class="btn sm hit ad-up" data-ul="${s.id}" aria-label="${esc(s.name)}님 잠금 풀기">잠금 풀기</button>` : login(s) ? `<span class="tag soft">${login(s)}</span>` : ''}</div>`).join('');
+  const rowsHtml = l => l.map(s => `<div class="lrow ad-pr${picked.has(s.id) ? ' on' : ''}">${picking ? `<input type="checkbox" data-ck="${s.id}" aria-label="${esc(s.name)}님 고르기"${picked.has(s.id) ? ' checked' : ''}>` : ''}<button class="ad-hit" data-st="${s.id}" aria-label="${esc(s.name)}님"></button>${A.avatar(s)}<span class="lm"><span class="lt">${esc(s.name)}</span><span class="ls">${[D.isAll() ? esc(teamsOf(s)) : '', role(s), s.mateyou === false ? '메이트유 미연결' : ''].filter(Boolean).join(', ') || (n(s) ? `이달 ${n(s)}일` : load ? '이달 근무 없음' : '')}</span></span>${s.locked ? `<button class="btn sm hit ad-up" data-ul="${s.id}" aria-label="${esc(s.name)}님 잠금 풀기">잠금 풀기</button>` : login(s) ? `<span class="tag soft">${login(s)}</span>` : ''}</div>`).join('');
   let picking = false;
   D.pages.people = {
     async render(box) {

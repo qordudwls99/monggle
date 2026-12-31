@@ -211,7 +211,7 @@
   // 야간 일정에서 바로 확정 (2026-11-25 사장님): '가능'이라고 낸 사람을 골라 그날 야간 멤버로 넣어요. 야간이 꺼져 있으면 켜요
   async function openNightFix(n, tally) {
     const ds = n.date, wp = n.wp;
-    await A.store.ensure(ds, ds);
+    A.store.invalidate(ds, ds); if (!await A.store.ensure(ds, ds)) return;
     const night = A.store.day(ds, wp).night, inIds = new Set((night ? night.members : []).filter(m => m.staffId != null).map(m => Number(m.staffId)));
     const cands = tally.ids.map((id, i) => ({ id: Number(id), name: tally.yes[i] })).filter(c => !inIds.has(c.id));
     if (!cands.length) { A.toast('가능한 사람이 모두 들어가 있어요'); return; }
@@ -240,8 +240,7 @@
         }
         busy = false; btn.removeAttribute('aria-busy');
         if (!A.session) return;
-        A.store.invalidate(ds, ds);
-        close();
+        close(); if (A.adm) A.adm.forget(); await after(null, ds);               // 숫자와 「확정」 단추가 바로 바뀌게
         const d = A.parse(ds), md = `${d.getMonth() + 1}/${d.getDate()}`;
         if (bad) A.toast(cnt ? `${cnt}명 넣고 ${bad}명은 못 넣었어요` : '야간에 넣지 못했어요', true); else A.toast(`${md} ${wp} 야간에 ${cnt}명을 넣었어요`);
       } }],
@@ -491,13 +490,14 @@
         const r = await A.api.rpc('admin_add_staff', { p_admin_id: me().id, p_name: name, p_new_pin: pin, p_is_admin: admin && !A.teamsLive, ...A.teamArg() });
         busy = false;
         if (r === false) return;
-        if (admin && A.teamsLive) {                                             // 팀 관리자: 만든 뒤 역할만 바꿔요
+        let done = true;
+        if (admin && A.teamsLive) {                                             // 팀 관리자: 만든 뒤 역할만 바꿔요. 적은 PIN 은 그대로예요
           await A.store.directory({ fresh: true });
           const n = A.store.staff().find(x => x.name === name);
-          if (n) await setMember(A.teamId(), n.id, 'admin');
+          done = !!n && await setMember(A.teamId(), n.id, 'admin') !== false;
         }
         query = ''; close();
-        await after(`${name}님을 추가했어요`, null);
+        await after(done ? `${name}님을 추가했어요` : `${name}님을 직원으로 추가했어요`, null);
       } }],
     });
   }
@@ -575,15 +575,16 @@
     if (await setMember(A.teamId(), s.id, 'none') === false) return;
     await after(`${s.name}님을 팀에서 뺐어요`);
   }
-  // 한 사람의 팀별 역할을 한 번에. 팀이나 역할이 바뀌어도 PIN · 로그인 · 메이트유 연결은 그대로예요 (대표님 2026-12-31)
-  async function applyRoles(s, want) {
+  // 한 사람의 팀별 역할을 한 번에. 팀이나 역할이 바뀌어도 PIN, 로그인, 메이트유 연결은 그대로예요 (사장님 2026-12-31). 묻는 것은 팀에서 뺄 때뿐
+  async function applyRoles(s, want, msg = `${s.name}님의 팀을 바꿨어요`) {
     const now = Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])), diff = Object.keys(want).map(Number).filter(t => want[t] !== now[t]);
-    if (!diff.length) return false;
+    if (!diff.length) return null;
     const gone = diff.filter(t => want[t] === 'none'), joins = diff.filter(t => now[t] === 'none');
     if (gone.length && !await A.confirm({ title: `${s.name}님의 팀을 바꿀까요?`, text: '빠지는 팀의 오늘부터 근무는 빈 자리가 돼요.', ok: '바꾸기', danger: true })) return false;
-    for (const t of [...joins, ...diff.filter(x => !joins.includes(x) && !gone.includes(x)), ...gone])   // 넣기부터: 빼는 순간 팀이 없어지지 않게
+    for (const t of [...joins, ...diff.filter(x => !joins.includes(x) && !gone.includes(x)), ...gone]) {   // 넣기부터: 빼는 순간 팀이 없어지지 않게
       if (await setMember(t, s.id, want[t]) === false) { await after(null); return false; }
-    await after(`${s.name}님의 팀을 바꿨어요`);
+    }
+    await after(msg);
     return true;
   }
   function openTeams(s) {
@@ -598,14 +599,15 @@
       actions: [{ label: '취소' }, { label: '저장', kind: 'primary', onClick: async close => {
         if (busy) return; busy = true;
         try {
-          if (sup !== !!s.is_admin) {
+          const turned = sup !== !!s.is_admin;
+          if (turned) {
             if (!await A.confirm({ title: sup ? `${s.name}님을 종합 관리자로 할까요?` : `${s.name}님을 종합 관리자에서 뺄까요?`, text: sup ? '모든 팀을 보고 바꿀 수 있게 돼요.' : '', ok: sup ? '종합 관리자로' : '빼기' })) return;
-            const r = await A.api.rpc('admin_set_role', { p_admin_id: me().id, p_target_id: Number(s.id), p_is_admin: sup });
-            if (r === false) return;
+            if (await A.api.rpc('admin_set_role', { p_admin_id: me().id, p_target_id: Number(s.id), p_is_admin: sup }) === false) return;
             s.is_admin = sup;
           }
           close();
-          if (!await applyRoles(s, want)) await after(null);
+          const r = await applyRoles(s, want);
+          if (!r) await after(r === null && turned ? `${s.name}님을 종합 관리자${sup ? '로 바꿨어요' : '에서 뺐어요'}` : null);
         } finally { busy = false; }
       } }] });
   }
@@ -616,15 +618,14 @@
       actions: [{ label: '취소' }, { label: '넣기', kind: 'primary', onClick: async (close, el) => {
         const id = Number(el.querySelector('[data-f="who"]').value), s = list.find(x => x.id === id), err = el.querySelector('.sheet-err');
         if (!s) { err.hidden = false; err.textContent = '직원을 골라 주세요'; return; }
-        close(); await applyRoles(s, { ...Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])), [A.teamId()]: 'staff' });
+        close(); await applyRoles(s, { ...Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])), [A.teamId()]: 'staff' }, `${s.name}님을 넣었어요`);
       } }] });
   }
   // 스스로 가입해 팀을 기다리는 사람: 이름만 보여요
   const waitSec = list => list.length ? `<section class="sec ad-sec" id="adWait"><div class="sec-h"><h2>팀 없음</h2><span class="aside">${list.length}명</span></div>${list.map(s => `<div class="lrow ad-st"><span class="ad-main">${A.avatar(s.name)}<span class="lt">${esc(s.name)}</span></span><button class="btn sm hit" data-join="${s.id}" aria-label="${esc(s.name)}님을 팀에 넣기">넣기</button></div>`).join('')}</section>` : '';
   function bindWait(el, list) {
     el.querySelectorAll('[data-join]').forEach(b => b.onclick = () => withBusy(b, async () => {
-      const s = list.find(x => String(x.id) === b.dataset.join), t = (A.teamRow() || {}).name;
-      if (!await A.confirm({ title: `${s.name}님을 ${t}에 넣을까요?`, ok: '넣기' })) return;
+      const s = list.find(x => String(x.id) === b.dataset.join);
       if (await setMember(A.teamId(), s.id, 'staff') === false) return;
       await after(`${s.name}님을 넣었어요`);
     }));

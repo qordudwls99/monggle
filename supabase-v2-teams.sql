@@ -1582,8 +1582,9 @@ begin
     join team_members m on m.team_id = t and m.staff_id = x.staff_id
    where x.work_date between p_from and p_to;
 end; $function$;
--- 로그인 수단을 새로. 지금은 아무도 부르지 않아요 (대표님 2026-12-31: 팀과 역할이 바뀌어도 PIN · 로그인 · 메이트유 · 푸시는 그대로)
+-- 로그인 수단을 새로: 모든 기기에서 로그아웃, 그 기기로 가던 푸시 끊기, 메이트유 연결 끊기, 새 임시 PIN.
 -- 예전 팀 관리자는 그 사람의 PIN 을 만들 수 있었고, 그 PIN 으로 들어가 자기 메이트유를 붙여 둘 수도 있어요. 둘 다 버려야 새로 얻는 권한이 새지 않아요
+-- 지금은 아무도 부르지 않아요 (대표님 2026-12-31: 팀이나 역할이 바뀌어도 PIN 은 그대로). 운영 DB 와 같게 남겨 둔 것이라 다시 쓰지 마세요
 create or replace function public._fresh_login(p_target bigint) returns text
 language plpgsql security definer set search_path to 'public' as $function$
 declare np text := lpad((('x' || encode(extensions.gen_random_bytes(6), 'hex'))::bit(48)::bigint % 1000000)::text, 6, '0');
@@ -1594,7 +1595,7 @@ begin
     mateyou_member_id = null, mateyou_pin_tag = null, mateyou_pp = null, mateyou_name = null, mateyou_avatar = null where id = p_target;
   return np;
 end; $function$;
--- 팀에 넣기 · 빼기 · 팀 관리자 정하기. PIN 과 로그인은 건드리지 않아요. 답은 늘 null
+-- 팀에 넣기 · 빼기 · 팀 관리자 정하기. 로그인은 건드리지 않아요. 돌려주는 값은 늘 null (옛 화면이 PIN 창을 띄우지 않게)
 create or replace function public.admin_set_member(p_admin_id bigint, p_pin text, p_team bigint, p_target_id bigint, p_role text)
 returns text
 language plpgsql security definer set search_path to 'public' as $function$

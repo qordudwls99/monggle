@@ -1,12 +1,12 @@
 // 근무표: 한 달을 화면을 옮기지 않고 짜요. 위에 단계(희망 → 짜기 → 공개), 가운데 사람 × 날짜 표, 오른쪽에 고른 사람이나 날짜.
 // 표: 붓을 골라 누르거나 끌면 바로 들어가요. 희망(연한 칸) · 배정(진한 칸) · 매장마다 있는 수/기본 인원이 같은 표에 있어요.
-// 저장은 모아서 한 번에(admin_set_assignments, 있을 때) 또는 한 칸씩(admin_set_assignment · admin_add_night_member · admin_remove_night_member)
+// 저장은 모아서 한 번에 (admin_set_assignments, supabase-v2-admin.sql). 그 함수가 없는 서버에서는 저장하지 못했다고 알리고 칸을 되돌려요
 {
   const A = window.App, I = A.ICON, esc = A.esc, D = A.adm, X = A.adminActs;
   const coll = new Intl.Collator('ko'), me = () => A.session;
   const VIEWS = [['grid', '표'], ['cal', '달력'], ['night', '야간'], ['stat', '일수']];
   let view = null, brush = 'hope', sort = 'name', find = '', only = 'all', store = null;
-  let G = null;                      // 지금 표: {ym, team, days, people, pref, npref, day, night, wps, kinds, busy}
+  let G = null;                      // 지금 표: {ym, team, days, people, pref, npref, day, night, wps, kinds, busy, L(저장 줄), off(불러오지 못함)}
   const wps = () => A.FLOORS.map(f => f[0]);
   const kindsOf = () => wps().flatMap(w => A.hasNight(w) ? [[w, 'd'], [w, 'n']] : [[w, 'd']]);
   const short = w => { const f = A.firstSyl(w); return wps().some(x => x !== w && A.firstSyl(x) === f) ? [...w].slice(0, 2).join('') : f; };
@@ -17,12 +17,13 @@
   const md = ds => `${+ds.slice(5, 7)}/${+ds.slice(8)}`;
 
   // ── 읽기 ──
+  // 하나라도 읽지 못하면 null. 빈 표를 주면 거기에 칠하거나 가져올 때 있던 근무가 옮겨져요
   async function load(ym) {
-    const days = D.daysOf(ym), s = me();
-    const [, ans, nq, busy] = await Promise.all([A.store.ensure(days[0], days[days.length - 1]), D.allAnswers(ym), A.store.nightQuestions(ym),
-      A.teamsLive ? A.api.direct('admin_busy', { p_admin_id: s.id, p_pin: s.pin, p_team: A.teamId(), p_from: days[0], p_to: days[days.length - 1] }).then(r => r.data || []) : []]);
-    const st = A.store.status(ym), months = A.teamsLive ? (await A.supa.from('team_month_view').select('*').eq('ym', ym)).data || [] : [];
-    const g = { ym, team: A.teamId(), days, st, until: (months.find(m => m.team_id === A.teamId()) || {}).submit_until || null, nq, pref: {}, npref: {}, day: {}, night: {}, sent: new Set(), busy: new Set(busy.map(b => b.staff_id + '|' + b.work_date)), kinds: kindsOf(), wps: wps() };
+    const days = D.daysOf(ym), s = me(), team = A.teamId(), kinds = kindsOf(), names = wps();
+    const none = { data: [] }, [ok, ans, nq, busy, mon] = await Promise.all([A.store.ensure(days[0], days[days.length - 1]), D.allAnswers(ym), A.store.nightQuestions(ym),
+      A.teamsLive ? A.api.direct('admin_busy', { p_admin_id: s.id, p_pin: s.pin, p_team: team, p_from: days[0], p_to: days[days.length - 1] }) : none, A.teamsLive ? A.supa.from('team_month_view').select('*').eq('ym', ym) : none]);
+    if (!ok || ans.failed || nq.failed || busy.error || mon.error || A.teamId() !== team) return null;
+    const g = { ym, team, days, st: A.store.status(ym), until: ((mon.data || []).find(m => m.team_id === team) || {}).submit_until || null, nq, pref: {}, npref: {}, day: {}, night: {}, sent: new Set(), busy: new Set((busy.data || []).map(b => b.staff_id + '|' + b.work_date)), kinds, wps: names, L: lineOf(team, ym) };
     const qn = Object.fromEntries(nq.map(n => ['n:' + n.id, n]));
     ans.forEach(a => { if (A.teamsLive && a.team_id !== g.team) return; g.sent.add(Number(a.staff_id)); if (a.qkey.startsWith('d:')) g.pref[a.staff_id + '|' + a.qkey.slice(2)] = a.choice; else { const n = qn[a.qkey]; if (n) g.npref[a.staff_id + '|' + n.date + '|' + n.wp] = a.choice; } });
     g.people = A.store.staff().map(p => ({ id: Number(p.id), name: p.name, p })).sort((a, b) => coll.compare(a.name, b.name));
@@ -34,7 +35,7 @@
     g.days.forEach(ds => g.wps.forEach(w => { const i = A.store.day(ds, w); g.info[ds + '|' + w] = i;
       i.shifts.forEach(s => { if (s.staffId != null) (g.day[s.staffId + '|' + ds] = g.day[s.staffId + '|' + ds] || []).push(w); });
       if (i.night) i.night.members.forEach(m => { if (m.staffId != null) g.night[m.staffId + '|' + ds] = w; }); }));
-    count(g);
+    g.L.day = { ...g.day }; g.L.night = { ...g.night }; count(g);                // 서버에 있는 그대로. 저장하지 못하면 여기로 돌아가요
   }
   // 매장 · 날짜마다 있는 수. 저장 전에도 표에서 바로 세요 (게스트와 손으로 올린 빈자리는 저장소 것)
   function count(g) {
@@ -52,63 +53,74 @@
   const totalPut = () => Object.values(G.cnt).reduce((a, b) => a + b, 0);
   const totalLack = () => G.days.reduce((a, ds) => a + G.kinds.reduce((b, [w, k]) => b + lack(ds, w, k), 0), 0);
 
-  // ── 저장 줄 ── 바꾼 칸을 모아 0.4초 뒤 보내요. 실패하면 저장소 것으로 돌려요
-  let queue = new Map(), timer = null, sending = null, undoStack = [], seq = 0;   // seq 이번에 모으는 묶음 번호
+  // ── 저장 줄 ── 표(팀과 달)마다 하나. 바꾼 칸을 모아 0.4초 뒤 그 팀, 그 달로 보내요. 실패하면 서버에 있는 것으로 돌려요
+  const lines = new Map();   // '팀|달' → {q 보낼 칸, timer, saving 줄이 빌 때까지의 약속, undo [{seq, rows}], seq 이번에 모으는 묶음, day · night 서버에 있는 칸}
+  function lineOf(team, ym) { const k = `${team}|${ym}`; if (!lines.has(k)) lines.set(k, { team, ym, q: new Map(), timer: null, saving: null, undo: [], seq: 0, day: {}, night: {} }); return lines.get(k); }
+  let drawing = 0, undoing = false;
+  const shown = L => G && G.L === L;                                             // 지금 표의 줄인지 (다시 그려서 표가 바뀌어도 줄은 같아요)
+  const live = () => !!G && !G.off && !drawing && !undoing && G.team === A.teamId() && G.ym === D.ym;   // 팀이나 달을 옮기는 동안 남아 있는 옛 표는 고칠 수 없어요
   const status = (t, bad) => { const el = document.querySelector('#screen [data-save]'); if (el) { el.textContent = t; el.classList.toggle('red', !!bad); } };
   const key = c => `${c.s}|${c.d}|${c.night ? 'n' + c.night : 'd'}`;
-  function push(changes) { changes.forEach(c => queue.set(key(c), c)); status(`저장 중`); clearTimeout(timer); timer = setTimeout(flush, 400); }
-  async function flush() {
-    if (sending) return sending;
-    clearTimeout(timer); if (!queue.size) return;
-    const g = G, batch = [...queue.values()], my = seq++; queue = new Map();
-    sending = (async () => { let ok = true;
-      if (bulk()) { const r = await A.api.rpc('admin_set_assignments', { p_admin_id: me().id, p_team: g.team, p_rows: batch }); ok = r !== false; if (ok) settle(my, r); }
-      else for (const c of batch) { if (!await one(c, g)) { ok = false; break; } }
-      return ok; })();
-    const ok = await sending; sending = null;
-    if (!ok) queue = new Map();                                                // 모두 되거나 모두 안 돼요. 뒤에 쌓인 것도 옛 표를 보고 고른 것이라 버려요
-    if (queue.size) return flush();
-    A.store.invalidate(g.ym + '-01'); await A.store.ensure(g.ym + '-01');
-    if (G !== g || queue.size) return;
-    read(g); status(ok ? '저장됨' : '저장하지 못했어요', !ok); if (!ok) { undoStack = []; queue = new Map(); }
-    paintAll();
+  function push(L, changes) { changes.forEach(c => L.q.set(key(c), c)); status('저장 중'); clearTimeout(L.timer); L.timer = setTimeout(() => flush(L), 400); }
+  // 줄이 빌 때까지 기다리는 약속 하나. 보내는 동안 더 칠한 것까지 모두 저장된 뒤에 끝나요
+  function flush(L = G && G.L) {
+    if (!L) return Promise.resolve(true);
+    clearTimeout(L.timer);
+    if (!L.saving && L.q.size) L.saving = drain(L).finally(() => { L.saving = null; });
+    return L.saving || Promise.resolve(true);
   }
-  const bulk = () => D.has.bulk && A.teamsLive;
+  const flushAll = () => Promise.all([...lines.values()].map(L => flush(L)));
+  const send = (L, rows) => A.api.rpc('admin_set_assignments', { p_admin_id: me().id, p_team: L.team, p_rows: rows });
+  async function drain(L) {
+    let ok = true;
+    do {
+      while (ok && L.q.size) {
+        const rows = [...L.q.values()], my = L.seq++, g = shown(L) ? G : null, now = g && { day: { ...g.day }, night: { ...g.night } }; L.q = new Map();
+        const r = await send(L, rows); ok = r !== false;
+        if (ok) { settle(L, my, r); if (now) Object.assign(L, now); }
+      }
+      if (!ok) { L.q = new Map(); L.undo = L.undo.filter(u => u.rows); }         // 모두 되거나 모두 안 돼요. 뒤에 쌓인 것도 옛 표를 보고 고른 것이라 버려요
+    } while (await reread(L, ok) && ok && L.q.size);
+    if (shown(L) && !G.off) status(ok ? '저장됨' : '저장하지 못했어요', !ok);
+    return ok;
+  }
+  // 저장한 뒤 그 달을 다시 읽어 표에 옮겨요. 읽지 못하면 앞 표를 두고 고치지 못하게 막아요. 그 사이 더 칠했으면 그것부터 보내요
+  async function reread(L, ok) {
+    A.store.invalidate(L.ym + '-01'); const got = await A.store.ensure(L.ym + '-01', D.daysOf(L.ym).pop());
+    if (!shown(L) || (ok && L.q.size)) return true;
+    if (!ok) L.q = new Map();
+    if (got && L.team === A.teamId()) read(G); else { if (!ok) { G.day = { ...L.day }; G.night = { ...L.night }; count(G); } if (!got) G.off = true; }
+    paintAll(); return true;
+  }
   // 되돌리기: 서버가 돌려준 줄을 그대로 다시 보내요. 시간 · 대타 글까지 앞과 같아져요. 저장이 끝나기 전에 되돌리면 저장부터 끝내요
-  function settle(my, r) { const l = undoStack.filter(u => u.seq === my), rows = r.undo || []; if (l.length) { undoStack = undoStack.filter(u => u.seq !== my || (u === l[0] && rows.length)); l[0].rows = rows; }   // 저장 전에 잇달아 끈 것은 한 번에 되돌려요
+  function settle(L, my, r) { const l = L.undo.filter(u => u.seq === my), rows = r.undo || []; if (l.length) { L.undo = L.undo.filter(u => u.seq !== my || (u === l[0] && rows.length)); l[0].rows = rows; }   // 저장 전에 잇달아 끈 것은 한 번에 되돌려요
     if (A.features && A.features.v2db) (r.apps || []).forEach(id => A.api.notify({ event: 'application_decided', app_id: Number(id) })); }
-  async function one(c, g) {
-    const aid = me().id;
-    if (c.night) {
-      if (c.on) { if (!await A.night.ensureOn(c.d, c.night)) return false; return await A.api.rpc('admin_add_night_member', { p_admin_id: aid, p_date: c.d, p_workplace: c.night, p_staff_id: c.s, p_name: null }) !== false; }
-      const n = A.store.day(c.d, c.night).night, m = n && n.members.find(x => Number(x.staffId) === c.s);
-      return !m || await A.api.rpc('admin_remove_night_member', { p_admin_id: aid, p_id: Number(m.id) }) !== false;
-    }
-    // 새 함수가 아직 없는 서버: 옮기기는 줄을 그대로 두고 매장만 (지우고 새로 넣으면 시간과 대타 글이 사라져요), 넣기는 손으로 올린 빈자리부터
-    const had = g.wps.flatMap(w => A.store.day(c.d, w).shifts.filter(s => Number(s.staffId) === c.s));
-    if (c.w && had.length === 1) return had[0].wp === c.w || await A.api.rpc('admin_move_shift', { p_admin_id: aid, p_shift_id: Number(had[0].id), p_workplace: c.w }) !== false;
-    if (c.w && !had.length) { const e = A.store.day(c.d, c.w).slots.find(s => !s.virtual && !s.applicants.length); if (e) return await A.api.rpc('admin_update_shift', { p_admin_id: aid, p_shift_id: Number(e.id), p_start: e.start, p_end: e.end, p_assignee: c.s, p_guest: null }) !== false; }
-    return await A.api.rpc('admin_set_assignment', { p_admin_id: aid, p_date: c.d, p_staff_id: c.s, p_workplace: c.w || null, ...(A.storesLive ? { p_all: true } : {}), ...A.teamArg() }) !== false;
-  }
-  // 바꾸기: [{s, d, w}] 또는 [{s, d, night, on}]. 되돌리기에 반대를 쌓아요
-  function apply(changes, quiet) {
-    const back = [], real = [];
+  // 바꾸기: [{s, d, w}] 또는 [{s, d, night, on}]
+  function apply(changes) {
+    if (!live()) { if (G && G.off) A.toast('다시 불러와 주세요', true); return 0; }
+    const real = [];
     changes.forEach(c => { const k = c.s + '|' + c.d;
-      if (c.night) { const was = G.night[k] || null; if (c.on ? was === c.night : was !== c.night) return; if (c.on && was) { back.push({ s: c.s, d: c.d, night: was, on: true }); real.push({ s: c.s, d: c.d, night: was, on: false }); } back.unshift({ s: c.s, d: c.d, night: c.night, on: !c.on }); real.push(c); if (c.on) G.night[k] = c.night; else delete G.night[k]; }
-      else { const was = (G.day[k] || [])[0] || null; if (was === (c.w || null) && (G.day[k] || []).length < 2) return; back.push({ s: c.s, d: c.d, w: was }); real.push(c); if (c.w) G.day[k] = [c.w]; else delete G.day[k]; } });
+      if (c.night) { const was = G.night[k] || null; if (c.on ? was === c.night : was !== c.night) return; if (c.on && was) real.push({ s: c.s, d: c.d, night: was, on: false }); real.push(c); if (c.on) G.night[k] = c.night; else delete G.night[k]; }
+      else { const was = (G.day[k] || [])[0] || null; if (was === (c.w || null) && (G.day[k] || []).length < 2) return; real.push(c); if (c.w) G.day[k] = [c.w]; else delete G.day[k]; } });
     if (!real.length) return 0;
-    if (!quiet) undoStack.push(bulk() ? { seq, rows: [] } : back);
-    count(G); push(real); paintAll(real); return real.length;
+    D.unsay(); G.L.undo.push({ seq: G.L.seq, rows: null });
+    count(G); push(G.L, real); paintAll(real); return real.length;
   }
-  let undoing = false;
   async function undo() {
-    if (undoing || !undoStack.length) return; undoing = true;
+    if (!live() || !G.L.undo.length) return; const L = G.L; undoing = true; D.unsay(); status('저장 중');
     try {
-      if (!bulk()) { apply(undoStack.pop(), true); return; }
-      await flush(); const u = undoStack.pop(); if (!u || !u.rows.length) return;
-      const g = G; status('저장 중'); const r = await A.api.rpc('admin_set_assignments', { p_admin_id: me().id, p_team: g.team, p_rows: u.rows });
-      A.store.invalidate(g.ym + '-01'); await A.store.ensure(g.ym + '-01'); if (G !== g) return; read(g); paintAll(); status(r === false ? '되돌리지 못했어요' : '되돌렸어요', r === false);
-    } finally { undoing = false; paintHead(); const b = document.querySelector('#screen [data-undo]'); if (b) b.disabled = !undoStack.length; }
+      if (!await flush(L)) return;                                               // 방금 칠한 것이 저장되지 않아 이미 돌아갔어요
+      const u = L.undo.pop(); if (!u || !u.rows) return;
+      const ok = await send(L, u.rows) !== false; await reread(L, ok);
+      if (shown(L) && !G.off) status(ok ? '되돌렸어요' : '되돌리지 못했어요', !ok);
+    } finally { undoing = false; paintHead(); const b = document.querySelector('#screen [data-undo]'); if (b) b.disabled = !G || !G.L.undo.length; }
+  }
+  // 지금 달을 처음부터 다시 읽어요 (희망까지). 채우기와 가져오기는 이것으로 셈해요. 읽지 못하면 false
+  async function renew() {
+    if (!G) return false; const L = G.L; await flush(L); if (!shown(L)) return false;
+    drawing++; status('불러오는 중');
+    try { A.store.invalidate(L.ym + '-01'); D.forget(); const g = await load(L.ym); if (!shown(L) || L.team !== A.teamId() || L.ym !== D.ym) return false; if (g) G = g; else G.off = true; } finally { drawing--; }
+    status(''); paintAll(); return !G.off;
   }
 
   // ── 희망대로 채우기 ── 기본 인원까지만, 적게 들어간 사람부터. 야간을 먼저 채우고, 같은 날 주간과 야간을 겹쳐 넣지 않고, 연달아 엿새를 넘기지 않아요
@@ -125,21 +137,32 @@
     return out;
   }
   async function askAuto() {
+    if (!live() || !await renew()) return;
     if (!hasNeed()) { if (await A.confirm({ title: '기본 인원이 없어요', text: '매장에서 요일마다 필요한 인원을 정해 주세요.', ok: '매장으로' })) D.go('stores'); return; }
     const list = autoFill(), before = totalLack(); if (!before) { A.toast('모자란 자리가 없어요'); return; } if (!list.length) { A.toast('희망한 사람 가운데 넣을 사람이 없어요'); return; }
     if (!await A.confirm({ title: `${list.length}자리를 희망대로 채울까요?`, text: `채워도 ${before - list.length}자리가 모자라요.\n이미 넣은 사람은 그대로예요.`, ok: '채우기' })) return;
-    const n = apply(list); D.say(`${n}자리를 채웠어요`, undo);
+    await putAll(autoFill, '채웠어요');
+  }
+  // 묻는 동안 다른 관리자가 넣었을 수 있어서 다시 읽고 다시 셈해요
+  async function putAll(make, word) {
+    if (!live() || !await renew()) return; const n = apply(make()); if (!n) { A.toast('넣을 자리가 없어요'); return; }
+    const L = G.L; if (await flush(L) && shown(L)) D.say(`${n}자리를 ${word}`, undo);
   }
   // ── 지난달 틀 ── 같은 주 · 같은 요일에 들어갔던 사람. 출근 불가로 낸 날과 이미 있는 칸은 빼요
-  async function askLast() {
-    const pm = A.ymShift(G.ym, -1), pd = D.daysOf(pm); await A.store.ensure(pd[0], pd[pd.length - 1]);
+  function fromLast() {
+    const pd = D.daysOf(A.ymShift(G.ym, -1));
     const nth = ds => `${Math.floor((+ds.slice(8) - 1) / 7)}|${A.parse(ds).getDay()}`, src = {}; pd.forEach(ds => { src[nth(ds)] = ds; });
     const ids = new Set(G.people.map(p => p.id)), out = [];
     G.days.filter(ds => ds >= A.today()).forEach(ds => { const from = src[nth(ds)]; if (!from) return; G.kinds.forEach(([w, k]) => { let n = need(ds, w, k) == null ? 99 : lack(ds, w, k); const i = A.store.day(from, w), l = k === 'n' ? (i.night ? i.night.members : []) : i.shifts;
       l.forEach(x => { const id = Number(x.staffId); if (x.staffId == null || !ids.has(id) || n <= 0 || closed(ds, w, k) || G.pref[id + '|' + ds] === '출근불가능' || G.busy.has(id + '|' + ds)) return; if (k === 'n' ? G.night[id + '|' + ds] : G.day[id + '|' + ds] || out.some(c => c.s === id && c.d === ds && c.w)) return; out.push(k === 'n' ? { s: id, d: ds, night: w, on: true } : { s: id, d: ds, w }); n--; }); }); });
+    return out;
+  }
+  async function askLast() {
+    if (!live()) return; const pm = A.ymShift(G.ym, -1), pd = D.daysOf(pm); if (!await A.store.ensure(pd[0], pd[pd.length - 1]) || !await renew()) return;
+    const out = fromLast();
     if (!out.length) { A.toast('가져올 근무가 없어요'); return; }
     if (!await A.confirm({ title: `${+pm.slice(5)}월에서 ${out.length}자리를 가져올까요?`, text: '같은 주, 같은 요일에 들어간 사람을 넣어요.\n출근 불가로 낸 날은 빼요.', ok: '가져오기' })) return;
-    const n = apply(out); D.say(`${n}자리를 가져왔어요`, undo);
+    await putAll(fromLast, '가져왔어요');
   }
 
   // ── 단계 줄 ── 희망 → 짜기 → 공개. 누르면 그 단계에서 할 일
@@ -152,7 +175,7 @@
   }
   const lackText = () => { const n = totalLack(); return n ? `모자란 자리가 ${n}개 있어요.\n` : ''; };
   function openStep(k) {
-    const m = +G.ym.slice(5), st = G.st, miss = G.people.filter(p => !G.sent.has(p.id)), done = G.people.filter(p => G.sent.has(p.id)), stage = what => async c => { c(); await flush(); await X.setStage(null, G.ym, what, lackText()); D.forget(); };
+    const m = +G.ym.slice(5), st = G.st, miss = G.people.filter(p => !G.sent.has(p.id)), done = G.people.filter(p => G.sent.has(p.id)), stage = what => async c => { c(); if (!await flush()) return; await X.setStage(null, G.ym, what, lackText()); D.forget(); };
     if (k === 'make') { summaryPane(); return; }
     if (k === 'pub') { A.sheet({ title: `${m}월 근무표`, html: `<p class="ad-vh"><b>${st.published ? '공개됨' : '공개 전'}</b></p>`, actions: st.published ? [{ label: '비공개로 돌리기', onClick: stage('unpublish') }] : [{ label: '공개하기', kind: 'primary', onClick: stage('publish') }] }); return; }
     const names = (l, press) => `<p class="ad-names">${l.map(p => press ? `<button data-p="${p.id}">${esc(p.name)}</button>` : `<span>${esc(p.name)}</span>`).join('')}</p>`;
@@ -209,15 +232,23 @@
   const gridHtml = () => { const l = rowsNow(); return `<div class="ad-gw" data-keep="grid"><table class="ad-g${G.people.length < 17 ? ' roomy' : ''}" style="--d:${G.days.length}"><thead>${headHtml()}</thead><tbody>${l.map(rowHtml).join('')}</tbody></table>${l.length ? '' : '<p class="tl-none">해당하는 사람이 없어요</p>'}</div>${keyBar()}`; };
   const root = () => document.querySelector('#screen .ad-sched');
   function paintHead() { const r = root(); if (!r) return; const s = r.querySelector('.ad-stw'); if (s) { s.innerHTML = stages(); bindStages(r); } }
+  // 다시 그려도 보던 칸과 초점이 그대로. 표에서 Tab 으로 들어가는 칸은 늘 하나 (cur 마지막에 있던 칸)
+  let cur = null; const KEYS = ['data-c', 'data-who', 'data-day', 'data-tot', 'data-kf', 'data-gq', 'data-sortm'];
+  function redraw(t, fn) {
+    const a = document.activeElement, k = t.contains(a) && KEYS.find(x => a.hasAttribute(x)), v = k && a.getAttribute(k), at = k === 'data-gq' ? a.selectionStart : null;
+    fn(); tabStop(t); if (!k || a.isConnected) return;
+    const n = t.querySelector(v ? `[${k}="${CSS.escape(v)}"]` : `[${k}]`); if (n) { n.focus({ preventScroll: true }); if (at != null) n.setSelectionRange(at, at); }
+  }
+  function tabStop(t) { t.querySelectorAll('td[tabindex="0"]').forEach(x => { x.tabIndex = -1; }); const c = (cur && t.querySelector(`td[data-c="${cur}"]`)) || t.querySelector('td[data-c]'); if (c) c.tabIndex = 0; }
+  function paintOff(r) { const o = r.querySelector('[data-off]'); if (!o) return; o.hidden = !G.off; if (G.off) status(''); }
   function paintAll(changes) {
-    const r = root(); if (!r || !G) return; paintHead();
+    const r = root(); if (!r || !G) return; paintHead(); paintOff(r);
     if (view === 'grid') {
       const t = r.querySelector('.ad-g'); if (!t) return;
       if (changes) { new Set(changes.map(c => c.s + '|' + c.d)).forEach(k => { const td = t.querySelector(`[data-c="${k}"]`); if (td) td.innerHTML = cellHtml(...k.split('|')); }); new Set(changes.map(c => c.s)).forEach(s => { const tr = t.querySelector(`tr[data-s="${s}"]`), l = G.load[s]; if (tr) { const x = tr.querySelectorAll('.tot'); x[0].textContent = l ? l.d.size : ''; x[1].textContent = l && l.n ? l.n : ''; } }); }
-      else t.tBodies[0].innerHTML = rowsNow().map(rowHtml).join('');
-      t.tHead.innerHTML = headHtml(); bindHead(t);
+      redraw(t, () => { if (!changes) t.tBodies[0].innerHTML = rowsNow().map(rowHtml).join(''); t.tHead.innerHTML = headHtml(); bindHead(t); });
     } else drawView(r);
-    const u = r.querySelector('[data-undo]'); if (u) u.disabled = !undoStack.length;
+    const u = r.querySelector('[data-undo]'); if (u) u.disabled = !G.L.undo.length;
     D.repane(); if (!D.pane() && D.sideEmpty) { const s = document.querySelector('#screen .ad-side'); if (s) D.sideEmpty(s); }
   }
   // 한 칸에 붓을 대면 무엇이 되는지. null 이면 바꿀 것이 없어요
@@ -232,11 +263,11 @@
   }
   function bindGrid(r) {
     const t = r.querySelector('.ad-g'); if (!t) return; bindHead(t);
-    let drag = null;
+    let drag = null, finger = false;                                            // finger: 손가락으로 눌렀는지. iOS 18.2 전에는 click 에 pointerType 이 없어서 누를 때 적어 둬요
     const tdAt = e => { const x = document.elementFromPoint(e.clientX, e.clientY); return x && x.closest && x.closest('td[data-c]'); };
     const hit = (td, dr) => { if (!td || drag.seen.has(td)) return; drag.seen.add(td); const [s, ds] = td.dataset.c.split('|'), ch = stroke(+s, ds, drag.mode, dr); if (ch && ch.length) { drag.ch.push(...ch); td.classList.add('hit'); } return ch; };
     t.addEventListener('pointerdown', e => {
-      const td = e.target.closest('td[data-c]'); if (!td || e.button !== 0) return;
+      finger = e.pointerType !== 'mouse'; const td = e.target.closest('td[data-c]'); if (!td || e.button !== 0) return;
       if (e.pointerType !== 'mouse') { drag = { touch: true, td, x: e.clientX, y: e.clientY }; return; }
       e.preventDefault(); const k = td.dataset.c, on = G.day[k] || G.night[k], [w, kk] = brush.split('|');
       const mode = brush === 'off' || (brush === 'hope' ? on : kk === 'n' ? G.night[k] === w : (G.day[k] || [])[0] === w) ? 'erase' : 'put';
@@ -246,10 +277,10 @@
     const end = e => { const x = drag; drag = null; if (!x) return; if (x.touch) return; t.querySelectorAll('.hit').forEach(y => y.classList.remove('hit')); if (x.ch.length) apply(x.ch); else if (!x.moved && x.first === null) cellMenu(x.td); };
     t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
     t.addEventListener('contextmenu', e => { const td = e.target.closest('td[data-c]'); if (td) { e.preventDefault(); cellMenu(td); } });
-    t.addEventListener('click', e => { const tc = e.target.closest('td[data-c]'); if (tc && e.pointerType && e.pointerType !== 'mouse') { cellMenu(tc); return; } const w = e.target.closest('[data-who]'); if (w) whoPane(+w.dataset.who); const nc = e.target.closest('.nc[data-ds]'); if (nc) dayPane(nc.dataset.ds); });
+    t.addEventListener('click', e => { const tc = e.target.closest('td[data-c]'); if (tc && finger) { cellMenu(tc); return; } const w = e.target.closest('[data-who]'); if (w) whoPane(+w.dataset.who); const nc = e.target.closest('.nc[data-ds]'); if (nc) dayPane(nc.dataset.ds); });
     t.addEventListener('mouseleave', () => cross(t, null));
     // 글쇠: 화살표로 옮기고, Enter 는 고르기, Space 는 붓
-    if (t.tBodies[0].rows[0]) t.tBodies[0].rows[0].cells[1].tabIndex = 0;
+    tabStop(t); t.addEventListener('focusin', e => { const td = e.target.closest('td[data-c]'); if (td && td.dataset.c !== cur) { cur = td.dataset.c; tabStop(t); } });
     t.addEventListener('keydown', e => { const td = e.target.closest('td[data-c]'); if (!td) return; const tr = td.parentNode, i = td.cellIndex, to = { ArrowLeft: td.previousElementSibling, ArrowRight: td.nextElementSibling, ArrowUp: tr.previousElementSibling && tr.previousElementSibling.cells[i], ArrowDown: tr.nextElementSibling && tr.nextElementSibling.cells[i] }[e.key];
       if (to && to.dataset.c) { e.preventDefault(); to.focus(); cross(t, to); } else if (e.key === 'Enter') { e.preventDefault(); cellMenu(td); } else if (e.key === ' ') { e.preventDefault(); const [s, ds] = td.dataset.c.split('|'), on = G.day[td.dataset.c] || G.night[td.dataset.c], ch = stroke(+s, ds, on ? 'erase' : 'put', false); if (ch && ch.length) apply(ch); else if (ch === null) cellMenu(td); }
       else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); const [s, ds] = td.dataset.c.split('|'), b0 = brush; brush = 'off'; const ch = stroke(+s, ds, 'erase', false); brush = b0; if (ch.length) apply(ch); } });
@@ -260,7 +291,7 @@
     t.tHead.querySelectorAll('[data-day]').forEach(b => b.onclick = () => dayPane(b.dataset.day));
     t.tHead.querySelectorAll('[data-tot]').forEach(b => b.onclick = () => { const k = b.dataset.tot; sort = k === 'many' ? (sort === 'many' ? 'few' : sort === 'few' ? 'name' : 'many') : sort === k ? 'name' : k; paintAll(); });
     t.tHead.querySelectorAll('[data-kf]').forEach(b => b.onclick = () => { const k = 'w:' + b.dataset.kf; only = only === k ? 'all' : k; paintAll(); });
-    const g = t.tHead.querySelector('[data-gq]'); if (g) g.oninput = () => { find = g.value.trim(); const at = g.selectionStart; t.tBodies[0].innerHTML = rowsNow().map(rowHtml).join(''); g.setSelectionRange(at, at); };
+    const g = t.tHead.querySelector('[data-gq]'); if (g) g.oninput = () => { find = g.value.trim(); const at = g.selectionStart; t.tBodies[0].innerHTML = rowsNow().map(rowHtml).join(''); tabStop(t); g.setSelectionRange(at, at); };
     const s = t.tHead.querySelector('[data-sortm]'); if (s) s.onclick = () => popMenu(s, [['name', '이름순'], ['few', '적은 순'], ['many', '많은 순'], ['night', '야간 많은 순'], ...(selDay() ? [['day', `${md(selDay())} 희망순`]] : [])].map(([k, l]) => ({ t: l, on: sort === k, go: () => { sort = k; paintAll(); } })));
   }
   // 작은 메뉴: 누른 자리 옆. 휴대폰은 시트
@@ -270,7 +301,7 @@
     const p = document.createElement('div'); p.className = 'ad-pop'; p.setAttribute('role', 'menu');
     p.innerHTML = `${title ? `<p>${esc(title)}</p>` : ''}${items.map((x, i) => `<button role="menuitem" data-i="${i}">${x.h || esc(x.t)}${x.on ? I.check : ''}</button>`).join('')}`; document.body.appendChild(p);
     const r = at.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight; p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px'; p.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
-    const off = e => { if (e && e.type === 'keydown' && e.key !== 'Escape') return; if (e && e.type === 'pointerdown' && p.contains(e.target)) return; p.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', off, true); };
+    const off = e => { const back = p.contains(document.activeElement); if (e && e.type === 'keydown' && e.key !== 'Escape') return; if (e && e.type === 'pointerdown' && p.contains(e.target)) return; p.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', off, true); if (back && at.isConnected && !(e && e.type === 'pointerdown')) at.focus({ preventScroll: true }); };
     document.addEventListener('pointerdown', off, true); document.addEventListener('keydown', off, true);
     p.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { off(); items[+b.dataset.i].go(); }); const f = p.querySelector('button'); if (f) f.focus({ preventScroll: true });
   }
@@ -367,13 +398,13 @@
   // ── 화면 ──
   function tools() {
     const w = D.wide(), b = (k, t, ic = '') => `<button class="btn sm hit" data-tl="${k}">${ic}${t}</button>`;
-    if (view === 'grid') return `${w ? brushBar() : ''}<div class="ad-tr2">${b('auto', '희망대로 채우기')}<button class="btn sm hit icon" data-undo aria-label="되돌리기" title="되돌리기"${undoStack.length ? '' : ' disabled'}>${I.undo}</button><button class="btn sm hit icon" data-tl="more" aria-label="더 보기">${I.more}</button></div>`;
+    if (view === 'grid') return `${w ? brushBar() : ''}<div class="ad-tr2">${b('auto', '희망대로 채우기')}<button class="btn sm hit icon" data-undo aria-label="되돌리기" title="되돌리기"${G.L.undo.length ? '' : ' disabled'}>${I.undo}</button><button class="btn sm hit icon" data-tl="more" aria-label="더 보기">${I.more}</button></div>`;
     if (view === 'cal' && !w) return '';
     if (view === 'cal') return G.wps.length > 1 ? `<div class="ad-brs">${G.wps.map(x => `<button class="ad-br${x === store ? ' on' : ''}" data-sto="${esc(x)}" aria-pressed="${x === store}"><img src="${A.logo(x)}" alt="">${esc(x)}</button>`).join('')}</div><p class="ad-lg2"><span class="ci">근무</span><span class="cw">희망</span><span class="ca2">상관없음</span></p>` : '';
     if (view === 'night') return `<div class="ad-tr2">${b('ndow', '요일로 추가')}${b('nadd', '날짜 추가')}</div>`;
     return `<div class="ad-tr2">${b('xls', '엑셀로 받기')}</div>`;
   }
-  const filterBar = () => (view === 'grid' && !D.wide()) || view === 'stat' ? `<div class="ad-fl2"><input class="fld" type="search" data-q placeholder="이름, 초성 검색" aria-label="이름 찾기" autocomplete="off" value="${esc(find)}">${G.people.length > 20 || only !== 'all' ? `<button class="btn sm hit" data-only>${({ all: '모두', sent: '제출한 사람', in: '근무 있는 사람' })[only] || esc(only.slice(2))}${I.down}</button>` : ''}</div>` : '';
+  const filterBar = () => (view === 'grid' && !D.wide()) || view === 'stat' ? `<div class="ad-fl2"><input class="fld" type="search" data-q placeholder="이름" aria-label="이름, 초성으로 찾기" autocomplete="off" value="${esc(find)}">${G.people.length > 20 || only !== 'all' ? `<button class="btn sm hit" data-only>${({ all: '모두', sent: '제출한 사람', in: '근무 있는 사람' })[only] || esc(only.slice(2))}${I.down}</button>` : ''}</div>` : '';
   function drawView(r) {
     const b = r.querySelector('.ad-vb'); b.innerHTML = view === 'grid' ? gridHtml() : view === 'cal' ? `<div class="ad-sc" data-keep="cal">${calHtml()}</div>` : view === 'night' ? `<div class="ad-sc" data-keep="night">${nightHtml()}</div>` : `<div class="ad-sc" data-keep="stat">${statHtml()}</div>`;
     if (view === 'grid') bindGrid(r);
@@ -390,7 +421,7 @@
   }
   function bindStages(r) {
     r.querySelectorAll('[data-step]').forEach(b => b.onclick = () => openStep(b.dataset.step));
-    const m = r.querySelector('[data-main]'); if (m) m.onclick = async () => { await flush(); await X.setStage(m, G.ym, m.dataset.main, lackText()); D.forget(); };
+    const m = r.querySelector('[data-main]'); if (m) m.onclick = async () => { if (!await flush()) return; await X.setStage(m, G.ym, m.dataset.main, lackText()); D.forget(); };
   }
   function bindTools(r) {
     r.querySelectorAll('[data-br]').forEach(b => b.onclick = () => { brush = b.dataset.br; redrawTools(r); });
@@ -404,21 +435,24 @@
   function redrawTools(r) { r.querySelector('.ad-tl').innerHTML = filterBar() + tools(); bindTools(r); }
   D.pages.sched = {
     async render(box) {
-      if (queue.size || sending) await flush();
-      if (!G || G.ym !== D.ym || G.team !== A.teamId()) { undoStack = []; find = ''; only = 'all'; if (sort === 'day') sort = 'name'; }
-      if (!view || (!D.wide() && !view)) view = D.wide() ? 'grid' : 'cal';
-      G = await load(D.ym); const [y, m] = D.ym.split('-').map(Number);
+      const team = A.teamId(), ym = D.ym, again = () => G && G.team === team && G.ym === ym; let g; drawing++;
+      try { await flushAll(); g = await load(ym); } finally { drawing--; }
+      if (A.teamId() !== team || D.ym !== ym) return;                            // 읽는 동안 팀이나 달을 또 옮겼어요. 그쪽이 그려요
+      if (!again()) { find = ''; only = 'all'; cur = null; if (sort === 'day') sort = 'name'; if (g) g.L.undo = []; }
+      if (g) G = g; else if (again()) G.off = true;                              // 읽지 못하면 앞 표를 그대로 두고, 앞 표가 없으면 알려요
+      else { G = null; D.sideEmpty = null; box.innerHTML = D.failBox(); D.bindFail(box); return; }
+      if (!view) view = D.wide() ? 'grid' : 'cal'; const [y, m] = ym.split('-').map(Number);
       const vs = VIEWS.filter(([k]) => k !== 'night' || G.kinds.some(x => x[1] === 'n') || G.nq.length); if (!vs.some(v => v[0] === view)) view = vs[0][0];
       if (![...brushes()].some(b => b[0] === brush)) brush = 'hope'; if (!G.wps.includes(store)) store = G.wps[0];
       box.innerHTML = `<div class="ad-sched v-${view}"><header class="ad-h"><div class="ad-mon"><button class="nav" data-m="-1" aria-label="이전 달">${I.prev}</button><h1>${D.wide() || y !== A.parse(A.today()).getFullYear() ? `${y}년 ` : ''}${m}월</h1><button class="nav" data-m="1" aria-label="다음 달">${I.next}</button></div><span class="ad-save" data-save role="status"></span><div class="ad-stw">${stages()}</div></header>
-        <div class="ad-bar"><div class="seg ad-vs" role="tablist" aria-label="보기">${vs.map(([k, t]) => `<button role="tab" aria-selected="${view === k}" class="${view === k ? 'on' : ''}" data-v="${k}">${t}</button>`).join('')}</div><div class="ad-tl">${filterBar()}${tools()}</div></div><div class="ad-vb"></div></div>`;
+        <div class="ad-bar"><div class="seg ad-vs" role="tablist" aria-label="보기">${vs.map(([k, t]) => `<button role="tab" aria-selected="${view === k}" class="${view === k ? 'on' : ''}" data-v="${k}">${t}</button>`).join('')}</div><div class="ad-tl">${filterBar()}${tools()}</div></div><p class="ad-offl" data-off role="alert" hidden><span>불러오지 못했어요</span><button class="btn sm hit" data-again>다시 불러오기</button></p><div class="ad-vb"></div></div>`;
       const r = box.firstElementChild;
       r.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => { await flush(); D.sel = null; D.go(null, { ym: A.ymShift(D.ym, +b.dataset.m) }); });
       r.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; A.render({ keep: true }); });
-      bindStages(r); bindTools(r); drawView(r);
+      bindStages(r); bindTools(r); drawView(r); paintOff(r); r.querySelector('[data-again]').onclick = () => A.render({ keep: true });
       D.sideEmpty = host => { host.innerHTML = `<div class="ad-side-h"><h2>${m}월</h2></div><div class="ad-side-b" data-keep="side"><div class="ad-pn"></div></div>`; summaryBody(host.querySelector('.ad-pn')); };
     },
-    attached() { markSel(); },
+    attached() { if (G) markSel(); },
   };
   // 붓 바꾸기 1…9, 되돌리기 ⌘Z
   document.addEventListener('keydown', e => {
@@ -427,5 +461,5 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const b = /^[1-9]$/.test(e.key) && D.wide() && brushes()[+e.key - 1]; if (b) { brush = b[0]; redrawTools(root()); }
   });
-  window.addEventListener('beforeunload', e => { if (queue.size || sending) { flush(); e.preventDefault(); } });
+  window.addEventListener('beforeunload', e => { if ([...lines.values()].some(L => L.q.size || L.saving)) { flushAll(); e.preventDefault(); } });
 }
