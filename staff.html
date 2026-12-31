@@ -2691,7 +2691,7 @@ async function runImport(){
   $('impRunBtn').disabled=false;
   if(error){ toast(error.message.replace(/^.*?:\s*/,''),true); return; }
   const r=data||{};
-  toast(`가져오기 완료! 근무 ${r.inserted||0}개 · 새 스태프 ${r.new_staff||0}명`);
+  toast(`가져오기 완료! 근무 ${r.inserted||0}개 · 새 스태프 ${r.new_staff||0}명${r.skipped?` · 이미 있어서 뺀 근무 ${r.skipped}개`:''}`);
   $('imp-preview').innerHTML=''; $('impRunBtn').style.display='none'; impRows=[];
   await loadDirectory(); renderSchedule();
 }

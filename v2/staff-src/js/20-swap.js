@@ -64,7 +64,7 @@
     const list = board.cm[s.id] || [], u = me();
     return `<div class="sw-cm-h">댓글 <b>${list.length}</b></div>` + (list.length
       ? `<div class="sw-cms">${list.map(c => {
-        const canDel = u && (c.authorId === u.id || u.is_admin);
+        const canDel = u && (c.authorId === u.id || A.canEdit(s.wp));
         return `<div class="sw-cm">${A.avatar({ name: c.authorName, avatar: c.avatar }, 'av sw-av')}<div class="sw-cm-b"><b>${esc(c.authorName)}</b><span>${esc(c.body)}</span></div>${canDel ? `<button class="sw-cm-x" data-cdel="${c.id}" aria-label="댓글 지우기">${A.ICON.x}</button>` : ''}</div>`;
       }).join('')}</div>`
       : `<div class="none sw-none">댓글이 없어요</div>`);
@@ -100,7 +100,7 @@
   }
   function openDetail(id) {
     const s0 = find(id); if (!s0) return;
-    const open = s0.status === 'open', admin = A.isAdmin();
+    const open = s0.status === 'open', admin = A.canEdit(s0.wp);
     const actions = [];
     if (open && isMine(s0)) actions.push({ label: '글 내리기', kind: 'danger', onClick: c => withdraw(s0, c) });
     else if (open) {
@@ -207,7 +207,7 @@
             if (!await nagOk(u)) return;
             const r = await A.api.rpc('request_sub', { p_staff_id: u.id, p_shift_id: shift.id, p_reason: reason || null });
             if (r === false) return;
-            A.api.notify({ to: 'admins', title: '대타 요청', body: `${u.name}님이 대타를 구해요`, exclude_id: u.id });   // 운영 2334
+            A.api.notify({ to: 'admins', title: '대타 요청', body: `${u.name}님이 대타를 구해요`, exclude_id: u.id, shift_id: shift.id });   // 운영 2334
             fin(true); c();
             A.store.invalidate(shift.date, shift.date);
             await A.render({ keep: true });

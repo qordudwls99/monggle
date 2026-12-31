@@ -1,0 +1,117 @@
+-- 팀을 나눈 뒤의 자료와 시험 도구
+insert into staff(name, pin) values ('HMK관리둘','333333'), ('빠진사람','333333'), ('HMK사람','333333'), ('TMK사람','333333');
+update teams set name = 'TMK팀', title = 'TMK제목', slug = 'lab' where not is_home;
+update teams set title = 'HMK제목' where is_home;
+do $$
+declare h bigint := (select id from teams where is_home); o bigint := (select id from teams where not is_home);
+begin
+  delete from team_members where staff_id in (3, 7);
+  insert into team_members(team_id, staff_id, role) values (h,2,'admin'), (o,3,'admin'), (h,8,'admin'), (h,10,'staff'), (o,11,'staff') on conflict (team_id, staff_id) do update set role = excluded.role;
+  update staff set waiting = true where id = 7;
+  update staff set locked = true, instagram = 'x' where id in (10, 11);
+  insert into team_months(team_id, ym, published, submit_open) values (o,'2027-01',true,false), (o,'2027-02',false,true);
+end $$;
+insert into shifts(work_date, workplace, start_time, end_time, staff_id, memo) values ('2027-01-14','메이드','','',10,'HMK옮길'), ('2027-01-14','시험점','','',11,'TMK옮길');
+insert into shifts(work_date, workplace, start_time, end_time, guest_name, memo) values ('2027-01-15','데빌','','','손님','HMK'), ('2027-01-15','시험점','','','손님','TMK');
+insert into shifts(work_date, workplace, start_time, end_time) values ('2027-01-16','데빌','',''), ('2027-01-16','시험점','',''), ('2027-01-17','데빌','',''), ('2027-01-17','시험점','',''), ('2027-02-17','데빌','',''), ('2027-02-17','시험점','','');
+insert into slot_applications(shift_id, applicant_id) select id, case workplace when '데빌' then 10 else 11 end from shifts where work_date in ('2027-01-16') and staff_id is null;
+insert into closures values ('2027-01-18','데빌'), ('2027-01-18','시험점');
+insert into day_events values ('2027-01-13','데빌','HMK행사'), ('2027-01-13','시험점','TMK행사'), ('2027-02-13','데빌','HMKDRAFT행사'), ('2027-02-13','시험점','TMKDRAFT행사');
+insert into night_days values ('2027-01-13','데빌','밤'), ('2027-01-13','시험점','밤');
+insert into night_members(work_date, workplace, member_name) values ('2027-01-13','데빌','HMK밤손님'), ('2027-01-13','시험점','TMK밤손님'), ('2027-02-13','데빌','HMKDRAFT밤'), ('2027-02-13','시험점','TMKDRAFT밤');
+insert into day_short values ('2027-01-13','데빌'), ('2027-01-13','시험점'), ('2027-02-13','데빌');
+-- 팀에서 빠졌는데 근무와 신청이 남은 사람 (9)
+insert into shifts(work_date, workplace, start_time, end_time, staff_id) values ('2027-01-21','데빌','','',9);
+insert into night_members(work_date, workplace, staff_id) values ('2027-01-21','데빌',9);
+insert into slot_applications(shift_id, applicant_id) select id, 9 from shifts where work_date = '2027-01-16' and workplace = '데빌';
+insert into submission_night_q(ym, label, workplace, work_date) values ('2027-02','HMK야간','데빌','2027-02-13'), ('2027-02','TMK야간','시험점','2027-02-13');
+insert into submission_answers(team_id, staff_id, ym, qkey, choice) select t.id, case when t.is_home then 10 else 11 end, '2027-02', 'd:2027-02-08', '상관없음' from teams t;
+insert into swap_requests(shift_id, requester_id, reason) select id, staff_id, left(memo, 3) || '사유' from shifts where work_date = '2027-01-14';
+insert into swap_comments(request_id, author_id, body) select r.id, r.requester_id, left(r.reason, 3) || '댓글' from swap_requests r;
+insert into staff_notifications(staff_id, kind, title, link) select s, 'x', k || '알림', jsonb_build_object('workplace', w) from (values (4,'HMK','데빌'),(5,'TMK','시험점'),(6,'HMK','데빌'),(6,'TMK','시험점'),(2,'TMK','시험점'),(3,'HMK','데빌')) v(s, k, w);
+-- 종합 관리자는 메이트유에 연결돼 있고, 10 번에는 예전 팀 관리자가 자기 메이트유를 붙여 둔 상태
+update staff set mateyou_member_id = '00000000-0000-0000-0000-000000000001', mateyou_pin_tag = _mateyou_pin_tag(pin), mateyou_pp = true where id = 1;
+update staff set mateyou_member_id = '00000000-0000-0000-0000-000000000010', mateyou_pin_tag = _mateyou_pin_tag(pin), mateyou_pp = true where id = 10;
+-- 상태 줄이 없는 앞으로의 달에 짜는 중인 근무. 겹친 줄 막기를 넣기 전에 이미 두 번 들어간 근무 (휴무를 풀 때 그대로 되살아나야 해요)
+insert into shifts(work_date, workplace, start_time, end_time, staff_id, memo) values ('2027-06-10','데빌','','',4,'HMKDRAFT'), ('2027-06-10','시험점','','',5,'TMKDRAFT');
+alter table shifts disable trigger shifts_once;
+insert into shifts(work_date, workplace, start_time, end_time, staff_id) values ('2027-01-23','데빌','','',4), ('2027-01-23','데빌','','',4);
+alter table shifts enable trigger shifts_once;
+insert into push_subscriptions(staff_id, endpoint, p256dh, auth) values (9, 'p9', 'a', 'b');
+-- 요일별 기본 인원: 두 팀에 똑같이. 첫 매장은 날마다 주간 3명, 둘째 매장은 월요일에 닫음. 2월 22일(월)은 닫기 전에 넣은 근무가 있음
+insert into shifts(work_date, workplace, start_time, end_time) values ('2027-02-22','마츠리','',''), ('2027-02-22','시험점둘','','');
+insert into store_week(workplace, dow, open, day_need) select w, d, true, 3 from unnest(array['데빌','시험점']) w, generate_series(1, 7) d union all select w, 1, false, null from unnest(array['마츠리','시험점둘']) w;
+-- 메이트유가 서명한 표를 흉내 내 로그인 (열쇠는 base.sql 의 시험용 값). {token 이 있나, 누구}
+create function t_mateyou(sub text) returns text language plpgsql security definer set search_path to 'public' as $$
+declare v text := repeat('ab', 32); h text; p text; r record; k text := (select decrypted_secret from vault.decrypted_secrets where name = 'mateyou_link_secret');
+begin
+  h := rtrim(translate(encode(convert_to('{"alg":"HS256"}', 'UTF8'), 'base64'), E'+/\n', '-_'), '=');
+  p := rtrim(translate(encode(convert_to(json_build_object('iss','mateyou','aud','moetable','sub',sub,'pp',true,'jti',gen_random_uuid(),'state',left(_token_hash(v), 32),'exp',extract(epoch from now())::bigint + 60)::text, 'UTF8'), 'base64'), E'+/\n', '-_'), '=');
+  select * into r from mateyou_signin(h || '.' || p || '.' || rtrim(translate(encode(extensions.hmac(h || '.' || p, k, 'sha256'), 'base64'), E'+/\n', '-_'), '='), v);
+  return coalesce(r.name, '없음') || '/' || (r.token is not null) || '/' || (r.link is not null) || coalesce('/' || r.err, '');
+end $$;
+-- PIN 을 다섯 번 틀린 뒤: PIN 로그인의 답과 메이트유 로그인의 답
+create function t_locked(nm text, pn text, sub text) returns text language plpgsql security definer set search_path to 'public' as $$
+declare e text;
+begin
+  for i in 1..5 loop perform staff_signin(nm, '99999' || i); end loop;
+  select err into e from staff_signin(nm, pn);
+  return (select locked from staff where name = nm) || '|' || e || '|' || t_mateyou(sub);
+end $$;
+insert into staff_sessions(token_hash, staff_id) select _token_hash('tk_' || r), i from (values ('super',1),('homeAdmin',2),('t2Admin',3),('homeStaff',4),('t2Staff',5),('dual',6),('waiting',7),('gone',9),('p10',10)) v(r, i);
+
+create function t_targets() returns json language sql as $$
+  select json_object_agg(k, j) from (select case when t.is_home then 'home' else 't2' end k, json_build_object('team', t.id,
+    'wp', case when t.is_home then '데빌' else '시험점' end, 'wp2', case when t.is_home then '마츠리' else '시험점둘' end,
+    'person', case when t.is_home then 10 else 11 end,
+    'shift', (select min(id) from shifts x where work_date = '2027-01-13' and x.workplace in ('데빌','시험점') and (x.workplace = '데빌') = t.is_home),
+    'slot', (select min(id) from shifts x where work_date = '2027-01-17' and (x.workplace = '데빌') = t.is_home),
+    'app', (select min(a.id) from slot_applications a join shifts x on x.id = a.shift_id where (x.workplace = '데빌') = t.is_home),
+    'req', (select min(r.id) from swap_requests r join shifts x on x.id = r.shift_id where (x.workplace <> '시험점') = t.is_home),
+    'cm', (select min(c.id) from swap_comments c join swap_requests r on r.id = c.request_id join shifts x on x.id = r.shift_id where (x.workplace <> '시험점') = t.is_home),
+    'nm', (select min(id) from night_members x where (x.workplace = '데빌') = t.is_home), 'nq', (select min(id) from submission_night_q x where (x.workplace = '데빌') = t.is_home)) j from teams t) z;
+$$;
+-- 팀별 자료의 지문
+create function t_fp() returns json language sql as $$
+  select json_object_agg(case when t.is_home then 'home' else 't2' end, md5(concat_ws('|',
+    (select string_agg(to_jsonb(x)::text, ',' order by x.id) from shifts x join stores s on s.name = x.workplace where s.team_id = t.id),
+    (select string_agg(to_jsonb(x)::text, ',' order by x.id) from night_members x join stores s on s.name = x.workplace where s.team_id = t.id),
+    (select string_agg(x::text, ',' order by x::text) from closures x join stores s on s.name = x.workplace where s.team_id = t.id),
+    (select string_agg(x::text, ',' order by x::text) from day_events x join stores s on s.name = x.workplace where s.team_id = t.id),
+    (select string_agg(x::text, ',' order by x::text) from night_days x join stores s on s.name = x.workplace where s.team_id = t.id),
+    (select string_agg(x.work_date || x.workplace, ',' order by x::text) from day_short x join stores s on s.name = x.workplace where s.team_id = t.id),
+    (select string_agg(x::text, ',' order by x.id) from submission_night_q x join stores s on s.name = x.workplace where s.team_id = t.id),
+    (select string_agg(x.staff_id || x.qkey || x.choice, ',' order by x.staff_id, x.qkey) from submission_answers x where x.team_id = t.id),
+    (select string_agg(x.id || x.status, ',' order by x.id) from swap_requests x join shifts h on h.id = x.shift_id join stores s on s.name = h.workplace where s.team_id = t.id),
+    (select string_agg(x.id || x.body, ',' order by x.id) from swap_comments x join swap_requests r on r.id = x.request_id join shifts h on h.id = r.shift_id join stores s on s.name = h.workplace where s.team_id = t.id),
+    (select string_agg(x.shift_id || '-' || x.applicant_id || x.status, ',' order by x.id) from slot_applications x join shifts h on h.id = x.shift_id join stores s on s.name = h.workplace where s.team_id = t.id),
+    (select string_agg(x.ym || x.published || x.submit_open, ',' order by x.ym) from team_months x where x.team_id = t.id),
+    (select string_agg(x::text, ',' order by x::text) from store_week x join stores s on s.name = x.workplace where s.team_id = t.id),
+    (select string_agg(x::text, ',' order by x::text) from store_day_plan x join stores s on s.name = x.workplace where s.team_id = t.id),
+    (select string_agg(to_jsonb(x)::text, ',' order by x.name) from stores x where x.team_id = t.id), to_jsonb(t)::text,
+    -- 이 팀에만 있는 사람 (두 팀 사람은 양쪽이 바꿀 수 있어서 빼요)
+    (select string_agg(to_jsonb(p)::text || m.role, ',' order by p.id) from staff p join team_members m on m.staff_id = p.id where m.team_id = t.id and p.id not in (1, 6)))))
+  from teams t;
+$$;
+-- 손님 역할로 한 번 부르고 되돌려요. {v: 답, e: 오류, fp: 부른 뒤 지문, c: 되돌리기 전에 읽은 확인값}
+create function t_run(q text, h text, chk text default null) returns json language plpgsql as $$
+declare v text; e text; f json; c text;
+begin
+  begin
+    perform set_config('request.headers', h, true);
+    begin
+      set local role anon;
+      execute q into v;
+    exception when others then e := sqlerrm; v := null; end;
+    reset role;
+    f := t_fp();
+    if chk is not null then execute replace(chk, '$r', coalesce(quote_literal(v), 'null')) into c; end if;
+    raise exception 'back' using errcode = 'ZZ999';
+  exception when sqlstate 'ZZ999' then null; end;
+  return json_build_object('v', v, 'e', e, 'fp', f, 'c', c);
+end $$;
+-- 두 주소 시험: 본점 주소에도 보이기를 켜고 끄고, 매장 하나를 열어요 (부르는 쪽이 손님이라 관리자 권한으로)
+create function t_home(o boolean, w text) returns text language plpgsql security definer set search_path to 'public' as $$ begin update teams set on_home = o where not is_home; update stores set hidden = false where name = w; return ''; end $$;
+create function t_home(o boolean, w text, q text) returns text language plpgsql as $$ declare v text; begin perform t_home(o, w); execute q into v; return v; end $$;   -- 바꾼 뒤에 손님 역할 그대로 읽기
+create function t_app9() returns bigint language sql security definer as $$ select id from public.slot_applications where applicant_id = 9 $$;
+create function t_own9(k text) returns bigint language sql security definer as $$ select case k when 'd' then (select id from public.shifts where staff_id = 9) else (select id from public.night_members where staff_id = 9) end $$;

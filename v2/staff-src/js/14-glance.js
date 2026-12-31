@@ -47,11 +47,14 @@
     return { from, to, cols, days, cellN, slotN, locked: total > 0 && hidden === total };
   }
 
-  // 저장 이미지는 단톡방에 올리는 그림이라 관리자가 만들어도 가린 매장은 빼요
+  // 저장 이미지는 단톡방에 올리는 그림이라 관리자가 만들어도 가린 매장은 빼요.
+  // 팀이 있으면 지금 보는 팀 매장뿐이고 그 팀 직원은 가린 매장도 보니 넣되, 그림에 「공개 전」을 적고 저장 전에 물어요
   function publicOnly(m) {
-    const keep = m.cols.map(c => !A.isHidden(c[0])), pick = l => l.filter((_, i) => keep[i]);
+    const keep = m.cols.map(c => A.teamsLive || !A.isHidden(c[0])), pick = l => l.filter((_, i) => keep[i]);
     return { ...m, cols: pick(m.cols), days: m.days.map(d => ({ ...d, cells: pick(d.cells) })).filter(d => d.cells.some(c => c && !c.hide)) };
   }
+
+  const early = m => A.teamsLive && m.cols.some(c => A.isHidden(c[0]));
 
   // ── 화면 ──
   const dowCls = d => d === 0 ? ' sun' : d === 6 ? ' sat' : '';
@@ -186,6 +189,7 @@
       lines.forEach(({ i, c, sh, nm, gs, gw, h: lh }, k) => {
         if (k) { ctx.fillStyle = RULE; ctx.fillRect(PAD, ly, W - PAD * 2, 1.5); }
         ctx.fillStyle = INK; ctx.font = font(800, 32); ctx.fillText(cols[i][2], PAD + 12, ly + 48);
+        if (A.teamsLive && A.isHidden(cols[i][0])) { ctx.fillStyle = RED; ctx.font = font(700, 26); ctx.fillText('공개 전', PAD + 12, ly + 84); }
         // 첫 줄: 인원(작은 회색) · 데이 이름 · 신청
         let ex = bodyX;
         ctx.fillStyle = GREY; ctx.font = font(500, 30); ctx.fillText(`${c.n}명`, ex, ly + 48); ex += ctx.measureText(`${c.n}명`).width + 20;
@@ -223,6 +227,7 @@
     return drawPage(blocks, `${from === to ? md(from) : `${md(from)}~${md(to)}`} 스케줄`);
   }
   async function saveImage(m) {
+    if (early(m) && !await A.confirm({ title: '공개 전 매장이 들어가요. 저장할까요?', ok: '저장' })) return;
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     const cv = drawImage(m);
     const blob = await new Promise(r => cv.toBlob(r, 'image/png'));

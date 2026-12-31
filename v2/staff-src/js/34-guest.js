@@ -25,8 +25,8 @@
       A.store.directory({ fresh: true }),
     ]);
     if (sh.error || nm.error) { A.toast('불러오지 못했어요. 다시 해 주세요', true); return false; }
-    const shifts = (sh.data || []).filter(r => r.staff_id == null);
-    const nights = (nm.data || []).filter(r => r.staff_id == null);   // 게스트 표시를 꺼 둔 줄도 포함
+    const shifts = (sh.data || []).filter(r => r.staff_id == null && A.inCurrent(r.workplace));
+    const nights = (nm.data || []).filter(r => r.staff_id == null && A.inCurrent(r.workplace));   // 게스트 표시를 꺼 둔 줄도 포함
     if (!shifts.length && !nights.length) { A.toast(`${g}님 이름으로 잡힌 게스트 근무가 없어요`, true); return false; }
 
     let st = A.store.staff().find(s => s.name === g);
@@ -47,7 +47,7 @@
         validate: v => (v && !/^\d{6}$/.test(v)) ? '숫자 6자리를 입력해 주세요' : '',
       });
       if (pin === null) return false;
-      const r = await A.api.rpc('admin_add_staff', { p_admin_id: admin, p_name: g, p_new_pin: pin || '', p_is_admin: false });
+      const r = await A.api.rpc('admin_add_staff', { p_admin_id: admin, p_name: g, p_new_pin: pin || '', p_is_admin: false, ...A.teamArg() });
       if (r === false) return false;
       await A.store.directory({ fresh: true });
       st = A.store.staff().find(s => s.name === g);
