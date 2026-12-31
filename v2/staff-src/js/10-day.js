@@ -123,7 +123,7 @@
       hasSub = !!sub;
       tail = sub && sm ? sub : sub + igBtn(p);   // 좁은 칸: 내 줄은 대타 버튼만
     }
-    return `<div class="row${sm ? ' sm' : ''}${mine ? ' me' : ''}"${ctx.look ? '' : itemAttrs(p, night)}>${A.avatar({ name: p.name, avatar: p.guest ? null : p.avatar })}<span class="nm">${esc(p.name)}</span>${p.guest ? '<span class="gbadge">게스트</span>' : ''}${mine && !(sm && hasSub) ? '<span class="mybadge">나</span>' : ''}${seek}${tail}</div>`;
+    return `<div class="row${sm ? ' sm' : ''}${mine ? ' me' : ''}"${ctx.look ? '' : itemAttrs(p, night)}>${A.avatar({ name: p.name, avatar: p.guest ? null : p.avatar })}<span class="nm">${A.cellNm(p)}</span>${p.guest ? '<span class="gbadge">게스트</span>' : ''}${mine && !(sm && hasSub) ? '<span class="mybadge">나</span>' : ''}${seek}${tail}</div>`;
   }
   function slotRow(s, ctx) {
     let side = '', sub = '';
@@ -187,8 +187,8 @@
   }
   A.hopeData = hopeData;   // 주간·월간 '희망 N' 도 같은 기준으로 세요
   function hopeHtml(h, w) {
-    const chip = (a, any) => `<button class="hchip${any ? ' any' : ''}" data-hope="${esc(a.staffId)}" data-hwp="${esc(w)}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${esc(w)}에 넣기${a.also ? ` (${esc(a.also)})` : ''}">${esc(a.staffName)}${a.also ? `<small>${esc(a.also)}</small>` : ''}${I.plus}</button>`;
-    const night = h.n.length ? `<div class="hope"><div class="hope-h"><b>야간 희망</b></div><div class="hchips">${h.n.map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-hwp="${esc(w)}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${esc(w)} 야간에 넣기">${esc(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : '';
+    const chip = (a, any) => `<button class="hchip${any ? ' any' : ''}" data-hope="${esc(a.staffId)}" data-hwp="${esc(w)}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${esc(w)}에 넣기${a.also ? ` (${esc(a.also)})` : ''}">${A.nm(a.staffName)}${a.also ? `<small>${esc(a.also)}</small>` : ''}${I.plus}</button>`;
+    const night = h.n.length ? `<div class="hope"><div class="hope-h"><b>야간 희망</b></div><div class="hchips">${h.n.map(a => `<button class="hchip" data-nhope="${esc(a.staffId)}" data-hwp="${esc(w)}" data-hn="${esc(a.staffName)}" aria-label="${esc(a.staffName)}님을 ${esc(w)} 야간에 넣기">${A.nm(a.staffName)}${I.plus}</button>`).join('')}</div></div>` : '';
     if (!h.p.length && !h.any.length) return night;           // 넣을 사람이 있을 때만 (관리자는 늘 이 화면이라서)
     return `<div class="hope"><div class="hope-h"><b>희망</b>${h.any.length ? '<span>흐린 이름은 상관없음</span>' : ''}</div><div class="hchips">${h.p.map(a => chip(a, false)).join('')}${h.any.map(a => chip(a, true)).join('')}</div></div>` + night;
   }
@@ -351,7 +351,7 @@
     } finally { deciding = false; }
   }
   function pickApplicant(s) {
-    const html = `<p class="sheet-p">${esc(where(s.date, s.wp))}</p><div class="pick-list">${s.applicants.map(a => `<div class="lrow">${A.avatar(a.name)}<span class="lm"><span class="lt">${esc(a.name)}</span></span><span class="la"><button class="btn sm ghost" data-pno="${a.appId}">거절</button><button class="btn sm" data-pok="${a.appId}">수락</button></span></div>`).join('')}</div>`;
+    const html = `<p class="sheet-p">${esc(where(s.date, s.wp))}</p><div class="pick-list">${s.applicants.map(a => `<div class="lrow">${A.avatar(a.name)}<span class="lm"><span class="lt">${A.nm(a.name)}</span></span><span class="la"><button class="btn sm ghost" data-pno="${a.appId}">거절</button><button class="btn sm" data-pok="${a.appId}">수락</button></span></div>`).join('')}</div>`;
     A.sheet({ title: '빈 자리 신청', html, onOpen: (el, close) => {
       const of = id => s.applicants.find(x => String(x.appId) === id);
       el.querySelectorAll('[data-pok]').forEach(b => b.onclick = () => { close(); approve(s, of(b.dataset.pok)); });
@@ -507,7 +507,7 @@
   // ── 근무 시트 (관리자): 직원 / 게스트 / 빈 자리, 시작·끝, 지우기 (운영 2223-2267, 2305-2310) ──
   async function shiftSheet(s, ds, wp) {
     const [, away] = await Promise.all([A.store.directory({ maxAge: 30000 }), A.store.busy(ds)]);   // 방금 가입한 직원도 고를 수 있게
-    const staff = A.store.staff();
+    const staff = A.store.staff().slice(); if (s && s.staffId != null && !staff.some(x => x.id === s.staffId)) staff.push({ id: s.staffId, name: s.name });   // 그만둔 사람의 지난 근무도 고칠 수 있게
     const edit = !!s;
     let kind = !s ? 'staff' : s.staffId != null ? 'staff' : s.gname ? 'guest' : 'open';
     const KINDS = [['staff', '직원'], ['guest', '게스트'], ['open', '빈 자리']];

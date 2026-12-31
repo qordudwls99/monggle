@@ -134,7 +134,7 @@
   const squeeze = (cells, h, fs, lh) => Math.min(1, (h - 12) / (tallest(cells, fs, lh) - 12));
   const people = list => {
     const g = list.filter(s => s.guest), st = list.filter(s => !s.guest);
-    return [...(g.length ? [line('gl', '게스트')] : []), ...g.map(s => line('gn', s.name)), ...st.map(s => line('nm', s.name))];
+    return [...(g.length ? [line('gl', '게스트')] : []), ...g.map(s => line('gn', (s.cell ?? s.name))), ...st.map(s => line('nm', (s.cell ?? s.name)))];
   };
   const dayLines = (ds, wp, dn) => {
     const d = A.store.day(ds, wp);
@@ -198,7 +198,7 @@
   // ── 1일: 이름을 가운뎃점으로 이어요 ──
   // 끝줄에 이름 하나만 남지 않게 줄 수는 그대로 두고 폭을 좁혀요
   function wrapNames(c, list, w, fs) {
-    const gap = c.measureText(' · ').width, items = list.map(s => ({ s, iw: c.measureText(s.name).width + (s.guest ? fs * .6 : 0) }));
+    const gap = c.measureText(' · ').width, items = list.map(s => ({ s, iw: c.measureText((s.cell ?? s.name)).width + (s.guest ? fs * .6 : 0) }));
     const wrap = lim => {
       const rows = [[]];
       let used = 0;
@@ -228,8 +228,8 @@
       const cy = top + lh * (r + .5);
       let px = x + (w - widthOf(row, gap)) / 2;
       row.forEach(({ s, iw }, i) => {
-        if (s.guest) pill(c, px + iw / 2, cy, s.name, iw + fs * .1, fs, th);
-        else { c.fillStyle = PANEL_INK; c.fillText(s.name, px + iw / 2, cy); }
+        if (s.guest) pill(c, px + iw / 2, cy, (s.cell ?? s.name), iw + fs * .1, fs, th);
+        else { c.fillStyle = PANEL_INK; c.fillText((s.cell ?? s.name), px + iw / 2, cy); }
         px += iw;
         if (i < row.length - 1) { c.fillStyle = th.ac; c.fillText('·', px + gap / 2, cy); px += gap; }
       });
@@ -319,7 +319,7 @@
     const plain = !TH[o.wp], key = plain ? '' : keyOf(o), L = plain ? plainLayout(o) : LAYOUT[key], [W, H] = SIZE[o.fmt], title = titleOf(o), [from, to] = rangeOf(o);
     const round = plain || (o.scope === '2w' && !!A.ownLogo(o.wp));   // 1주 · 1일은 세 매장이 같이 쓰는 그림이라 로고가 그대로예요
     const days = span(from, Math.round((A.parse(to) - A.parse(from)) / 864e5) + 1);
-    const names = days.flatMap(ds => (plain ? [o.wp] : arts().map(a => a.wp)).flatMap(w => { const d = A.store.day(ds, w); return [...d.shifts.map(s => s.name), ...nightOf(d).map(m => m.name), d.event || '']; })).join('');
+    const names = days.flatMap(ds => (plain ? [o.wp] : arts().map(a => a.wp)).flatMap(w => { const d = A.store.day(ds, w); return [...d.shifts.map(s => (s.cell ?? s.name)), ...nightOf(d).map(m => (m.cell ?? m.name)), d.event || '']; })).join('');
     const fonts = o.fonts || FONT;
     const [img, logo] = await Promise.all([plain ? null : imageOf(key), round ? plainLogo(o.wp) : logoOf(o.scope === '2w' ? codeOf(o.wp) : 'maid'), fontsFor(`${title}${names}${plain ? o.wp + '일월화수목금토' : ''}층데빌메이드마츠리휴무폐업게스트주간야간0123456789/·`, fonts)]);
     F = fonts;

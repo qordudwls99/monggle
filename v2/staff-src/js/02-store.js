@@ -19,9 +19,29 @@
   };
   const canEdit = wp => A.canEdit(wp);
   // 게스트 먼저, 그다음 이름 (가나다)
-  const byGuestFirst = (a, b) => ((b.guest ? 1 : 0) - (a.guest ? 1 : 0)) || coll.compare(a.name || '', b.name || '');
+  const byGuestFirst = (a, b) => ((b.guest ? 1 : 0) - (a.guest ? 1 : 0)) || coll.compare(a.name || '', b.name || '') || (Number(a.staffId) || 0) - (Number(b.staffId) || 0);
   let lastFail = 0;
   const failToast = () => { const t = Date.now(); if (t - lastFail < 3000) return; lastFail = t; A.toast('불러오지 못했어요. 당겨서 새로고침해 주세요', true); };
+
+  // ── 같은 이름 (supabase-v2-same-name.sql) ──
+  // 볼 수 있는 사람 가운데 이름이 같은 사람만 와요: 번호 → {hint 매장이나 가입일, since 가입일, avatar}. 없으면 빈 채라 화면이 예전 그대로예요
+  // 읽어 온 이름을 여기서 「하나(마츠리)」로 바꿔 둬서, 이름을 쓰는 모든 자리와 글이 저절로 구분돼요. 매장 칸 안에서만 cell(이름 그대로)과 mark(한 칸에 둘일 때 가입일)를 써요
+  let twins = new Map(), labels = new Map(), twinP = null, twinKey = null;
+  function loadTwins() {
+    const s = A.session, key = s ? s.pin : '';
+    if (twinP && twinKey === key) return twinP;
+    twinKey = key; const p = twinP = (async () => {
+      const r = s && String(s.pin || '').startsWith('tk_') ? await A.supa.rpc('same_names').then(x => x, e => ({ error: e })) : {};
+      if (twinP !== p) return;
+      twins = new Map((!r.error && r.data || []).map(x => [Number(x.id), { hint: x.hint, since: x.since, avatar: x.avatar_url || null }])); labels = new Map();
+    })();
+    return p;
+  }
+  const nameOf = (id, name) => {
+    const t = id == null ? null : twins.get(Number(id)); if (!t || !name) return name;
+    const l = `${name}(${t.hint})`; labels.set(l, { ...t, name }); return l;
+  };
+  const named = x => { x.cell = x.name; x.name = nameOf(x.staffId, x.name); return x; };
 
   // ── 모양 맞추기 ──
   // Shift: empty = 직원도 게스트도 없는 줄 (빈 자리 / 부족). status 'seeking_sub' = 대타 구하는 중
@@ -33,7 +53,7 @@
   const toShift = r => {
     const guestName = r.guest_name || null;
     const empty = r.staff_id == null && !guestName;
-    return {
+    return named({
       gname: !empty && r.staff_id == null, showGuest: showGuestOf(r),
       id: r.id, date: r.work_date, wp: r.workplace,
       name: empty ? '' : (r.display_name || r.staff_name || guestName || ''),
@@ -42,23 +62,23 @@
       insta: r.staff_instagram || null, avatar: r.staff_avatar || null,
       start: r.start_time || '', end: r.end_time || '', memo: r.memo || '',
       status: r.status || 'confirmed', empty,
-    };
+    });
   };
   // Night: short = 이름 '부족' + 직원 없음 (자리 표시)
   const toNight = r => {
     const short = r.member_name === '부족' && r.staff_id == null;
-    return {
+    return named({
       gname: !short && r.staff_id == null, showGuest: showGuestOf(r),
       id: r.id, date: r.work_date, wp: r.workplace, name: r.member_name || '',
       staffId: r.staff_id ?? null, guest: !short && (r.is_guest != null ? !!r.is_guest : r.staff_id == null),
       insta: r.instagram || null, avatar: r.avatar || null, short,
       start: shiftTimeOf(r).start_time || '', end: r.end_time || '',
-    };
+    });
   };
   const toSwap = r => ({
     id: r.id, shiftId: r.shift_id, status: r.status, reason: r.reason || '', createdAt: r.created_at,
-    requesterId: r.requester_id, requesterName: r.requester_name || '',
-    takerId: r.taker_id ?? null, takerName: r.taker_name || '',
+    requesterId: r.requester_id, requesterName: nameOf(r.requester_id, r.requester_name || ''),
+    takerId: r.taker_id ?? null, takerName: nameOf(r.taker_id, r.taker_name || ''),
     date: r.work_date, wp: r.workplace, start: r.start_time || '', end: r.end_time || '',
   });
 
@@ -88,12 +108,12 @@
 
   // ── 직원 목록 (관리자는 admin_staff_directory, 실패하면 공개 목록) ──
   // maxAge: 받은 지 이만큼(ms) 지났으면 다시 받아요. 메이트유로 새로 가입한 직원이 열어 둔 화면에도 뜨게 (2026-11-19)
-  // staff() 는 지금 보는 팀 사람만 (고르기 · 관리 목록). everyone() 은 내가 볼 수 있는 모두
+  // staff() 는 지금 보는 팀 사람만 (고르기 · 관리 목록). everyone() 은 내가 볼 수 있는 모두. 퇴사한 사람은 gone() 에만
   let staff = [], dirP = null, dirAt = 0;
   const inTeam = s => !A.teamsLive || !Array.isArray(s.teams) || s.teams.some(t => t.id === A.teamId());
   const roleIn = (s, team = A.teamId()) => { const t = (s.teams || []).find(x => x.id === team); return t ? t.role : null; };
   function directory({ fresh = false, maxAge = 0 } = {}) {
-    if (fresh || (maxAge && dirAt && Date.now() - dirAt > maxAge)) dirP = null;
+    if (fresh || (maxAge && dirAt && Date.now() - dirAt > maxAge)) dirP = twinP = null;
     if (dirP) return dirP;
     const p = dirP = (async () => {
       await loadStores();
@@ -102,8 +122,12 @@
       if (s && A.anyAdmin()) r = await A.api.direct('admin_staff_directory', { p_admin_id: s.id, p_pin: s.pin });
       if (!r || r.error) r = await A.api.direct('staff_directory');
       if (r.error) { if (dirP === p) dirP = null; failToast(); return staff; }
-      staff = (r.data || []).map(x => ({ ...x }))
-        .sort((a, b) => ((b.is_admin ? 1 : 0) - (a.is_admin ? 1 : 0)) || coll.compare(a.name || '', b.name || ''));
+      await loadTwins();
+      staff = (r.data || []).map(x => ({ ...x, raw: x.name, name: nameOf(x.id, x.name) }))   // raw: 구분 글이 안 붙은 이름 (견주기 · 바꾸기)
+        .sort((a, b) => ((b.is_admin ? 1 : 0) - (a.is_admin ? 1 : 0)) || coll.compare(a.name || '', b.name || '') || a.id - b.id);
+      // 팀이 하나도 없고 기다리는 중도 아니면 퇴사한 사람 (supabase-v2-leave.sql 의 _left 와 같아요). 종합 관리자에게만 와요
+      const off = A.teamsLive ? staff.filter(x => Array.isArray(x.teams) && !x.teams.length && !x.is_admin) : [];
+      if (off.length) { const w = await A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }); if (!w.error) { const ids = new Set((w.data || []).map(x => x.id)); off.forEach(x => { x.left = !ids.has(x.id); }); } }
       dirAt = Date.now();
       return staff;
     })();
@@ -191,6 +215,7 @@
   const openNight = (ds, wp, i) => ({ id: `vn|${ds}|${wp}|${i}`, date: ds, wp, name: '부족', staffId: null, short: true, virtual: true, guest: false });
   const fill = (n, f) => Array.from({ length: Math.max(0, n) }, (_, i) => f(i));
   async function loadMonth(ym) {
+    await loadTwins();
     const from = `${ym}-01`, to = monthEnd(ym);
     const range = v => A.supa.from(v).select('*').gte('work_date', from).lte('work_date', to);
     const res = await Promise.all([
@@ -223,7 +248,7 @@
     if (!nq.error) (nq.data || []).forEach(r => { if (r.work_date && r.workplace && !d.nights.has(key(r))) { d.nights.set(key(r), NIGHT_HOURS); d.nightAuto.add(key(r)); } });
     ev.forEach(r => { if (r.event) d.events.set(key(r), r.event); });
     nm.forEach(r => push(d.members, key(r), toNight(r)));
-    ap.forEach(r => push(d.apps, r.shift_id, { appId: r.id, staffId: r.applicant_id, name: r.applicant_name || '' }));
+    ap.forEach(r => push(d.apps, r.shift_id, { appId: r.id, staffId: r.applicant_id, name: nameOf(r.applicant_id, r.applicant_name || '') }));
     return d;
   }
   // from~to 의 달을 모두 읽어 둬요 (+ 공개 상태, 직원 목록). 다 되면 true, 하나라도 실패하면 false
@@ -272,6 +297,7 @@
       hours, auto: byPlan || d.nightAuto.has(key),
       members: nightNeed != null && live ? [...members, ...fill(nightNeed - members.length, i => openNight(ds, wp, i))] : members,
     } : null;
+    if (twins.size) { const l = [...shifts, ...members], n = {}; l.forEach(p => { if (twins.has(Number(p.staffId))) (n[p.cell] = n[p.cell] || new Set()).add(p.staffId); }); l.forEach(p => { p.mark = n[p.cell] && n[p.cell].size > 1 && twins.has(Number(p.staffId)) ? twins.get(Number(p.staffId)).since : ''; }); }
     return { ds, wp, closed: false, event: d.events.get(key) || null, shifts, slots, night, draft, short: d.shorts.has(key),
       dayNeed, nightNeed, dayBase: plan.day_base ?? null, nightBase: plan.night_base ?? null };
   }
@@ -279,7 +305,7 @@
     if (from > to) [from, to] = [to, from];
     monthsIn(from, to).forEach(ym => months.delete(ym));
   }
-  function invalidateAll() { months.clear(); lookMonths.clear(); statusP = null; dirP = null; storesP = null; }
+  function invalidateAll() { months.clear(); lookMonths.clear(); statusP = null; dirP = null; twinP = null; storesP = null; }
 
   // ── 화면별 읽기 (캐시 없음) ──
   // 대타: {status:'open'|'completed'|…, requesterId, shiftId, since(ISO), limit}. open 은 근무일 순, 그 밖은 최근 글 순
@@ -303,7 +329,7 @@
     const { data, error } = await A.supa.from('swap_comment_view').select('*').in('request_id', ids).order('created_at');
     if (error) { failToast(); return out; }
     (data || []).forEach(r => (out[r.request_id] = out[r.request_id] || []).push({
-      id: r.id, requestId: r.request_id, authorId: r.author_id, authorName: r.author_name || '',
+      id: r.id, requestId: r.request_id, authorId: r.author_id, authorName: nameOf(r.author_id, r.author_name || ''),
       avatar: r.avatar || null, body: r.body || '', createdAt: r.created_at,
     }));
     return out;
@@ -355,7 +381,7 @@
       if (last === null) break;
       from = last;
     }
-    return rows.filter(a => !A.teamsLive || a.team_id === A.teamId()).map(a => ({ staffId: a.staff_id, staffName: a.staff_name || '', ym: a.ym, qkey: a.qkey, choice: a.choice }));
+    return rows.filter(a => !A.teamsLive || a.team_id === A.teamId()).map(a => ({ staffId: a.staff_id, staffName: nameOf(a.staff_id, a.staff_name || ''), ym: a.ym, qkey: a.qkey, choice: a.choice }));
   }
 
   // 같은 날 다른 팀 근무가 있는 사람 (관리자만). 어디인지는 서버도 주지 않아요. 달 단위로 1분 기억
@@ -368,7 +394,8 @@
   }
 
   A.store = {
-    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff, roleIn, busy,
+    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff.filter(s => !s.left), gone: () => staff.filter(s => s.left), roleIn, busy,
+    loadTwins, nameOf, isTwin: id => twins.has(Number(id)), twinOf: label => labels.get(label) || null,
     invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers, restDays,
   };
 }

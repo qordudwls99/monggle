@@ -9,12 +9,12 @@
   "functions": {
     "_add_notifications": "inner", "_admin_team": "inner", "_any_admin": "inner", "_b64url": "inner", "_can_store": "inner", "_default_team": "inner", "_fresh_login": "inner",
     "_mateyou_apply_prof": "inner", "_mateyou_claims": "inner", "_mateyou_is_img": "inner", "_mateyou_link_member": "inner", "_mateyou_pin_tag": "inner",
-    "_mateyou_prof": "inner", "_mateyou_push_claims": "inner", "_mateyou_resolve": "inner", "_mateyou_session": "inner", "_mateyou_verify": "inner", "_pick_teams": "inner", "_team_removed": "inner", "_staff_member_kept": "inner", "_staff_deleted": "inner", "_md_label": "inner", "_my_team": "inner",
+    "_mateyou_prof": "inner", "_mateyou_push_claims": "inner", "_mateyou_resolve": "inner", "_mateyou_session": "inner", "_mateyou_verify": "inner", "_pick_teams": "inner", "_team_removed": "inner", "_staff_member_kept": "inner", "_staff_deleted": "inner", "_staff_pin_seat": "inner", "_gone": "inner", "_pin_bulk": "inner", "_md_label": "inner", "_my_team": "inner",
     "_need_admin": "inner", "_open_until": "open", "_rest_day": "inner", "_day_plan": "inner", "_prune_auto_slots": "inner", "_block_rest_day": "inner", "_store_month": "inner", "_shift_once": "inner", "_need_person": "inner", "_need_store": "inner", "_need_super": "inner", "_sees_store": "inner", "_token_hash": "inner",
-    "_verify": "inner", "_log": "inner", "_log_wp": "inner", "_log_person": "inner", "_trash": "inner", "_untrash": "inner", "_put_day": "inner", "_put_night": "inner", "_lock_days": "inner", "_works_at": "inner", "_ym_label": "inner", "claim_shift": "inner", "delete_push_subscription": "inner", "my_instagram": "inner", "admin_import_shifts": "inner",
+    "_verify": "inner", "_left": "inner", "_left_member": "inner", "_leave_team": "inner", "_leave_lock": "inner", "_shift_member": "inner", "_swap_member": "inner", "_log": "inner", "_log_wp": "inner", "_log_person": "inner", "_trash": "inner", "_untrash": "inner", "_put_day": "inner", "_put_night": "inner", "_lock_days": "inner", "_works_at": "inner", "_ym_label": "inner", "claim_shift": "inner", "delete_push_subscription": "inner", "my_instagram": "inner", "admin_import_shifts": "inner",
     "_req_scope": "open", "_req_teams": "open", "guest_team": "open",
-    "staff_signin": "login", "staff_signout": "login", "mateyou_signin": "login", "mateyou_claim": "login", "mateyou_link": "login", "mateyou_join": "login", "mateyou_partner_sync": "login",
-    "staff_directory": "teams",
+    "staff_signin": "login", "staff_signout": "login", "mateyou_signin": "login", "mateyou_claim": "login", "mateyou_link": "login", "mateyou_join": "login", "mateyou_join_same": "login", "mateyou_partner_sync": "login",
+    "staff_directory": "teams", "same_names": "teams",
     "my_profile": "self", "set_my_avatar": "self", "set_my_instagram": "self", "set_my_pin": "self", "use_mateyou_avatar": "self", "save_push_subscription": "self", "cancel_application": "self",
     "my_notifications": "sees", "mark_my_notifications_read": "sees", "staff_day_shorts": "sees", "staff_day_plan": "sees", "apply_open_slot": "sees", "apply_slot": "sees", "request_sub": "sees", "accept_sub": "sees", "cancel_sub": "sees",
     "add_swap_comment": "sees", "delete_swap_comment": "sees", "set_my_shift_time": "sees",
@@ -24,9 +24,9 @@
     "admin_set_day_event": "store", "admin_set_day_off": "store", "admin_set_day_short": "store", "admin_store_week": "store", "admin_set_store_week": "store", "admin_set_day_plan": "store", "admin_set_guest_label": "store", "admin_set_store_hidden": "store", "admin_update_store": "store",
     "admin_update_shift": "row", "admin_delete_shift": "row", "admin_move_shift": "row", "admin_approve_application": "row", "admin_reject_application": "row", "admin_remove_night_member": "row", "admin_del_night_q": "row",
     "admin_set_published": "team", "admin_set_submit_open": "team", "admin_remind_submission": "team", "admin_remind_mateyou_link": "team", "admin_add_staff": "team", "admin_busy": "team", "admin_set_member": "team", "admin_log": "team", "admin_set_assignments": "team", "admin_set_submit_until": "team", "admin_send_notice": "team", "admin_removed": "team", "admin_restore_member": "team",
-    "admin_rename_staff": "person", "admin_set_instagram": "person", "admin_set_pin": "person", "admin_reset_pin": "person", "admin_unlock_staff": "person",
+    "admin_rename_staff": "person", "admin_rename_same": "person", "admin_set_instagram": "person", "admin_set_pin": "person", "admin_reset_pin": "person", "admin_unlock_staff": "person",
     "admin_staff_directory": "admin", "admin_waiting": "admin",
-    "admin_delete_staff": "super", "admin_set_default_pin": "super", "admin_set_role": "super", "admin_teams": "super", "admin_update_team": "super", "admin_set_store_team": "super", "admin_add_team": "super", "admin_add_store": "super", "admin_delete_store": "super"
+    "admin_delete_staff": "super", "admin_leave_staff": "super", "admin_merge_staff": "super", "admin_set_default_pin": "super", "admin_set_role": "super", "admin_teams": "super", "admin_update_team": "super", "admin_set_store_team": "super", "admin_add_team": "super", "admin_add_store": "super", "admin_delete_store": "super"
   },
   "//logs": "기록을 남기지 않는 관리자 함수와 그 까닭. 여기 없는 admin_* 함수와 아래 also 의 함수는 _log 를 불러야 해요",
   "logs": { "no": ["admin_staff_directory", "admin_waiting", "admin_busy", "admin_teams", "admin_store_week", "admin_log", "admin_import_shifts", "admin_removed"], "also": ["cancel_sub", "delete_swap_comment"] }

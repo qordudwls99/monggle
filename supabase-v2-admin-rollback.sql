@@ -5,6 +5,11 @@
 -- 표(admin_logs, shift_trash)와 마감일 칸은 남겨 둬요. 아무도 읽지 않고, 다시 넣으면 이어서 써요. 정말 지우려면 맨 아래 주석을 따로 돌리세요
 begin;
 set local lock_timeout = '5s';
+-- 같은 이름 받기를 넣은 뒤에는 넣지 않아요 (아직 같은 이름이 없어도, 나중에 생기면 로그인이 막혀요)
+do $do$ begin
+  if to_regclass('public.staff_name_pin_key') is not null then raise exception '같은 이름 받기가 들어 있어 멈췄어요. 이 파일의 로그인 · PIN 정의는 이름이 하나뿐이던 때 것이라, 넣으면 PIN 쓰는 사람이 못 들어올 수 있어요 (supabase-v2-same-name.sql)'; end if;
+end $do$;
+do $do$ begin if to_regprocedure('public._left(staff)') is not null then raise exception '퇴사 처리(supabase-v2-leave.sql)가 들어가 있어요. 이 파일을 다시 넣으면 막은 것이 풀려요. supabase-v2-leave-rollback.sql 을 먼저 넣어 주세요'; end if; end $do$;
 drop function if exists public.admin_log(bigint, text, bigint, bigint, integer), public.admin_set_assignments(bigint, text, bigint, jsonb), public.admin_set_submit_until(bigint, text, text, date, bigint),
   public.admin_send_notice(bigint, text, bigint, text, bigint[]), public.admin_add_team(bigint, text, text), public.admin_add_store(bigint, text, bigint, text), public.admin_delete_store(bigint, text, text);
 CREATE OR REPLACE FUNCTION public.admin_add_shift(p_admin_id bigint, p_pin text, p_work_date date, p_workplace text, p_start text, p_end text, p_assignee bigint DEFAULT NULL::bigint, p_memo text DEFAULT NULL::text, p_guest text DEFAULT NULL::text)

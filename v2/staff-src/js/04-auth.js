@@ -15,7 +15,7 @@
       const { data, error } = await A.supa.rpc('staff_signin', { p_name: session.name, p_pin: session.pin });
       if (error) return;                                   // 네트워크 오류 등 → 다음 실행 때 다시
       const me = data && data[0];
-      if (me && me.token) { session.pin = me.token; save(); }
+      if (me && me.token && me.id === session.id) { session.pin = me.token; save(); }   // 이름이 같은 다른 사람이면 로그아웃
       else { session = null; save(); }                     // PIN 이 바뀌었거나 잠김 → 로그아웃 상태
     } catch (e) { /* 다음에 다시 */ }
   }
@@ -195,10 +195,12 @@
 
   // 메이트유는 됐는데 아직 연결이 없을 때: PIN 이 있으면 이름 · PIN 으로 연결, 없으면 한글 닉네임으로 새로 가입
   // 파트너+가 아니면(pp=false) 관리자 계정 연결만 돼요: 새로 가입은 빼요
-  function openLink(link, pp) {
+  // mine: 「내 계정이에요」로 온 사람의 이름. 새로 가입은 빼고 PIN 으로만 이어요 (계정이 둘이 되지 않게)
+  const ASK_PIN = '관리자에게 PIN을 받아 주세요';
+  function openLink(link, pp, mine = '') {
     let busy = false, mode = 'pin';
     const html = `<div class="login-f">
-      <div class="seg" role="tablist"${pp === false ? ' hidden' : ''}><button type="button" class="on" data-m="pin" role="tab" aria-selected="true">PIN으로 연결</button><button type="button" data-m="new" role="tab" aria-selected="false">새로 가입</button></div>
+      <div class="seg" role="tablist"${pp === false || mine ? ' hidden' : ''}><button type="button" class="on" data-m="pin" role="tab" aria-selected="true">PIN으로 연결</button><button type="button" data-m="new" role="tab" aria-selected="false">새로 가입</button></div>
       <div class="login-f" data-p="pin">
         <label class="fld-l">이름<input class="fld" data-l="name" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="30"></label>
         <label class="fld-l">PIN<input class="fld" data-l="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="숫자 6자리"></label>
@@ -206,7 +208,7 @@
       <div class="login-f" data-p="new" hidden>
         <label class="fld-l">닉네임<input class="fld" data-l="nick" maxlength="8" autocomplete="off" spellcheck="false" placeholder="한글 8자 이내"></label>
       </div>
-      <p class="sheet-err" hidden></p></div>`;
+      <p class="sheet-err" hidden></p>${mine ? '<button type="button" class="login-pin" data-l="nopin">PIN을 몰라요</button>' : ''}</div>`;
     const submit = async (close, el) => {
       if (busy) return;
       const err = el.querySelector('.sheet-err'), btn = el.querySelector('.sheet-a .primary');
@@ -221,27 +223,30 @@
       } else {
         const nickEl = el.querySelector('[data-l="nick"]'), nick = nickEl.value.trim();
         if (!/^[가-힣]{1,8}$/.test(nick)) return show('한글 8자 이내로 입력해 주세요', nickEl);
-        fn = 'mateyou_join'; args = { p_link: link, p_name: nick }; focusEl = nickEl;
+        fn = 'mateyou_join_same'; args = { p_link: link, p_name: nick }; focusEl = nickEl;
       }
       busy = true; btn.setAttribute('aria-busy', 'true'); err.hidden = true;
-      let res; try { res = await A.supa.rpc(fn, args); } catch (e) { res = { error: e }; }
+      let res; try { res = await A.supa.rpc(fn, args); if (fn === 'mateyou_join_same' && res.error && res.error.code === 'PGRST202') res = await A.supa.rpc('mateyou_join', args); } catch (e) { res = { error: e }; }   // 같은 이름 받기 SQL 이 아직 없는 DB
       busy = false; btn.removeAttribute('aria-busy');
       const { data, error } = res;
       if (error) return show(A.api.errText(error, '연결 실패'));
       if (!data || data.length === 0) { if (mode === 'pin') focusEl.value = ''; return show('이름 또는 PIN이 올바르지 않아요', focusEl); }
       const me = data[0];
-      if (me.err) { if (mode === 'pin') focusEl.value = ''; return show(me.err, focusEl); }
+      if (me.same) { moving = true; close(); openSame(link, pp, args.p_name); return; }
+      if (me.err) { if (mode === 'pin') focusEl.value = ''; return show(mine && !/관리자/.test(me.err) ? `${me.err.replace(/\.$/, '')}. ${ASK_PIN}` : me.err, focusEl); }
       signedIn(me);
       close();
       afterLogin(me);
       photoNext(me);
     };
+    let moving = false;
     loginSheet = A.sheet({
       title: '메이트유 연결', html,
       actions: [{ label: '취소' }, { label: '연결', kind: 'primary', onClick: submit }],
-      onClose: () => { loginSheet = null; if (!session) settle(false); },
+      onClose: () => { loginSheet = null; if (!session && !moving) settle(false); },
       onOpen: (el, close) => {
         const btn = el.querySelector('.sheet-a .primary'), err = el.querySelector('.sheet-err');
+        if (mine) { el.querySelector('[data-l="name"]').value = mine; el.querySelector('[data-l="nopin"]').onclick = () => { err.hidden = false; err.textContent = ASK_PIN; }; }
         const setMode = m => {
           mode = m; err.hidden = true;
           el.querySelectorAll('[data-m]').forEach(b => { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
@@ -254,7 +259,30 @@
         enter('[data-l="name"]', () => el.querySelector('[data-l="pin"]').focus());
         enter('[data-l="pin"]', () => submit(close, el));
         enter('[data-l="nick"]', () => submit(close, el));
-        el.querySelector('[data-l="name"]').focus();
+        el.querySelector(mine ? '[data-l="pin"]' : '[data-l="name"]').focus();
+      },
+    });
+    return loginSheet;
+  }
+  // 가입하려는 이름이 이미 있을 때. PIN 을 쓰던 본인이 계정을 하나 더 만들지 않게 한 번 물어요 (supabase-v2-same-name.sql)
+  function openSame(link, pp, name) {
+    let busy = false, moving = false;
+    loginSheet = A.sheet({
+      title: '같은 이름이 있어요',
+      html: `<div class="login-f"><p class="same-n">${A.esc(name)}</p><button type="button" class="btn lg" data-l="mine">내 계정이에요</button><button type="button" class="btn lg" data-l="other">다른 사람이에요</button><p class="sheet-err" hidden></p></div>`,
+      onClose: () => { loginSheet = null; if (!session && !moving) settle(false); },
+      onOpen: (el, close) => {
+        el.querySelector('[data-l="mine"]').onclick = () => { if (busy) return; moving = true; close(); openLink(link, pp, name); };
+        el.querySelector('[data-l="other"]').onclick = async e => {
+          if (busy) return; busy = true; const b = e.currentTarget, err = el.querySelector('.sheet-err'); b.setAttribute('aria-busy', 'true'); err.hidden = true;
+          let res; try { res = await A.supa.rpc('mateyou_join_same', { p_link: link, p_name: name, p_same: true }); } catch (x) { res = { error: x }; }
+          busy = false; b.removeAttribute('aria-busy');
+          const me = res.data && res.data[0];
+          if (res.error || !me || me.err) { err.hidden = false; err.textContent = res.error ? A.api.errText(res.error, '가입 실패') : (me && me.err) || '가입 실패'; return; }
+          signedIn(me); close();
+          // 이 사람은 PIN 을 만들 수 없어요. 다음에 이름과 PIN 을 넣다가 먼저 있던 사람을 잠그지 않게 알려요
+          A.sheet({ title: '메이트유로만 로그인해요', actions: [{ label: '확인', kind: 'primary' }], onClose: () => { afterLogin(me); photoNext(me); } });
+        };
       },
     });
     return loginSheet;

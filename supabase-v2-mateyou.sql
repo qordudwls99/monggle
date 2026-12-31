@@ -25,6 +25,11 @@
 --   'mateyou_push_secret'(파트너+ 동기화, 메이트유 MOETABLE_PUSH_SECRET). 이 파일에는 키를 두지 않아요.
 -- 적용: begin; … commit; 으로 감싸서 db query -f. 키는 따로 vault.create_secret 으로 넣어요.
 
+-- 같은 이름 받기를 넣은 뒤에는 넣지 않아요 (아직 같은 이름이 없어도, 나중에 생기면 로그인이 막혀요)
+do $do$ begin
+  if to_regclass('public.staff_name_pin_key') is not null then raise exception '같은 이름 받기가 들어 있어 멈췄어요. 이 파일의 로그인 · PIN 정의는 이름이 하나뿐이던 때 것이라, 넣으면 PIN 쓰는 사람이 못 들어올 수 있어요 (supabase-v2-same-name.sql)'; end if;
+end $do$;
+do $do$ begin if to_regprocedure('public._left(staff)') is not null then raise exception '퇴사 처리(supabase-v2-leave.sql)가 들어가 있어요. 이 파일을 다시 넣으면 막은 것이 풀려요. supabase-v2-leave-rollback.sql 을 먼저 넣어 주세요'; end if; end $do$;
 alter table public.staff add column if not exists mateyou_member_id uuid unique;
 alter table public.staff add column if not exists mateyou_pin_tag text;
 alter table public.staff add column if not exists mateyou_pp boolean;   -- 연결된 메이트유 회원의 파트너+ 여부 (모르면 null)

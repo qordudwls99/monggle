@@ -31,6 +31,10 @@ is('두 팀 직원, 옛 화면 → 기본 팀', await push('dual', { to: 'admins
 is('새 팀 직원, 옛 화면 → 새 팀', await push('t2Staff', { to: 'admins' }), 'TMK관리,총괄');
 is('남의 팀 근무 번호 → 안 감', await push('homeStaff', { to: 'admins', shift_id: X.t2.shift }), ''); is('없는 번호 → 안 감', await push('homeStaff', { to: 'admins', shift_id: 999999 }), ''); is('팀 없는 사람 → 안 감', await push('waiting', { to: 'admins' }), '');
 is('댓글: 우리 팀 글', await push('homeStaff', { request_id: X.home.req, body: 'a' }), 'HMK사람'); is('댓글: 남의 팀 글', await push('homeStaff', { request_id: X.t2.req, body: 'a' }), '');
+{ const c = id => ps(DB, `insert into swap_comments(request_id, author_id, body) values (${X.home.req}, ${id}, 'x')`), say = () => push('homeAdmin', { request_id: X.home.req, body: 'a' }); c(4); c(6); c(1); is('댓글: 쓴 사람들', await say(), 'HMK사람,HMK직원,두팀,총괄');
+  ps(DB, `select admin_set_member(1,'tk_super',${X.home.team},4,'none')`); is('댓글: 퇴사한 사람에게는 안 감', await say(), 'HMK사람,두팀,총괄'); ps(DB, `select admin_set_member(1,'tk_super',${X.home.team},6,'none')`); is('댓글: 그 팀에서만 빠진 사람에게도 안 감', await say(), 'HMK사람,총괄');
+  is('퇴사한 사람의 켜 둔 로그인으로는 아무에게도 안 감', await push('homeStaff', { to: 'admins' }), ''); is('퇴사한 사람의 댓글 알림', await push('homeStaff', { request_id: X.home.req, body: 'a' }), '');
+  for (const id of [4, 6]) ps(DB, `select admin_set_member(1,'tk_super',${X.home.team},${id},'staff')`); is('댓글: 다시 넣으면 다시 감', await say(), 'HMK사람,HMK직원,두팀,총괄'); }
 ps(DB, `select admin_set_published(3,'tk_t2Admin','2027-02',true)`); ps(DB, `select admin_set_published(2,'tk_homeAdmin','2027-02',true)`);
 is('본점 관리자가 새 팀 공개 알림을 못 보냄', await push('homeAdmin', { event: 'published', ym: '2027-02', team: X.t2.team }), '');
 { const r = await push('t2Admin', { event: 'published', ym: '2027-02', team: X.t2.team }); ok('새 팀 공개 → 새 팀만', /TMK직원/.test(r.to) && /두팀/.test(r.to) && !/HMK|총괄/.test(r.to), r.to); }
@@ -42,6 +46,11 @@ is('같은 알림은 한 번만', await push('homeAdmin', { event: 'published', 
   is('새 직원 알림을 다른 사람이 못 가져감', await push('t2Staff', { event: 'team_joined', team: X.t2.team }), ''); const r = await push('homeStaff', { event: 'team_joined', team: X.t2.team }); ok('새 직원 알림은 그 팀 관리자에게', /TMK관리/.test(r.to) && !/HMK|TMK직원/.test(r.to), r.to); is('새 직원 알림은 한 번만', await push('homeStaff', { event: 'team_joined', team: X.t2.team }), '');
   ps(DB, `delete from team_members where staff_id=4 and team_id=${X.t2.team}; delete from team_removed; delete from mateyou_sessions; update stores set hidden=true where team_id=${X.t2.team}; update staff set mateyou_member_id=null, mateyou_pin_tag=null, mateyou_pp=null where id=4`); }
 { const app = X.t2.app; ps(DB, `select admin_approve_application(3,'tk_t2Admin',${app})`); is('남의 팀 신청 결정 알림', await push('homeAdmin', { event: 'application_decided', app_id: app }), ''); is('우리 팀 신청 결정 알림', await push('t2Admin', { event: 'application_decided', app_id: app }), 'TMK사람'); }
+
+// ── 같은 이름: 손님 월간은 사람 번호로 겹침을 없애요 (이름으로 하면 두 사람이 한 명이 돼요) ──
+{ const h = readFileSync(join(ROOT, 'v2/main.html'), 'utf8'), src = (h.match(/uniq = \[\.\.\.new Map\(\[.*?\]\.map\((s=>.*?)\)\)\.values\(\)\]/) || [])[1];
+  const key = src && new Function('nameOf', 'return ' + src)(s => s.n); ok('손님 월간: 같은 이름 두 사람과 게스트', !!key && new Set([{ n: '하나', staff_id: 1 }, { n: '하나', staff_id: 2 }, { n: '하나', staff_id: 2 }, { n: '하나', staff_id: null }].map(x => key(x)[0])).size === 3, src);
+  ok('같은 이름 구분은 토큰을 붙여 읽어요', /rpc\/same_names/.test(readFileSync(join(ROOT, 'v2/staff-src/js/00-config.js'), 'utf8'))); }
 
 // ── 페이지 함수 ──
 const srv = createServer((req, res) => { let b = ''; req.on('data', d => b += d).on('end', () => { try { res.end(ps(DB, `set role anon; select coalesce(json_agg(x), '[]') from guest_team(${q(JSON.parse(b).p_slug)}) x`)); } catch (e) { res.statusCode = 500; res.end('{}'); } }); });

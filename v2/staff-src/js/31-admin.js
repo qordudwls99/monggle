@@ -51,10 +51,10 @@
     const tags = [open ? '<span class="tag green">제출 받는 중</span>' : '', pub ? '<span class="tag">공개됨</span>' : !open ? `<span class="tag soft">${fresh ? '공개 전' : '마감'}</span>` : ''].join('');
     // 낸 사람은 접어 둬요 (사람이 많아요). 이름을 누르면 그 사람이 낸 내용
     const doneBox = doneList.length ? `<details class="ad-det"><summary class="ad-lbl">제출 ${doneList.length}명</summary>
-      <div class="ad-tags">${doneList.map(s => `<button class="tag soft ad-pb" data-person="${s.id}" aria-label="${esc(s.name)}님 제출 내용">${esc(s.name)}</button>`).join('')}</div></details>` : '';
+      <div class="ad-tags">${doneList.map(s => `<button class="tag soft ad-pb" data-person="${s.id}" aria-label="${esc(s.name)}님 제출 내용">${A.nm(s.name)}</button>`).join('')}</div></details>` : '';
     // 공개 뒤 닫힌 달은 안 낸 사람 이름을 감춰요 (프로토타입과 같음)
     const missBox = fresh || (!open && pub) ? '' : missing.length ? `<div class="ad-miss"><span class="ad-lbl">미제출 ${missing.length}명</span>
-      <div class="ad-tags">${missing.map(s => `<span class="tag soft">${esc(s.name)}</span>`).join('')}</div>
+      <div class="ad-tags">${missing.map(s => `<span class="tag soft">${A.nm(s.name)}</span>`).join('')}</div>
       ${open && hasV2 ? '<button class="btn t44" id="adRemind">다시 알림 보내기</button>' : ''}</div>`
       : staff.length ? '<p class="ad-done">전원 제출</p>' : '';
     // 주 버튼은 하나: 받는 중 → 마감하기, 마감·비공개 → 공개하기. 나머지는 보조 버튼
@@ -220,7 +220,7 @@
     A.sheet({
       title: '야간 확정',
       html: `<p class="sheet-p">${esc(A.fmt(ds))} ${esc(wp)}</p>
-        <div class="ad-pick" role="group" aria-label="멤버">${cands.map(c => `<button type="button" class="on" data-id="${c.id}" aria-pressed="true">${esc(c.name)}</button>`).join('')}</div>
+        <div class="ad-pick" role="group" aria-label="멤버">${cands.map(c => `<button type="button" class="on" data-id="${c.id}" aria-pressed="true">${A.nm(c.name)}</button>`).join('')}</div>
         <p class="sheet-err" hidden></p>`,
       onOpen: el => el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => {
         const id = Number(b.dataset.id), v = !on.has(id);
@@ -388,7 +388,7 @@
     const { no, yes, total } = linkSplit(staff);
     if (!total) return '';
     const rows = [...no, ...yes], cut = rows.length > LINK_SHOW + 2, shown = cut && !linkOpen ? rows.slice(0, LINK_SHOW) : rows;
-    const row = s => `<div class="lrow ad-st"><div class="ad-main">${A.avatar(s)}<span class="lt">${esc(s.name)}</span></div>${s.mateyou ? '<img class="ad-my" src="/v2/assets/mateyou.png" alt="연결됨" width="22" height="22">' : '<span class="tag soft">미연결</span>'}</div>`;
+    const row = s => `<div class="lrow ad-st"><div class="ad-main">${A.avatar(s)}<span class="lt">${A.nm(s.name)}</span></div>${s.mateyou ? '<img class="ad-my" src="/v2/assets/mateyou.png" alt="연결됨" width="22" height="22">' : '<span class="tag soft">미연결</span>'}</div>`;
     return `<section class="sec ad-sec" id="adLinkSec"><div class="sec-h"><h2>메이트유 연결</h2></div>
       <div class="ad-lk"><div><b>${yes.length}</b><span>연결</span></div><div><b>${no.length}</b><span>미연결</span></div></div>
       ${no.length && hasV2 ? `<button class="btn lg primary" id="adLinkRemind">미연결 ${no.length}명에게 알림 보내기</button>` : ''}
@@ -435,8 +435,9 @@
       <div class="seg ad-filt" role="group" aria-label="직원 거르기" id="adFilt"></div>
       <p class="ad-found" id="adFound" aria-live="polite"></p>
       <div id="adStaff"></div>
-      ${A.isSuper() ? `<div class="menu-list ad-links"><button class="menu-row" id="adBulkPin">PIN 없는 직원에게 임시 PIN 정하기${staff.some(s => s.has_pin === false) ? `<small>${staff.filter(s => s.has_pin === false).length}명</small>` : I.chev}</button></div>` : ''}</section>`;
+      ${A.isSuper() ? `<div class="menu-list ad-links"><button class="menu-row" id="adBulkPin">PIN 없는 직원에게 임시 PIN 정하기${staff.some(noPinNoMy) ? `<small>${staff.filter(noPinNoMy).length}명</small>` : I.chev}</button></div>` : ''}</section>`;
   }
+  const noPinNoMy = s => s.has_pin === false && !s.mateyou;                       // 메이트유로 들어온 사람은 PIN 이 필요 없어요
   function staffFilters(el, staff) {
     const cnt = k => staff.filter(FILTERS.find(f => f[0] === k)[2]).length;
     if (filt !== 'all' && !cnt(filt)) filt = 'all';
@@ -451,7 +452,7 @@
       .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ko'));   // 이름순만 (사용자 2026-10-28)
     const cut = !q && filt === 'all' && list.length > SHOW + 2, shown = cut && !expanded ? list.slice(0, SHOW) : list;
     el.querySelector('#adFound').textContent = q ? `${list.length}명` : '';
-    box.innerHTML = shown.map(s => `<div class="lrow ad-st"><button class="ad-main" data-st="${s.id}" aria-label="${esc(s.name)}님 관리">${A.avatar(s)}<span class="lt">${esc(s.name)}</span>${stTags(s)}${s.mateyou ? '<img class="ad-my" src="/v2/assets/mateyou.png" alt="메이트유 연결됨" width="22" height="22">' : ''}</button>${s.locked ? `<button class="btn sm hit" data-unlock="${s.id}" aria-label="${esc(s.name)}님 잠금 풀기">잠금 풀기</button>` : ''}${I.chev}</div>`).join('')
+    box.innerHTML = shown.map(s => `<div class="lrow ad-st"><button class="ad-main" data-st="${s.id}" aria-label="${esc(s.name)}님 관리">${A.avatar(s)}<span class="lt">${A.nm(s.name)}</span>${stTags(s)}${s.mateyou ? '<img class="ad-my" src="/v2/assets/mateyou.png" alt="메이트유 연결됨" width="22" height="22">' : ''}</button>${s.locked ? `<button class="btn sm hit" data-unlock="${s.id}" aria-label="${esc(s.name)}님 잠금 풀기">잠금 풀기</button>` : ''}${I.chev}</div>`).join('')
       + (cut ? `<button class="btn ad-more" id="adMore" aria-expanded="${expanded}">${expanded ? '접기' : `나머지 ${list.length - SHOW}명 보기`}</button>` : '')
       || '<div class="none">검색 결과가 없어요</div>';
     const more = box.querySelector('#adMore');
@@ -484,7 +485,7 @@
       actions: [{ label: '취소' }, { label: '추가', kind: 'primary', onClick: async (close, el) => {
         if (busy) return;
         const name = el.querySelector('[data-nm]').value.trim(), pin = el.querySelector('[data-pin]').value.trim(), err = el.querySelector('.sheet-err');
-        const bad = !name ? '이름을 입력해 주세요' : staff.some(x => x.name === name) ? '이미 있는 이름이에요' : pin && pinCheck(pin) ? pinCheck(pin) : '';
+        const bad = !name ? '이름을 입력해 주세요' : staff.some(x => x.raw === name) ? '이미 있는 이름이에요' : pin && pinCheck(pin) ? pinCheck(pin) : '';
         if (bad) { err.hidden = false; err.textContent = bad; return; }
         busy = true;
         const r = await A.api.rpc('admin_add_staff', { p_admin_id: me().id, p_name: name, p_new_pin: pin, p_is_admin: admin && !A.teamsLive, ...A.teamArg() });
@@ -493,7 +494,7 @@
         let done = true;
         if (admin && A.teamsLive) {                                             // 팀 관리자: 만든 뒤 역할만 바꿔요. 적은 PIN 은 그대로예요
           await A.store.directory({ fresh: true });
-          const n = A.store.staff().find(x => x.name === name);
+          const n = A.store.staff().filter(x => x.raw === name).sort((a, b) => b.id - a.id)[0];
           done = !!n && await setMember(A.teamId(), n.id, 'admin') !== false;
         }
         query = ''; close();
@@ -512,18 +513,18 @@
   // 한 사람: 창(휴대폰)과 오른쪽 칸(넓은 화면, 43-adm-people.js)이 같이 써요
   function staffMenu(s) {
     const self = me() && s.id === me().id, admin = !!s.is_admin, v2 = !!(A.features && A.features.v2db);
-    const head = `<div class="me-card">${A.avatar(s, 'me-av lg')}<div><b>${esc(s.name)}</b><span class="ad-tags">${stTags(s) || '<span class="tag soft">직원</span>'}</span></div></div>`;
+    const head = `<div class="me-card">${A.avatar(s, 'me-av lg')}<div><b>${A.nm(s.name)}</b><span class="ad-tags">${stTags(s) || '<span class="tag soft">직원</span>'}</span></div></div>`;
     const row = (k, t, d) => mrow(`data-act="${k}"`, t, d), noPin = s.has_pin === false;
     // PIN 은 한 줄만: v2 DB 가 있으면 임시 PIN(본인이 다음 로그인 때 바꿈), 없으면 관리자가 직접 정하기
     const pinRow = v2 ? row('temp', noPin ? 'PIN 만들기' : 'PIN 초기화')
       : row('pin', noPin ? 'PIN 만들기' : 'PIN 다시 정하기');
     const body = `<div class="menu-list">${row('person', `${admYM ? +admYM.slice(5) + '월 ' : ''}제출 내용`)}
       ${s.locked ? row('unlock', '잠금 풀기') : ''}
-      ${self ? '' : pinRow}
+      ${self ? '' : pinRow}${!self && A.isSuper() && firstOf(s) ? row('merge', '같은 사람 계정 합치기') : ''}
       ${row('rename', '이름 바꾸기')}${row('ig', '인스타그램', '손님 출근표에 공개')}
       ${A.teamsLive ? (A.isSuper() ? row('teams', '팀과 관리자') : '') : self ? '' : row('role', admin ? '직원으로 바꾸기' : '관리자로 바꾸기')}</div>
       ${self ? '<p class="sheet-p">내 PIN은 내 정보에서 바꿀 수 있어요.</p>' : ''}`;
-    const actions = self ? [] : A.teamsLive && !A.isSuper() ? (roleTag(s) ? [] : [{ label: '팀에서 빼기', kind: 'danger', onClick: c => { c(); leave(s); } }]) : [{ label: '직원 삭제', kind: 'danger', onClick: c => { c(); del(s); } }];
+    const actions = self ? [] : A.teamsLive && !A.isSuper() ? (roleTag(s) ? [] : [{ label: '팀에서 빼기', kind: 'danger', onClick: c => { c(); leave(s); } }]) : A.teamsLive ? [{ label: '퇴사 처리', kind: 'danger', onClick: c => { c(); quit(s); } }] : [{ label: '직원 삭제', kind: 'danger', onClick: c => { c(); del(s); } }];
     return { title: `${s.name}님`, html: head + body, actions };
   }
   function openStaff(s, staff) {
@@ -535,12 +536,18 @@
     const sid = Number(s.id), aid = me().id;
     if (k === 'person') { tool('person:' + s.id, admYM); return; }
     if (k === 'unlock') { unlock(s); return; }
+    if (k === 'merge') { merge(s); return; }
     if (k === 'teams') { openTeams(s); return; }
     if (k === 'rename') {
-      const nm = await A.prompt({ title: '이름 바꾸기', label: '새 이름', value: s.name, maxlength: 30,
-        validate: v => !v ? '이름을 입력해 주세요' : v !== s.name && staff.some(x => x.name === v) ? '이미 있는 이름이에요' : '' });
-      if (nm === null || nm === s.name) return;
-      if (await A.api.rpc('admin_rename_staff', { p_admin_id: aid, p_target_id: sid, p_name: nm }) === false) return;
+      const nm = await A.prompt({ title: '이름 바꾸기', label: '새 이름', value: s.raw ?? s.name, maxlength: 30, validate: v => v ? '' : '이름을 입력해 주세요' });
+      if (nm === null || nm === (s.raw ?? s.name)) return;
+      const args = { p_admin_id: aid, p_target_id: sid, p_name: nm }, first = await A.api.direct('admin_rename_same', { ...args, p_pin: me().pin });
+      if (first.error && first.error.code === 'PGRST202') { if (await A.api.rpc('admin_rename_staff', args) === false) return; }   // 같은 이름 받기 SQL 이 아직 없는 DB
+      else if (first.error) { A.toast(first.text, true); return; }
+      else if (first.data === false) {
+        if (!await A.confirm({ title: '같은 이름이 있어요', text: `${nm}${A.ro(nm)} 바꿀까요?`, ok: '바꾸기' })) return;
+        if (await A.api.rpc('admin_rename_same', { ...args, p_same: true }) === false) return;
+      }
       if (s.id === aid) A.auth.update({ name: nm });
       await after('이름을 바꿨어요');
     } else if (k === 'ig') {
@@ -569,28 +576,63 @@
     }
   }
   // ── 팀 (종합 관리자): 사람마다 팀별 역할, 팀 정보 · 주소 ──
-  const setMember = (team, id, role) => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: team, p_target_id: Number(id), p_role: role });
+  // keep: 뺄 때 오늘 근무는 남기기
+  const setMember = (team, id, role, keep) => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: team, p_target_id: Number(id), p_role: role, ...(keep ? { p_keep_today: true } : {}) });
+  const OUT = '내일부터의 근무는 빈 자리가 돼요.\n다른 팀이 없으면 로그인도 막혀요.';
+  // 오늘과 그 뒤의 근무 수. team 을 주면 그 팀 매장만. bad: 못 읽음
+  async function ahead(s, team) {
+    const today = A.today(), r = await Promise.all(['shift_view', 'night_member_view'].map(v => A.supa.from(v).select('work_date,workplace').eq('staff_id', Number(s.id)).gte('work_date', today).order('work_date')));
+    const bad = r.some(x => x.error), l = r.flatMap(x => x.data || []).filter(x => !team || A.teamOf(x.workplace) === team), n = l.filter(x => x.work_date > today).length;
+    return { bad, n, now: bad || l.length > n };
+  }
+  // 빼기와 퇴사 처리의 창. 오늘 근무가 있을 때만 남길지 물어요. run(keep) 이 false 면 창을 그대로 둬요
+  function askOut({ title, lines, now, ok, run, extra = { label: '취소' } }) {
+    let keep = true, busy = false;
+    A.sheet({ title, html: `<p class="sheet-p">${lines.filter(Boolean).join('<br>')}</p>${now ? '<div class="tm-r"><b>오늘 근무</b><div class="seg" role="group" aria-label="오늘 근무"><button type="button" data-keep="1">남기기</button><button type="button" data-keep="0">비우기</button></div></div>' : ''}`,
+      onOpen: el => { const bs = el.querySelectorAll('[data-keep]'), paint = () => bs.forEach(b => { const on = (b.dataset.keep === '1') === keep; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); bs.forEach(b => b.onclick = () => { keep = b.dataset.keep === '1'; paint(); }); paint(); },
+      actions: [extra, { label: ok, kind: 'danger', onClick: async close => { if (busy) return; busy = true; const r = await run(keep); busy = false; if (r !== false) close(); } }] });
+  }
   async function leave(s) {
-    if (!await A.confirm({ title: `${s.name}님을 팀에서 뺄까요?`, text: '오늘부터의 근무는 빈 자리가 돼요.', ok: '빼기', danger: true })) return;
-    if (await setMember(A.teamId(), s.id, 'none') === false) return;
-    await after(`${s.name}님을 팀에서 뺐어요`);
+    const team = A.teamId(), a = await ahead(s, team);
+    askOut({ title: `${s.name}님을 팀에서 뺄까요?`, lines: [a.bad ? '앞으로의 근무가 비어요.' : a.n ? `내일부터의 근무 ${a.n}개가 비어요.` : '', '다른 팀이 없으면 로그인도 막혀요.'], now: a.now, ok: '빼기',
+      run: async keep => { if (await setMember(team, s.id, 'none', keep) === false) return false; after(`${s.name}님을 팀에서 뺐어요`); } });
+  }
+  // 퇴사 처리: 모든 팀에서 빼고 로그인을 막아요. 지난 근무는 남고, 다시 넣으면 예전 PIN 과 메이트유로 들어와요 (supabase-v2-leave.sql)
+  async function quit(s) {
+    if (s.is_admin) { A.toast('종합 관리자 권한을 먼저 내려 주세요', true); return; }
+    const any = v => A.supa.from(v).select('id').eq('staff_id', Number(s.id)).limit(1), [a, ...h] = await Promise.all([ahead(s), any('shift_view'), any('night_member_view')]);
+    const run = async keep => { if (await A.api.rpc('admin_leave_staff', { p_admin_id: me().id, p_target_id: Number(s.id), p_keep_today: keep }) === false) return false; after(`${s.name}님을 퇴사 처리했어요`); };
+    // 근무가 한 번도 없는 계정은 잘못 만든 것일 때가 많아요. 퇴사 처리하면 그 메이트유가 막혀서 본인의 원래 계정에도 못 이어요
+    if (h.every(x => !x.error && !(x.data || []).length)) { askOut({ title: `${s.name}님은 근무 기록이 없어요`, lines: ['잘못 만든 계정이면 지워 주세요.', '퇴사 처리하면 이 메이트유로 다시 가입할 수 없어요.'], ok: '퇴사 처리', run, extra: { label: '계정 지우기', kind: 'danger', onClick: c => { c(); del(s); } } }); return; }
+    askOut({ title: `${s.name}님을 퇴사 처리할까요?`, lines: [a.bad ? '앞으로의 근무가 비고 로그인이 막혀요.' : a.n ? `내일부터의 근무 ${a.n}개가 비고 로그인이 막혀요.` : '로그인이 막혀요.', '지난 근무는 남고, 다시 넣을 수 있어요.'], now: a.now, ok: '퇴사 처리', run });
+  }
+  // 퇴사한 사람. from: 예전에 있던 팀 번호들
+  function openGone(s, from) {
+    A.sheet({ title: `${s.name}님`, html: `<p class="sheet-p">${from.map(t => esc((A.teamRow(t) || {}).name || '')).filter(Boolean).join(', ') || '팀 없음'}</p>${firstOf(s) ? `<div class="menu-list"><button class="menu-row" data-merge>같은 사람 계정 합치기${I.chev}</button></div>` : ''}`,
+      onOpen: (el, close) => { const b = el.querySelector('[data-merge]'); if (b) b.onclick = () => { close(); merge(s); }; },
+      actions: [{ label: '계정 지우기', kind: 'danger', onClick: c => { c(); del(s); } }, { label: '다시 넣기', kind: 'primary', onClick: c => { c(); rejoin(s, from); } }] });
+  }
+  async function rejoin(s, from) {
+    if (from.length !== 1) { openTeams(s, Object.fromEntries(from.map(t => [t, 'staff']))); return; }
+    if (await setMember(from[0], s.id, 'staff') === false) return;
+    await after(`${s.name}님을 다시 넣었어요`);
   }
   // 한 사람의 팀별 역할을 한 번에. 팀이나 역할이 바뀌어도 PIN, 로그인, 메이트유 연결은 그대로예요 (사장님 2026-12-31). 묻는 것은 팀에서 뺄 때뿐
   async function applyRoles(s, want, msg = `${s.name}님의 팀을 바꿨어요`) {
     const now = Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])), diff = Object.keys(want).map(Number).filter(t => want[t] !== now[t]);
     if (!diff.length) return null;
     const gone = diff.filter(t => want[t] === 'none'), joins = diff.filter(t => now[t] === 'none');
-    if (gone.length && !await A.confirm({ title: `${s.name}님의 팀을 바꿀까요?`, text: '빠지는 팀의 오늘부터 근무는 빈 자리가 돼요.', ok: '바꾸기', danger: true })) return false;
+    if (gone.length && !await A.confirm({ title: `${s.name}님의 팀을 바꿀까요?`, text: '빠지는 팀의 내일부터 근무는 빈 자리가 돼요.', ok: '바꾸기', danger: true })) return false;
     for (const t of [...joins, ...diff.filter(x => !joins.includes(x) && !gone.includes(x)), ...gone]) {   // 넣기부터: 빼는 순간 팀이 없어지지 않게
-      if (await setMember(t, s.id, want[t]) === false) { await after(null); return false; }
+      if (await setMember(t, s.id, want[t], want[t] === 'none') === false) { await after(null); return false; }
     }
     await after(msg);
     return true;
   }
-  function openTeams(s) {
-    const self = me() && s.id === me().id, want = Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])); let sup = !!s.is_admin, busy = false;
+  function openTeams(s, pre) {
+    const self = me() && s.id === me().id, want = { ...Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])), ...pre }; let sup = !!s.is_admin, busy = false;
     const R = [['none', '없음'], ['staff', '직원'], ['admin', '관리자']];
-    A.sheet({ title: `${s.name}님`, html: `${A.teams().map(t => `<div class="tm-r"><b>${esc(t.name)}</b><div class="seg" role="group" aria-label="${esc(t.name)}">${R.map(([k, l]) => `<button type="button" data-t="${t.id}" data-r="${k}">${l}</button>`).join('')}</div></div>`).join('')}
+    A.sheet({ title: `${s.name}님`, html: `${A.teams().map(t => `<div class="tm-r"><b>${A.nm(t.name)}</b><div class="seg" role="group" aria-label="${esc(t.name)}">${R.map(([k, l]) => `<button type="button" data-t="${t.id}" data-r="${k}">${l}</button>`).join('')}</div></div>`).join('')}
       ${self ? '' : '<div class="tm-r"><b>종합 관리자</b><div class="seg" role="group" aria-label="종합 관리자"><button type="button" data-s="0">아니요</button><button type="button" data-s="1">예</button></div></div>'}`,
       onOpen: el => {
         const paint = () => { el.querySelectorAll('[data-r]').forEach(b => { const on = want[b.dataset.t] === b.dataset.r; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); el.querySelectorAll('[data-s]').forEach(b => { const on = (b.dataset.s === '1') === sup; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); };
@@ -599,7 +641,14 @@
       actions: [{ label: '취소' }, { label: '저장', kind: 'primary', onClick: async close => {
         if (busy) return; busy = true;
         try {
-          const turned = sup !== !!s.is_admin;
+          const turned = sup !== !!s.is_admin, none = !Object.values(want).some(r => r !== 'none');
+          if (none && !sup) {                                                  // 팀이 하나도 안 남으면 퇴사 처리와 같아요
+            if (s.is_admin || s.left) { A.toast('팀을 하나는 골라 주세요', true); return; }
+            close(); if (A.teams().some(t => A.store.roleIn(s, t.id))) await quit(s); return;
+          }
+          if (turned && !sup) {                                                // 내리기 전에 팀부터. 팀이 없으면 내리는 순간 로그인이 막혀요
+            for (const t of Object.keys(want)) if (want[t] !== 'none' && !A.store.roleIn(s, +t) && await setMember(+t, s.id, want[t]) === false) return;
+          }
           if (turned) {
             if (!await A.confirm({ title: sup ? `${s.name}님을 종합 관리자로 할까요?` : `${s.name}님을 종합 관리자에서 뺄까요?`, text: sup ? '모든 팀을 보고 바꿀 수 있게 돼요.' : '', ok: sup ? '종합 관리자로' : '빼기' })) return;
             if (await A.api.rpc('admin_set_role', { p_admin_id: me().id, p_target_id: Number(s.id), p_is_admin: sup }) === false) return;
@@ -622,7 +671,7 @@
       } }] });
   }
   // 스스로 가입해 팀을 기다리는 사람: 이름만 보여요
-  const waitSec = list => list.length ? `<section class="sec ad-sec" id="adWait"><div class="sec-h"><h2>팀 없음</h2><span class="aside">${list.length}명</span></div>${list.map(s => `<div class="lrow ad-st"><span class="ad-main">${A.avatar(s.name)}<span class="lt">${esc(s.name)}</span></span><button class="btn sm hit" data-join="${s.id}" aria-label="${esc(s.name)}님을 팀에 넣기">넣기</button></div>`).join('')}</section>` : '';
+  const waitSec = list => list.length ? `<section class="sec ad-sec" id="adWait"><div class="sec-h"><h2>팀 없음</h2><span class="aside">${list.length}명</span></div>${list.map(s => `<div class="lrow ad-st"><span class="ad-main">${A.avatar(s.name)}<span class="lt">${A.nm(s.name)}</span></span><button class="btn sm hit" data-join="${s.id}" aria-label="${esc(s.name)}님을 팀에 넣기">넣기</button></div>`).join('')}</section>` : '';
   function bindWait(el, list) {
     el.querySelectorAll('[data-join]').forEach(b => b.onclick = () => withBusy(b, async () => {
       const s = list.find(x => String(x.id) === b.dataset.join);
@@ -647,13 +696,30 @@
         close(); await after('팀을 고쳤어요');
       } }] });
   }
+  // 지우면 무엇이 없어지는지 먼저 세어 보여요. 같은 이름의 먼저 있던 사람이 있으면 (실수로 만든 새 계정) 근무를 옮기고 지울 수 있어요
   async function del(s) {
-    if (!await A.confirm({ title: `${s.name}님을 삭제할까요?`, text: '배정된 근무는 빈 자리가 돼요. 되돌릴 수 없어요.', ok: '삭제', danger: true })) return;
-    if (await A.api.rpc('admin_delete_staff', { p_admin_id: me().id, p_target_id: Number(s.id) }) === false) return;
-    await after(`${s.name}님을 삭제했어요`);
+    const id = Number(s.id), n = v => A.supa.from(v).select('*', { count: 'exact', head: true }).eq('staff_id', id).then(r => r.error ? 0 : r.count, () => 0);
+    const [d, k, h] = await Promise.all([n('shift_view'), n('night_member_view'), n('submission_answer_view')]), to = firstOf(s), has = [d ? `근무 ${d}개` : '', k ? `야간 ${k}개` : '', h ? `희망 ${h}개` : ''].filter(Boolean).join(', ');
+    // 근무 기록이 있으면 서버가 지우지 않아요 (supabase-v2-leave.sql). 같은 이름의 먼저 있던 사람이 있으면 옮기고 지울 수 있어요
+    if (A.teamsLive && (d || k)) {
+      if (!to) { A.toast(`${has}가 있어 지울 수 없어요`, true); return; }
+      A.sheet({ title: `${s.name}님 계정을 지울까요?`, html: `<p class="sheet-p">${esc(has)}가 있어요.</p><div class="menu-list"><button class="menu-row" data-merge>${A.esc(to.name)}님에게 옮기고 지우기${I.chev}</button></div>`, actions: [{ label: '취소' }],
+        onOpen: (el, close) => { el.querySelector('[data-merge]').onclick = () => { close(); merge(s, to); }; } });
+      return;
+    }
+    if (!await A.confirm(A.teamsLive ? { title: `${s.name}님 계정을 지울까요?`, text: `${h ? `희망 ${h}개도 지워져요. ` : ''}되돌릴 수 없어요.`, ok: '지우기', danger: true } : { title: `${s.name}님을 삭제할까요?`, text: '배정된 근무는 빈 자리가 돼요. 되돌릴 수 없어요.', ok: '삭제', danger: true })) return;
+    if (await A.api.rpc('admin_delete_staff', { p_admin_id: me().id, p_target_id: id }) === false) return;
+    await after(`${s.name}님을 ${A.teamsLive ? '지웠어요' : '삭제했어요'}`);
+  }
+  // 실수로 하나 더 만든 계정: 근무와 희망을 같은 이름의 먼저 있던 사람에게 옮기고 지워요. 먼저 있던 사람이 퇴사했으면 다시 들어와요
+  const firstOf = s => A.store.isTwin(s.id) ? [...A.store.everyone(), ...A.store.gone()].filter(x => x.raw === s.raw && Number(x.id) < Number(s.id)).sort((a, b) => a.id - b.id)[0] : null;
+  async function merge(s, to = firstOf(s)) {
+    if (!to || !await A.confirm({ title: '같은 사람인가요?', text: `${s.name}님의 근무와 희망을 ${to.name}님에게 옮기고 계정을 지워요.\n겹치는 날은 지난 것도 근무는 빈 자리가 되고 야간은 지워져요.`, ok: '옮기고 지우기', danger: true })) return;
+    const r = await A.api.rpc('admin_merge_staff', { p_admin_id: me().id, p_target_id: Number(s.id), p_to_id: Number(to.id) }); if (r === false) return;
+    await after(`근무 ${r && r.n || 0}개를 옮겼어요${r && r.left ? `. 겹친 ${r.left}개는 옮기지 않았어요` : ''}`);
   }
   async function bulkPin() {
-    const np = await A.prompt({ title: '임시 PIN 한 번에 정하기', text: 'PIN 없는 직원 모두에게 같은 PIN이 적용돼요.', label: '임시 PIN (숫자 6자리)', inputmode: 'numeric', maxlength: 6, validate: pinCheck, ok: '정하기' });
+    const np = await A.prompt({ title: '임시 PIN 한 번에 정하기', text: 'PIN도 메이트유도 없는 직원에게 같은 PIN이 적용돼요.', label: '임시 PIN (숫자 6자리)', inputmode: 'numeric', maxlength: 6, validate: pinCheck, ok: '정하기' });
     if (np === null) return;
     const n = await A.api.rpc('admin_set_default_pin', { p_admin_id: me().id, p_new_pin: np });
     if (n === false) return;
@@ -662,7 +728,7 @@
 
   // 화면은 40-adm.js 부터가 그려요. 여기는 창과 쓰기만
   A.adminActs = {
-    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, del, setMember, applyRoles, act, need, roleTag, after, withBusy, v2db,
+    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, OUT, openGone, rejoin, del, setMember, applyRoles, act, need, roleTag, after, withBusy, v2db,
     setMonth: ym => { admYM = ym; },
   };
 }

@@ -50,7 +50,7 @@
     days.forEach(ds => WPS().forEach(wp => A.store.day(ds, wp).shifts.forEach(s => { if (s.staffId != null) (asn[s.staffId] = asn[s.staffId] || {})[ds] = wp; })));
     const pref = dayPrefs(ans);
     const opts = (cur, ds) => `<option value="">-</option>${WPS().map(w => { const off = w !== cur && A.store.day(ds, w).rest; return `<option value="${A.esc(w)}"${w === cur ? ' selected' : ''}${off ? ' disabled' : ''}>${A.esc(w)}${off ? ' 휴무' : ''}</option>`; }).join('')}`;
-    const rows = staff.map(s => `<tr><th class="tl-nc" scope="row">${A.esc(s.name)}</th>${days.map(ds => {
+    const rows = staff.map(s => `<tr><th class="tl-nc" scope="row">${A.nm(s.name)}</th>${days.map(ds => {
       const cur = (asn[s.id] || {})[ds] || '', p = (pref[s.id] || {})[ds] || '';
       return `<td class="bx-c${p ? ' pf-' + PK(p) : ''}"><select class="bx-sel${cur ? ' as-' + A.themeKey(cur) : ''}" data-sid="${s.id}" data-d="${ds}" data-cur="${cur}" aria-label="${A.esc(s.name)} ${A.fmtShort(ds)}">${opts(cur, ds)}</select></td>`;
     }).join('')}</tr>`).join('');
@@ -83,7 +83,7 @@
     const rows = A.store.staff().filter(s => answered.has(s.id));
     if (!rows.length) { t.body.innerHTML = none('제출한 사람이 없어요'); return; }
     t.top.innerHTML = legend(prefLegend().slice(0, -1).map(([k, l]) => [k, l + (A.isHidden(l) ? ' 가림' : ''), SHORT(l)]));
-    t.body.innerHTML = `<table class="tl-mx mx">${headRow(days)}<tbody>${rows.map(s => `<tr><th class="tl-nc" scope="row">${A.esc(s.name)}</th>${days.map(ds => {
+    t.body.innerHTML = `<table class="tl-mx mx">${headRow(days)}<tbody>${rows.map(s => `<tr><th class="tl-nc" scope="row">${A.nm(s.name)}</th>${days.map(ds => {
       const c = (pref[s.id] || {})[ds] || '', show = c && c !== '출근불가능';
       return `<td class="mx-c${show ? ' pf-' + PK(c) : ''}"${show ? ` title="${A.esc(c)}"` : ''}>${show ? A.esc(SHORT(c)) : ''}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
@@ -137,7 +137,7 @@
     if (!rows.length) { t.body.innerHTML = none('배정된 근무가 없어요'); return; }
     t.body.innerHTML = `<div class="tl-list">${rows.map(r => {
       const bd = [...WPS(), '야간'].filter(k => r.by[k]).map(k => `${k} ${r.by[k].size}`).join(' · ');
-      return `<div class="lrow">${A.avatar(r.name)}<span class="lm"><span class="lt">${A.esc(r.name)}</span>${bd ? `<span class="ls">${A.esc(bd)}</span>` : ''}</span><span class="la"><b class="tl-n">${r.dates.size}일</b></span></div>`;
+      return `<div class="lrow">${A.avatar(r.name)}<span class="lm"><span class="lt">${A.nm(r.name)}</span>${bd ? `<span class="ls">${A.esc(bd)}</span>` : ''}</span><span class="la"><b class="tl-n">${r.dates.size}일</b></span></div>`;
     }).join('')}</div>`;
   }
 
@@ -154,7 +154,7 @@
     if (!list.length) { t.body.innerHTML = none('이 달 야간 영업이 없어요'); return; }
     t.body.innerHTML = `<div class="tl-list">${list.map(n => {
       const mem = n.members.length ? n.members.map(x => x.short ? '<span class="tag red">부족</span>'
-        : `<span class="ng-nm">${A.esc(x.name)}${x.guest ? '<small>게스트</small>' : ''}</span>`).join('') : '<span class="ng-no">멤버 미정</span>';
+        : `<span class="ng-nm">${A.nm(x.name)}${x.guest ? '<small>게스트</small>' : ''}</span>`).join('') : '<span class="ng-no">멤버 미정</span>';
       return `<div class="ng"><div class="ng-h">${A.storeTag(n.wp)}<b class="${dowCls(n.ds)}">${A.esc(A.fmtShort(n.ds))}</b></div>${n.hours ? `<p class="ng-hrs">${A.esc(n.hours)}</p>` : ''}<div class="ng-names">${mem}</div></div>`;
     }).join('')}</div>`;
   }
@@ -204,7 +204,7 @@
       const q = el.querySelector('[data-hq]').value.trim().toLowerCase(), box = el.querySelector('.hp-res');
       if (!q) { box.innerHTML = ''; return; }
       const hits = A.store.staff().filter(x => String(x.name || '').toLowerCase().includes(q) && !(placed[x.id] && placed[x.id].has(wp))).slice(0, 10);
-      box.innerHTML = hits.length ? hits.map(x => `<div class="lrow">${A.avatar(x.name, 'av', avUrl(x))}<span class="lm"><span class="lt">${A.esc(x.name)}</span></span><span class="la"><button class="btn sm" data-add="${x.id}">넣기</button></span></div>`).join('')
+      box.innerHTML = hits.length ? hits.map(x => `<div class="lrow">${A.avatar(x.name, 'av', avUrl(x))}<span class="lm"><span class="lt">${A.nm(x.name)}</span></span><span class="la"><button class="btn sm" data-add="${x.id}">넣기</button></span></div>`).join('')
         : '<p class="tl-none">검색 결과가 없어요</p>';
       box.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
         if (busy) return;
@@ -232,7 +232,7 @@
       });
       cands.sort((x, y) => ((x.any ? 1 : 0) - (y.any ? 1 : 0)) || coll.compare(x.name || '', y.name || ''));
       const av = id => avUrl(A.store.staff().find(v => String(v.id) === String(id)));
-      list.innerHTML = cands.length ? `<div class="pick-list">${cands.map(c => `<label class="lrow hp-row"><input type="checkbox" value="${c.id}"${was.has(String(c.id)) ? ' checked' : ''}>${A.avatar(c.name, 'av', av(c.id))}<span class="lm"><span class="lt">${A.esc(c.name)}</span></span>${c.any ? '<span class="tag soft">상관없음</span>' : ''}</label>`).join('')}</div>`
+      list.innerHTML = cands.length ? `<div class="pick-list">${cands.map(c => `<label class="lrow hp-row"><input type="checkbox" value="${c.id}"${was.has(String(c.id)) ? ' checked' : ''}>${A.avatar(c.name, 'av', av(c.id))}<span class="lm"><span class="lt">${A.nm(c.name)}</span></span>${c.any ? '<span class="tag soft">상관없음</span>' : ''}</label>`).join('')}</div>`
         : `<p class="tl-none">${A.esc(wp)}${A.josa(wp, '을', '를')} 고른 사람이 없어요</p>`;
       drawSearch();
     };

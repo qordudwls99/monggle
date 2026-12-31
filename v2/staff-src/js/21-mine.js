@@ -53,8 +53,8 @@
   function withHtml(e, d) {
     if (!d) return '';
     const myId = me() && me().id;
-    const day = d.shifts.filter(x => x.staffId !== myId).map(x => x.name);
-    const night = d.night ? d.night.members.filter(x => !x.short && x.staffId !== myId).map(x => x.name) : [];
+    const day = d.shifts.filter(x => x.staffId !== myId).map(A.cellText);
+    const night = d.night ? d.night.members.filter(x => !x.short && x.staffId !== myId).map(A.cellText) : [];
     const line = (k, l) => l.length ? `<div class="mn-with"><span>${k}</span>${esc(l.join(', '))}</div>` : '';
     return line(e.night ? '주간' : '함께 근무', day) + (e.night ? line('야간', night) : '')
       || `<div class="mn-with"><span>함께 근무</span>없음</div>`;
