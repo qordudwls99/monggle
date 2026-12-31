@@ -6708,27 +6708,35 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     }
   }
   // ── 팀 (종합 관리자): 사람마다 팀별 역할, 팀 정보 · 주소 ──
-  const setMember = (team, id, role) => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: team, p_target_id: Number(id), p_role: role });
-  const OUT = '오늘부터의 근무는 빈 자리가 돼요.\n다른 팀이 없으면 로그인도 막혀요.';
+  // keep: 뺄 때 오늘 근무는 남기기
+  const setMember = (team, id, role, keep) => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: team, p_target_id: Number(id), p_role: role, ...(keep ? { p_keep_today: true } : {}) });
+  const OUT = '내일부터의 근무는 빈 자리가 돼요.\n다른 팀이 없으면 로그인도 막혀요.';
+  // 오늘과 그 뒤의 근무 수. team 을 주면 그 팀 매장만. bad: 못 읽음
+  async function ahead(s, team) {
+    const today = A.today(), r = await Promise.all(['shift_view', 'night_member_view'].map(v => A.supa.from(v).select('work_date,workplace').eq('staff_id', Number(s.id)).gte('work_date', today).order('work_date')));
+    const bad = r.some(x => x.error), l = r.flatMap(x => x.data || []).filter(x => !team || A.teamOf(x.workplace) === team), n = l.filter(x => x.work_date > today).length;
+    return { bad, n, now: bad || l.length > n };
+  }
+  // 빼기와 퇴사 처리의 창. 오늘 근무가 있을 때만 남길지 물어요. run(keep) 이 false 면 창을 그대로 둬요
+  function askOut({ title, lines, now, ok, run, extra = { label: '취소' } }) {
+    let keep = true, busy = false;
+    A.sheet({ title, html: `<p class="sheet-p">${lines.filter(Boolean).join('<br>')}</p>${now ? '<div class="tm-r"><b>오늘 근무</b><div class="seg" role="group" aria-label="오늘 근무"><button type="button" data-keep="1">남기기</button><button type="button" data-keep="0">비우기</button></div></div>' : ''}`,
+      onOpen: el => { const bs = el.querySelectorAll('[data-keep]'), paint = () => bs.forEach(b => { const on = (b.dataset.keep === '1') === keep; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); bs.forEach(b => b.onclick = () => { keep = b.dataset.keep === '1'; paint(); }); paint(); },
+      actions: [extra, { label: ok, kind: 'danger', onClick: async close => { if (busy) return; busy = true; const r = await run(keep); busy = false; if (r !== false) close(); } }] });
+  }
   async function leave(s) {
-    if (!await A.confirm({ title: `${s.name}님을 팀에서 뺄까요?`, text: OUT, ok: '빼기', danger: true })) return;
-    if (await setMember(A.teamId(), s.id, 'none') === false) return;
-    await after(`${s.name}님을 팀에서 뺐어요`);
+    const team = A.teamId(), a = await ahead(s, team);
+    askOut({ title: `${s.name}님을 팀에서 뺄까요?`, lines: [a.bad ? '앞으로의 근무가 비어요.' : a.n ? `내일부터의 근무 ${a.n}개가 비어요.` : '', '다른 팀이 없으면 로그인도 막혀요.'], now: a.now, ok: '빼기',
+      run: async keep => { if (await setMember(team, s.id, 'none', keep) === false) return false; after(`${s.name}님을 팀에서 뺐어요`); } });
   }
   // 퇴사 처리: 모든 팀에서 빼고 로그인을 막아요. 지난 근무는 남고, 다시 넣으면 예전 PIN 과 메이트유로 들어와요 (supabase-v2-leave.sql)
   async function quit(s) {
     if (s.is_admin) { A.toast('종합 관리자 권한을 먼저 내려 주세요', true); return; }
-    const today = A.today(), get = v => A.supa.from(v).select('work_date').eq('staff_id', Number(s.id)).gte('work_date', today).order('work_date'), r = await Promise.all([get('shift_view'), get('night_member_view')]);
-    const bad = r.some(x => x.error), l = r.flatMap(x => x.data || []), n = l.filter(x => x.work_date > today).length, now = bad || l.length > n; let keep = true, busy = false;
-    A.sheet({ title: `${s.name}님을 퇴사 처리할까요?`,
-      html: `<p class="sheet-p">${bad ? '앞으로의 근무가 비고 로그인이 막혀요.' : n ? `내일부터의 근무 ${n}개가 비고 로그인이 막혀요.` : '로그인이 막혀요.'}<br>지난 근무는 남고, 다시 넣을 수 있어요.</p>${now ? '<div class="tm-r"><b>오늘 근무</b><div class="seg" role="group" aria-label="오늘 근무"><button type="button" data-keep="1">남기기</button><button type="button" data-keep="0">비우기</button></div></div>' : ''}`,
-      onOpen: el => { const bs = el.querySelectorAll('[data-keep]'), paint = () => bs.forEach(b => { const on = (b.dataset.keep === '1') === keep; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); bs.forEach(b => b.onclick = () => { keep = b.dataset.keep === '1'; paint(); }); paint(); },
-      actions: [{ label: '취소' }, { label: '퇴사 처리', kind: 'danger', onClick: async close => {
-        if (busy) return; busy = true;
-        const ok = await A.api.rpc('admin_leave_staff', { p_admin_id: me().id, p_target_id: Number(s.id), p_keep_today: keep }) !== false; busy = false;
-        if (!ok) return;
-        close(); await after(`${s.name}님을 퇴사 처리했어요`);
-      } }] });
+    const any = v => A.supa.from(v).select('id').eq('staff_id', Number(s.id)).limit(1), [a, ...h] = await Promise.all([ahead(s), any('shift_view'), any('night_member_view')]);
+    const run = async keep => { if (await A.api.rpc('admin_leave_staff', { p_admin_id: me().id, p_target_id: Number(s.id), p_keep_today: keep }) === false) return false; after(`${s.name}님을 퇴사 처리했어요`); };
+    // 근무가 한 번도 없는 계정은 잘못 만든 것일 때가 많아요. 퇴사 처리하면 그 메이트유가 막혀서 본인의 원래 계정에도 못 이어요
+    if (h.every(x => !x.error && !(x.data || []).length)) { askOut({ title: `${s.name}님은 근무 기록이 없어요`, lines: ['잘못 만든 계정이면 지워 주세요.', '퇴사 처리하면 이 메이트유로 다시 가입할 수 없어요.'], ok: '퇴사 처리', run, extra: { label: '계정 지우기', kind: 'danger', onClick: c => { c(); del(s); } } }); return; }
+    askOut({ title: `${s.name}님을 퇴사 처리할까요?`, lines: [a.bad ? '앞으로의 근무가 비고 로그인이 막혀요.' : a.n ? `내일부터의 근무 ${a.n}개가 비고 로그인이 막혀요.` : '로그인이 막혀요.', '지난 근무는 남고, 다시 넣을 수 있어요.'], now: a.now, ok: '퇴사 처리', run });
   }
   // 퇴사한 사람. from: 예전에 있던 팀 번호들
   function openGone(s, from) {
@@ -6745,9 +6753,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const now = Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])), diff = Object.keys(want).map(Number).filter(t => want[t] !== now[t]);
     if (!diff.length) return null;
     const gone = diff.filter(t => want[t] === 'none'), joins = diff.filter(t => now[t] === 'none');
-    if (gone.length && !await A.confirm({ title: `${s.name}님의 팀을 바꿀까요?`, text: '빠지는 팀의 오늘부터 근무는 빈 자리가 돼요.', ok: '바꾸기', danger: true })) return false;
+    if (gone.length && !await A.confirm({ title: `${s.name}님의 팀을 바꿀까요?`, text: '빠지는 팀의 내일부터 근무는 빈 자리가 돼요.', ok: '바꾸기', danger: true })) return false;
     for (const t of [...joins, ...diff.filter(x => !joins.includes(x) && !gone.includes(x)), ...gone]) {   // 넣기부터: 빼는 순간 팀이 없어지지 않게
-      if (await setMember(t, s.id, want[t]) === false) { await after(null); return false; }
+      if (await setMember(t, s.id, want[t], want[t] === 'none') === false) { await after(null); return false; }
     }
     await after(msg);
     return true;
@@ -8719,7 +8727,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   async function bulk(k, l) {
     if (k === 'note') { notice(l); return; }
     if (k === 'unlock') { const x = l.filter(p => p.locked); if (!await A.confirm({ title: `${x.length}명의 잠금을 풀까요?`, ok: '잠금 풀기' })) return; await each(x, p => A.api.rpc('admin_unlock_staff', { p_admin_id: me().id, p_target_id: Number(p.id) }, { quiet: true })); return; }
-    if (k === 'out') { if (!await A.confirm({ title: `${l.length}명을 팀에서 뺄까요?`, text: X.OUT, ok: '빼기', danger: true })) return; await each(l, p => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: A.teamId(), p_target_id: Number(p.id), p_role: 'none' }, { quiet: true })); return; }
+    if (k === 'out') { if (!await A.confirm({ title: `${l.length}명을 팀에서 뺄까요?`, text: X.OUT, ok: '빼기', danger: true })) return; await each(l, p => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: A.teamId(), p_target_id: Number(p.id), p_role: 'none', p_keep_today: true }, { quiet: true })); return; }
     const ts = A.teams().filter(t => D.isAll() || t.id !== A.teamId());
     A.sheet({ title: '어느 팀에 넣을까요?', html: `<div class="menu-list">${ts.map(t => `<button class="menu-row" data-t="${t.id}">${esc(t.name)}${I.chev}</button>`).join('')}</div>`, onOpen: (el, close) => el.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => {
       close(); const t = ts.find(x => String(x.id) === b.dataset.t), x = l.filter(p => !A.store.roleIn(p, t.id)); if (!x.length) { A.toast('이미 모두 그 팀이에요'); return; }
