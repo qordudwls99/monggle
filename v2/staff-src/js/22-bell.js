@@ -116,7 +116,7 @@
       features.v2db ? fetchMine(s) : null,
     ]);
     if (apR && apR.error) A.toast('불러오지 못했어요. 당겨서 새로고침해 주세요', true);
-    const apps = (apR && apR.data || []).filter(a => A.canEdit(a.workplace)).map(a => ({ id: a.id, shiftId: a.shift_id, staffId: a.applicant_id, name: a.applicant_name || '', date: a.work_date, wp: a.workplace }));
+    const apps = (apR && apR.data || []).filter(a => A.canEdit(a.workplace)).map(a => ({ id: a.id, shiftId: a.shift_id, staffId: a.applicant_id, name: A.store.nameOf(a.applicant_id, a.applicant_name || ''), date: a.work_date, wp: a.workplace }));
     done = done.filter(x => A.canEdit(x.wp));                                // 관리하는 팀 것만
     open = open.filter(x => A.canEdit(x.wp) && new Date(x.date + 'T16:00:00') > Date.now());   // 마감(근무일 16:00) 지난 글은 게시판처럼 빼요
     data = { apps, open, done, ok: true };
@@ -124,20 +124,22 @@
     if (mine && !mine.error) personal = Array.isArray(mine.data) ? mine.data : [];
     lastFetch = Date.now();
   }
+  // 새 직원 알림: 글에는 이름만 있어서, 같은 이름이 있으면 여기서 구분 글을 붙여요
+  const bodyOf = n => { const id = n.link && n.link.staff_id, p = id && A.store.isTwin(id) && A.store.everyone().find(x => Number(x.id) === Number(id)); return p ? String(n.body).replace(`${p.raw}님`, `${p.name}님`) : n.body; };
   function bodyHtml() {
     const sn = seen(), admin = A.anyAdmin();
     const head = (t, n) => `<div class="bl-h">${t}${n ? ` <b>${n}</b>` : ''}</div>`;
     let html = '';
     if (features.v2db && personal.length) {
-      html += head('내 알림') + `<div class="noti-list">${personal.map(n => `<button class="noti${n.read_at ? '' : ' unread'}" data-p="${esc(n.id)}"><span class="noti-t">${esc(n.title || '')}</span>${n.body ? `<span class="noti-b">${esc(n.body)}</span>` : ''}<span class="noti-s">${esc(ago(n.created_at))}</span></button>`).join('')}</div>`;
+      html += head('내 알림') + `<div class="noti-list">${personal.map(n => `<button class="noti${n.read_at ? '' : ' unread'}" data-p="${esc(n.id)}"><span class="noti-t">${esc(n.title || '')}</span>${n.body ? `<span class="noti-b">${esc(bodyOf(n))}</span>` : ''}<span class="noti-s">${esc(ago(n.created_at))}</span></button>`).join('')}</div>`;
     }
     if (admin) {
       const { apps, open, done } = data;
       if (apps.length) html += head('빈 자리 신청', apps.length) + `<div class="noti-list">${apps.map(a => `<div class="noti bl-ap${sn.has('ap:' + a.id) ? '' : ' unread'}">
-          <span class="noti-t">${esc(a.name)}님 <small>${esc(when(a.date, a.wp))}</small></span>
+          <span class="noti-t">${A.esc(a.name)}님 <small>${esc(when(a.date, a.wp))}</small></span>
           <span class="bl-acts"><button class="btn sm ghost" data-rej="${a.id}">거절</button><button class="btn sm" data-ok="${a.id}">수락</button></span></div>`).join('')}</div>`;
-      if (open.length) html += head('대타 구하는 중', open.length) + `<div class="noti-list">${open.map(x => `<button class="noti${sn.has('sw:' + x.id) ? '' : ' unread'}" data-sw="${x.id}"><span class="noti-t">${esc(x.requesterName)}님 <small>${esc(when(x.date, x.wp))}</small></span>${x.reason ? `<span class="noti-b">${esc(x.reason)}</span>` : ''}<span class="noti-s">${esc(ago(x.createdAt))}</span></button>`).join('')}</div>`;
-      if (done.length) html += head('최근 정해진 대타') + `<div class="noti-list">${done.map(x => `<button class="noti" data-done="${x.id}"><span class="noti-t">${esc(x.requesterName)}님 대신 ${esc(x.takerName || '?')}님</span><span class="noti-s">${esc(when(x.date, x.wp))}</span></button>`).join('')}</div>`;
+      if (open.length) html += head('대타 구하는 중', open.length) + `<div class="noti-list">${open.map(x => `<button class="noti${sn.has('sw:' + x.id) ? '' : ' unread'}" data-sw="${x.id}"><span class="noti-t">${A.esc(x.requesterName)}님 <small>${esc(when(x.date, x.wp))}</small></span>${x.reason ? `<span class="noti-b">${esc(x.reason)}</span>` : ''}<span class="noti-s">${esc(ago(x.createdAt))}</span></button>`).join('')}</div>`;
+      if (done.length) html += head('최근 정해진 대타') + `<div class="noti-list">${done.map(x => `<button class="noti" data-done="${x.id}"><span class="noti-t">${A.esc(x.requesterName)}님 대신 ${esc(x.takerName || '?')}님</span><span class="noti-s">${esc(when(x.date, x.wp))}</span></button>`).join('')}</div>`;
     }
     return html || A.emptyBox('bell', '새 알림이 없어요');
   }

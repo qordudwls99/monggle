@@ -158,3 +158,31 @@ create function t_slot14(app boolean) returns void language sql security definer
 create function t_swap12(s bigint) returns void language sql security definer set search_path to 'public' as $$ update shifts set staff_id = s where work_date = '2027-01-12' and workplace = '메이드' $$;
 create function t_night22(s bigint) returns void language sql security definer set search_path to 'public' as $$ update night_members set staff_id = s where work_date = '2027-01-22' $$;
 insert into staff_sessions(token_hash, staff_id) values (_token_hash('tk_p8'), 8);
+
+-- 같은 이름 (supabase-v2-same-name.sql). 여러 문장을 차례로 부르고 답을 이어요. 오류는 !글
+create function t_steps(variadic q text[]) returns text language plpgsql security definer set search_path to 'public' as $$
+declare x text; v text; o text[] := '{}';
+begin
+  foreach x in array q loop
+    v := null; begin if x ~* '^ *select' then execute x into v; else execute x; end if; exception when others then v := '!' || sqlerrm; end;
+    o := o || coalesce(v, '');
+  end loop;
+  return array_to_string(o, ' | ');
+end $$;
+-- 본점팀에 PIN 쓰는 하나가 있고, 새 하나가 메이트유로 가입해 본점팀에 들어온 상태. pin 이 null 이면 먼저 있던 하나도 메이트유뿐이에요
+create function t_twin(pin text, wait boolean default false) returns text language plpgsql security definer set search_path to 'public' as $$
+declare a bigint; n record; h bigint := (select id from teams where is_home);
+begin
+  insert into staff(name, pin, created_at) values ('하나', pin, '2026-05-02 12:00+09') returning id into a; insert into team_members(team_id, staff_id) values (h, a);
+  insert into staff_sessions(token_hash, staff_id) values (_token_hash('tk_a'), a);
+  if pin is null then update staff set mateyou_member_id = '00000000-0000-0000-0000-0000000000aa', mateyou_pin_tag = _mateyou_pin_tag(null), mateyou_pp = true where id = a; end if;
+  select * into n from mateyou_join_same((select link from mateyou_signin(t_ticket('00000000-0000-0000-0000-0000000000bb'), repeat('ab', 32))), '하나', true);
+  insert into staff_sessions(token_hash, staff_id) values (_token_hash('tk_b'), n.id);
+  if not wait then insert into team_members(team_id, staff_id) values (h, n.id); update staff set waiting = false where id = n.id; end if;
+  return '';
+end $$;
+create function t_a() returns bigint language sql security definer as $$ select min(id) from public.staff where name = '하나' $$;
+create function t_b() returns bigint language sql security definer as $$ select max(id) from public.staff where name = '하나' $$;
+create function t_who(i bigint) returns text language sql security definer as $$ select case i when t_a() then '먼저' when t_b() then '새로' else coalesce(i::text, '없음') end $$;
+create function t_as(tk text, q text) returns text language plpgsql security definer set search_path to 'public' as $$ declare v text; o text := current_setting('request.headers', true); begin perform set_config('request.headers', case when tk is null then '{}' else json_build_object('x-moe-token', tk)::text end, true); execute q into v; perform set_config('request.headers', o, true); return v; end $$;
+

@@ -14,6 +14,10 @@
 
 begin;
 set local lock_timeout = '5s';
+-- 같은 이름이 생긴 뒤에는 넣지 않아요
+do $do$ begin
+  if exists (select 1 from public.staff group by name having count(*) > 1) then raise exception '같은 이름을 쓰는 직원이 있어 멈췄어요. 이 파일의 로그인 · PIN 정의는 이름이 하나뿐이던 때 것이에요 (supabase-v2-same-name.sql)'; end if;
+end $do$;
 do $do$ begin
   if to_regclass('public.stores') is null then raise exception 'supabase-v2-stores.sql 을 먼저 넣어 주세요'; end if;
   if to_regprocedure('public._open_until()') is null then raise exception 'supabase-v2-private-reads.sql 을 먼저 넣어 주세요'; end if;

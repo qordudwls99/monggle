@@ -13,6 +13,8 @@
     converting = true;
     try { return await convertRun(name); } finally { converting = false; }
   }
+  const pickSame = (g, list) => new Promise(done => { let id = null; A.sheet({ title: `어느 ${g}님인가요?`, html: `<div class="menu-list">${list.map(s => `<button class="lrow" data-id="${s.id}">${A.avatar(s)}<span class="lm"><span class="lt">${A.nm(s.name)}</span></span></button>`).join('')}</div>`,
+    actions: [{ label: '취소' }], onOpen: (el, close) => el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { id = b.dataset.id; close(); }), onClose: () => done(id) }); });
   async function convertRun(name) {
     const g = String(name || '').trim();
     if (!g) { A.toast('게스트 이름이 없어요', true); return false; }
@@ -29,11 +31,14 @@
     const nights = (nm.data || []).filter(r => r.staff_id == null && A.inCurrent(r.workplace));   // 게스트 표시를 꺼 둔 줄도 포함
     if (!shifts.length && !nights.length) { A.toast(`${g}님 이름으로 잡힌 게스트 근무가 없어요`, true); return false; }
 
-    let st = A.store.staff().find(s => s.name === g);
+    // 같은 이름이 둘 이상이면 누구인지 골라요
+    const same = A.store.staff().filter(s => s.raw === g);
+    let st = same[0];
+    if (same.length > 1) { const id = await pickSame(g, same); if (!id) return false; st = same.find(s => String(s.id) === id); }
     const what = [shifts.length ? `근무 ${shifts.length}개` : '', nights.length ? `야간 ${nights.length}개` : ''].filter(Boolean).join(', ');
     const ok = await A.confirm({
       title: '직원으로 바꾸기',
-      text: st ? `게스트로 등록된 ${what}를 직원 ${g}님에게 옮겨요.`
+      text: st ? `게스트로 등록된 ${what}를 직원 ${st.name}님에게 옮겨요.`
                : `${g}님을 직원으로 추가하고, 게스트로 등록된 ${what}를 옮겨요.`,
       ok: '바꾸기',
     });
@@ -50,7 +55,7 @@
       const r = await A.api.rpc('admin_add_staff', { p_admin_id: admin, p_name: g, p_new_pin: pin || '', p_is_admin: false, ...A.teamArg() });
       if (r === false) return false;
       await A.store.directory({ fresh: true });
-      st = A.store.staff().find(s => s.name === g);
+      st = A.store.staff().filter(s => s.raw === g).sort((a, b) => b.id - a.id)[0];
       if (!st) { A.toast('직원을 만들지 못했어요. 직원 목록을 확인해 주세요', true); return false; }
     }
     const sid = st.id;
@@ -81,7 +86,7 @@
       shiftFail ? `근무 ${shiftFail}개` : '',
       addFail ? `야간 ${addFail}개` : '',
     ].filter(Boolean).join(', ');
-    let msg = `${g}님을 직원으로 바꿨어요 (${done})`;
+    let msg = `${st.name}님을 직원으로 바꿨어요 (${done})`;
     if (bad) msg += ` · 못 옮긴 것: ${bad}`;
     if (leftover.length) msg += ` · 게스트 야간이 남았어요: ${leftover.join(', ')}`;
     A.toast(msg, !!(bad || leftover.length));

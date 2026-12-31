@@ -25,6 +25,10 @@
 --   'mateyou_push_secret'(파트너+ 동기화, 메이트유 MOETABLE_PUSH_SECRET). 이 파일에는 키를 두지 않아요.
 -- 적용: begin; … commit; 으로 감싸서 db query -f. 키는 따로 vault.create_secret 으로 넣어요.
 
+-- 같은 이름이 생긴 뒤에는 넣지 않아요
+do $do$ begin
+  if exists (select 1 from public.staff group by name having count(*) > 1) then raise exception '같은 이름을 쓰는 직원이 있어 멈췄어요. 이 파일의 로그인 · PIN 정의는 이름이 하나뿐이던 때 것이에요 (supabase-v2-same-name.sql)'; end if;
+end $do$;
 alter table public.staff add column if not exists mateyou_member_id uuid unique;
 alter table public.staff add column if not exists mateyou_pin_tag text;
 alter table public.staff add column if not exists mateyou_pp boolean;   -- 연결된 메이트유 회원의 파트너+ 여부 (모르면 null)

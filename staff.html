@@ -1022,7 +1022,7 @@ async function upgradeSession(){
     const { data, error } = await supa.rpc('staff_signin', { p_name:session.name, p_pin:session.pin });
     if(error) return;                                   // 네트워크 오류 등 → 다음 실행 때 다시
     const me = data && data[0];
-    if(me && me.token){ session.pin = me.token; localStorage.setItem('shift_session', JSON.stringify(session)); }
+    if(me && me.token && me.id===session.id){ session.pin = me.token; localStorage.setItem('shift_session', JSON.stringify(session)); }
     else { session = null; localStorage.removeItem('shift_session'); }   // PIN 이 바뀌었거나 잠김 → 로그아웃 상태
   }catch(e){}
 }
@@ -2331,6 +2331,7 @@ async function convertGuestToStaff(){
   if(!g){ toast('게스트 이름이 없어요', true); return; }
   if(!confirm(`"${g}"을(를) 직원으로 전환할까요?\n\n같은 이름으로 잡힌 게스트 근무·야간이 모두 이 직원으로 바뀌어요.`)) return;
   // 1) 같은 이름 직원 찾기, 없으면 생성
+  if(staffList.filter(s=>s.name===g).length>1){ toast('같은 이름의 직원이 둘 이상이에요. 새 화면에서 바꿔 주세요', true); return; }
   let st=staffList.find(s=>s.name===g), sid;
   if(st){ sid=st.id; }
   else{

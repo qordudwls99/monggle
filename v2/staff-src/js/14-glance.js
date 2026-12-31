@@ -22,10 +22,10 @@
     if (kind === 'night') {
       if (!info.night) return null;
       const ms = info.night.members, who = ms.filter(m => !m.short);
-      return { n: who.length, names: who.filter(m => !m.gname).map(m => m.name), guests: who.filter(m => m.gname).map(m => m.name), ev: info.event || null, empty: ms.filter(m => m.short).length, flag: false, apps: 0 };
+      return { n: who.length, names: who.filter(m => !m.gname).map(A.cellText), guests: who.filter(m => m.gname).map(A.cellText), ev: info.event || null, empty: ms.filter(m => m.short).length, flag: false, apps: 0 };
     }
     if (!info.shifts.length && !info.slots.length && !info.short) return null;
-    return { n: info.shifts.length, names: info.shifts.filter(s => !s.gname).map(s => s.name), guests: info.shifts.filter(s => s.gname).map(s => s.name), ev: info.event || null, empty: info.slots.length, flag: !!info.short, apps: info.slots.reduce((a, s) => a + (s.applicants || []).length, 0) };
+    return { n: info.shifts.length, names: info.shifts.filter(s => !s.gname).map(A.cellText), guests: info.shifts.filter(s => s.gname).map(A.cellText), ev: info.event || null, empty: info.slots.length, flag: !!info.short, apps: info.slots.reduce((a, s) => a + (s.applicants || []).length, 0) };
   }
   const isShort = c => !!(c && !c.hide && (c.empty || c.flag));
 

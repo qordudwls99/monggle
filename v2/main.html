@@ -454,6 +454,7 @@ a.p-ig:active{transform:scale(.92)}
 .f-tile{display:block;min-width:0;padding:0;border:none;background:none;font:inherit;color:var(--ink);text-align:center;cursor:pointer}
 .f-tile:active .f-pic{opacity:.75}
 .f-pic{display:block;width:100%;aspect-ratio:1;border-radius:14px;background-color:var(--fill);background-size:cover;background-position:center}
+.f-tile small{display:block;margin-top:1px;font-size:12px;font-weight:600;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .f-tile b{display:block;margin-top:6px;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 좁은 폰(≤374px): 머리 줄이 두 줄로 깨지지 않게. 날짜 고르기는 가운데 날짜를 눌러도 열려서 달력 아이콘은 숨겨요 */
 .brand,.seg button{white-space:nowrap}
@@ -1076,7 +1077,7 @@ const avatarHtml = (cls, name, url) => url
   : `<span class="${cls}">${esc(firstSyl(name))}</span>`;
 // 게스트 먼저, 그다음 가나다순
 const nameOf = s => s.display_name||s.staff_name||s.member_name||'';
-const byGuestFirst = (a,b)=> ((b.is_guest?1:0)-(a.is_guest?1:0)) || nameOf(a).localeCompare(nameOf(b),'ko');
+const byGuestFirst = (a,b)=> ((b.is_guest?1:0)-(a.is_guest?1:0)) || nameOf(a).localeCompare(nameOf(b),'ko') || (a.staff_id||0)-(b.staff_id||0);
 const memberRow = (name, guest, insta, avatar, sm, sid, st) => {
   const ig = !guest ? igUrl(insta) : null;
   const gb = guest ? `<span class="gbadge">게스트</span>` : '';
@@ -1344,7 +1345,7 @@ const PLUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const monthBar = (x, all, w) => {
   const key = themeFor(x.wp).key, ev = x.memo ? `<span class="mev"${fitName(x.memo, 9.5, w-2)}>${esc(x.memo)}</span>` : '';
   if(!all) return `<span class="mb full" data-theme="${key}">${ev}${cellBody(x, 'mnm', 11, w)}</span>`;
-  const ppl = [...x.filled, ...x.nightList], uniq = [...new Map([...ppl.filter(s=>s.is_guest), ...ppl.filter(s=>!s.is_guest)].map(s=>[nameOf(s), s])).values()];
+  const ppl = [...x.filled, ...x.nightList], uniq = [...new Map([...ppl.filter(s=>s.is_guest), ...ppl.filter(s=>!s.is_guest)].map(s=>[s.staff_id ?? 'g:'+nameOf(s), s])).values()];
   const moon = x.night ? ICON.moon : '', more = uniq.length>3 ? `<span class="mmore" role="img" aria-label="더 있어요">${PLUS_SVG}</span>` : '';
   const body = ev + cellNames(uniq.slice(0, 3), 'mnm', 10, w);
   return body ? `<span class="mb full" data-theme="${key}">${body}${more||moon?`<span class="mfoot">${more}${moon}</span>`:''}</span>` : `<span class="mb${moon?'':' thin'}" data-theme="${key}">${moon}</span>`;
@@ -1447,21 +1448,25 @@ async function openFinder(){
   ]);
   if(seq !== fSeq) return;
   if(sh===null || nm===null){ $('fList').innerHTML = emptyBox('alert', '불러오지 못했어요', '잠시 후 다시 시도해 주세요'); return; }
-  const by = {};
+  const by = {}, now = Date.now(), far = d => Math.abs(Date.parse(d+'T12:00:00')-now);
   const add = (r, name, avatar, insta) => {
     const ym = r.work_date.slice(0,7); if(draftMonths.has(ym)) return;
-    const p = by[r.staff_id] = by[r.staff_id] || { id:r.staff_id, name, avatar, insta, months:new Set(), floors:{} };
+    const p = by[r.staff_id] = by[r.staff_id] || { id:r.staff_id, name, avatar, insta, months:new Set(), floors:{}, near:'' };
     p.months.add(ym); p.floors[r.workplace] = (p.floors[r.workplace]||0)+1;
+    if(!p.near || far(r.work_date) < far(p.near)) p.near = r.work_date;
   };
   sh.forEach(r=>add(r, r.display_name||r.staff_name, r.staff_avatar, r.staff_instagram));
   nm.forEach(r=>add(r, r.member_name, r.avatar, r.instagram));
-  fPeople = Object.values(by).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko'));
+  fPeople = Object.values(by).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko') || a.id-b.id);
+  // 같은 이름이 둘 이상일 때만 이름 아래에 주로 서는 매장. 매장도 같으면 오늘과 가까운 출근일까지
+  const g = {}; fPeople.forEach(p=>(g[p.name]=g[p.name]||[]).push(p));
+  Object.values(g).filter(l=>l.length>1).forEach(l=>l.forEach(p=>{ const w = topFloor(p); p.tag = w + (l.some(q=>q!==p && topFloor(q)===w) ? ` · ${+p.near.slice(5,7)}/${+p.near.slice(8)}` : ''); }));
   if(fPeople.length) drawFinder(); else $('fList').innerHTML = '<div class="none">근무자가 없어요</div>';
 }
 function drawFinder(){
   if(!fPeople.length) return;
   const q = $('fQ').value, list = fPeople.filter(p=>nameHit(p.name, q));
-  $('fList').innerHTML = list.length ? `<div class="f-grid">${list.map(p=>`<button class="f-tile" data-fid="${esc(p.id)}"><span class="f-pic" style="${avStyle(p.avatar||logoOf(topFloor(p)))}"></span><b>${esc(p.name)}</b></button>`).join('')}</div>`
+  $('fList').innerHTML = list.length ? `<div class="f-grid">${list.map(p=>`<button class="f-tile" data-fid="${esc(p.id)}"><span class="f-pic" style="${avStyle(p.avatar||logoOf(topFloor(p)))}"></span><b>${esc(p.name)}</b>${p.tag?`<small>${esc(p.tag)}</small>`:''}</button>`).join('')}</div>`
     : `<div class="none">검색 결과가 없어요</div>`;
   // 고른 달에 출근이 없으면 마지막으로 출근한 달을 열어요
   $('fList').querySelectorAll('[data-fid]').forEach(b=>b.onclick=()=>{ const p=fPeople.find(x=>String(x.id)===b.dataset.fid); if(!p) return; const ym=ymOf(selectedDate); fSheet.close(); openPerson(p, p.months.has(ym) ? ym : [...p.months].sort().pop()); });
