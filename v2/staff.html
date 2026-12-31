@@ -1449,7 +1449,7 @@ i.cn{background:var(--n-c)!important}
 .ad-root:not(.wide) .ad-h:not(.ad-sched .ad-h){display:flex;align-items:center;gap:8px;padding-top:14px}
 .ad-h h1{font-size:22px;font-weight:800;letter-spacing:-.6px}.ad-h h1 span{color:var(--ink2);font-weight:700}
 .ad-h-d{font-size:14.5px;font-weight:600;color:var(--ink2);margin-right:auto}
-.ad-log{display:flex;gap:10px;padding:9px 0;font-size:15px;line-height:1.45;border-bottom:1px solid var(--line)}.ad-log time{color:var(--ink2);font-variant-numeric:tabular-nums}.ad-log b{white-space:nowrap}.ad-log span{min-width:0}
+.ad-log{display:flex;gap:10px;padding:9px 0;font-size:15px;line-height:1.45;border-bottom:1px solid var(--line)}.ad-log time{color:var(--ink2);font-variant-numeric:tabular-nums}.ad-log b{white-space:nowrap}.ad-log span{min-width:0}.ad-log i{font-style:normal;color:var(--ink2);margin-right:8px}
 .ad-pinr{font-size:19px;letter-spacing:2px;font-variant-numeric:tabular-nums}
 
 .ad-px{width:44px;height:44px;border:none;background:none;cursor:pointer;display:grid;place-items:center;color:var(--ink2);border-radius:10px}.ad-px svg{width:20px;height:20px}.ad-px:hover{background:var(--fill)}
@@ -7453,7 +7453,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const canAll = () => A.isSuper() && A.teamsLive && mine().length > 1;
   const isAll = () => canAll() && D.all !== false;
   // 메뉴. 모든 팀에서는 팀과 직원만. 없는 것은 보이지 않아요
-  const menu = () => isAll() ? [['teams', '팀', 'teams'], ['people', '직원', 'people']]
+  const menu = () => isAll() ? [['teams', '팀', 'teams'], ['people', '직원', 'people'], ...(D.has.log ? [['log', '기록', 'log']] : [])]
     : [['todo', '할 일', 'todo'], ['sched', '근무표', 'grid'], ['people', '직원', 'people'], ['stores', '매장', 'closed'], ...(D.has.log ? [['log', '기록', 'log']] : [])];
   D.has = { log: false, bulk: false, until: false, notice: false, addTeam: false };                 // 새 서버 함수가 있는지 (probe)
   const cur = () => { const m = menu(); return (m.find(x => x[0] === D.page) || m[0])[0]; };
@@ -7909,9 +7909,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
   function teamStores(t) {
     const list = A.allStores();
-    A.sheet({ title: `${t.name} 매장`, html: `<div>${list.map(s => { const own = s.team_id === t.id; return `<div class="lrow ad-ac"><img class="ad-lg" src="${A.logo(s.name)}" alt=""><span class="lm"><span class="lt">${esc(s.name)}</span>${own ? '' : `<span class="ls">${esc((A.teamRow(s.team_id) || {}).name || '')}</span>`}</span>${own ? '' : `<button class="btn sm hit" data-mv="${esc(s.name)}">이 팀으로</button>`}</div>`; }).join('')}</div>`,
+    A.sheet({ title: `${t.name} 매장`, html: `<div>${list.map(s => { const own = s.team_id === t.id; return `<div class="lrow ad-ac"><img class="ad-lg" src="${A.logo(s.name)}" alt=""><span class="lm"><span class="lt">${esc(s.name)}</span>${own ? '' : `<span class="ls">${esc((A.teamRow(s.team_id) || {}).name || '')}</span>`}</span>${own ? (D.has.addTeam && s.hidden ? `<button class="btn sm hit danger" data-sdel="${esc(s.name)}">지우기</button>` : '') : `<button class="btn sm hit" data-mv="${esc(s.name)}">이 팀으로</button>`}</div>`; }).join('')}</div>`,
       actions: D.has.addTeam ? [{ label: '매장 만들기', onClick: c => { c(); storeAdd(t); } }] : [],
-      onOpen: (el, close) => el.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => { const w = b.dataset.mv; if (!await A.confirm({ title: `${w}${A.josa(w, '을', '를')} ${t.name}으로 옮길까요?`, text: '매장이 가려진 채로 옮겨져요.', ok: '옮기기' })) return; if (await A.api.rpc('admin_set_store_team', { p_admin_id: me().id, p_name: w, p_team: t.id }) === false) return; close(); await refresh(null, true); A.toast(`${w}${A.josa(w, '을', '를')} 옮겼어요`); }) });
+      onOpen: (el, close) => { el.querySelectorAll('[data-sdel]').forEach(b => b.onclick = async () => { const w = b.dataset.sdel; if (!await A.confirm({ title: `${w} 매장을 지울까요?`, text: '근무와 제출이 없는 매장만 지워져요.', ok: '지우기', danger: true })) return; if (await A.api.rpc('admin_delete_store', { p_admin_id: me().id, p_name: w }) === false) return; close(); await refresh(null, true); A.toast(`${w} 매장을 지웠어요`); }); el.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => { const w = b.dataset.mv; if (!await A.confirm({ title: `${w}${A.josa(w, '을', '를')} ${t.name}으로 옮길까요?`, text: '매장이 가려진 채로 옮겨져요.', ok: '옮기기' })) return; if (await A.api.rpc('admin_set_store_team', { p_admin_id: me().id, p_name: w, p_team: t.id }) === false) return; close(); await refresh(null, true); A.toast(`${w}${A.josa(w, '을', '를')} 옮겼어요`); }); } });
   }
   async function storeAdd(t) {
     const n = await A.prompt({ title: '매장 만들기', label: '이름', maxlength: 10, ok: '만들기', validate: v => !v ? '이름을 입력해 주세요' : A.storeInfo(v) ? '이미 있는 매장이에요' : '' }); if (n === null) return;
@@ -7980,25 +7980,30 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const totalLack = () => G.days.reduce((a, ds) => a + G.kinds.reduce((b, [w, k]) => b + lack(ds, w, k), 0), 0);
 
   // ── 저장 줄 ── 바꾼 칸을 모아 0.4초 뒤 보내요. 실패하면 저장소 것으로 돌려요
-  let queue = new Map(), timer = null, sending = null, undoStack = [];
+  let queue = new Map(), timer = null, sending = null, undoStack = [], seq = 0;   // seq 이번에 모으는 묶음 번호
   const status = (t, bad) => { const el = document.querySelector('#screen [data-save]'); if (el) { el.textContent = t; el.classList.toggle('red', !!bad); } };
   const key = c => `${c.s}|${c.d}|${c.night ? 'n' + c.night : 'd'}`;
   function push(changes) { changes.forEach(c => queue.set(key(c), c)); status(`저장 중`); clearTimeout(timer); timer = setTimeout(flush, 400); }
   async function flush() {
     if (sending) return sending;
     clearTimeout(timer); if (!queue.size) return;
-    const g = G, batch = [...queue.values()]; queue = new Map();
+    const g = G, batch = [...queue.values()], my = seq++; queue = new Map();
     sending = (async () => { let ok = true;
-      if (D.has.bulk && A.teamsLive) { for (let i = 0; i < batch.length && ok; i += 200) ok = await A.api.rpc('admin_set_assignments', { p_admin_id: me().id, p_team: g.team, p_rows: batch.slice(i, i + 200) }) !== false; }
+      if (bulk()) { const r = await A.api.rpc('admin_set_assignments', { p_admin_id: me().id, p_team: g.team, p_rows: batch }); ok = r !== false; if (ok) settle(my, r); }
       else for (const c of batch) { if (!await one(c, g)) { ok = false; break; } }
       return ok; })();
     const ok = await sending; sending = null;
-    if (queue.size && ok) return flush();
+    if (!ok) queue = new Map();                                                // 모두 되거나 모두 안 돼요. 뒤에 쌓인 것도 옛 표를 보고 고른 것이라 버려요
+    if (queue.size) return flush();
     A.store.invalidate(g.ym + '-01'); await A.store.ensure(g.ym + '-01');
     if (G !== g || queue.size) return;
     read(g); status(ok ? '저장됨' : '저장하지 못했어요', !ok); if (!ok) { undoStack = []; queue = new Map(); }
     paintAll();
   }
+  const bulk = () => D.has.bulk && A.teamsLive;
+  // 되돌리기: 서버가 돌려준 줄을 그대로 다시 보내요. 시간 · 대타 글까지 앞과 같아져요. 저장이 끝나기 전에 되돌리면 저장부터 끝내요
+  function settle(my, r) { const l = undoStack.filter(u => u.seq === my), rows = r.undo || []; if (l.length) { undoStack = undoStack.filter(u => u.seq !== my || (u === l[0] && rows.length)); l[0].rows = rows; }   // 저장 전에 잇달아 끈 것은 한 번에 되돌려요
+    if (A.features && A.features.v2db) (r.apps || []).forEach(id => A.api.notify({ event: 'application_decided', app_id: Number(id) })); }
   async function one(c, g) {
     const aid = me().id;
     if (c.night) {
@@ -8006,6 +8011,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       const n = A.store.day(c.d, c.night).night, m = n && n.members.find(x => Number(x.staffId) === c.s);
       return !m || await A.api.rpc('admin_remove_night_member', { p_admin_id: aid, p_id: Number(m.id) }) !== false;
     }
+    // 새 함수가 아직 없는 서버: 옮기기는 줄을 그대로 두고 매장만 (지우고 새로 넣으면 시간과 대타 글이 사라져요), 넣기는 손으로 올린 빈자리부터
+    const had = g.wps.flatMap(w => A.store.day(c.d, w).shifts.filter(s => Number(s.staffId) === c.s));
+    if (c.w && had.length === 1) return had[0].wp === c.w || await A.api.rpc('admin_move_shift', { p_admin_id: aid, p_shift_id: Number(had[0].id), p_workplace: c.w }) !== false;
+    if (c.w && !had.length) { const e = A.store.day(c.d, c.w).slots.find(s => !s.virtual && !s.applicants.length); if (e) return await A.api.rpc('admin_update_shift', { p_admin_id: aid, p_shift_id: Number(e.id), p_start: e.start, p_end: e.end, p_assignee: c.s, p_guest: null }) !== false; }
     return await A.api.rpc('admin_set_assignment', { p_admin_id: aid, p_date: c.d, p_staff_id: c.s, p_workplace: c.w || null, ...(A.storesLive ? { p_all: true } : {}), ...A.teamArg() }) !== false;
   }
   // 바꾸기: [{s, d, w}] 또는 [{s, d, night, on}]. 되돌리기에 반대를 쌓아요
@@ -8015,10 +8024,19 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       if (c.night) { const was = G.night[k] || null; if (c.on ? was === c.night : was !== c.night) return; if (c.on && was) { back.push({ s: c.s, d: c.d, night: was, on: true }); real.push({ s: c.s, d: c.d, night: was, on: false }); } back.unshift({ s: c.s, d: c.d, night: c.night, on: !c.on }); real.push(c); if (c.on) G.night[k] = c.night; else delete G.night[k]; }
       else { const was = (G.day[k] || [])[0] || null; if (was === (c.w || null) && (G.day[k] || []).length < 2) return; back.push({ s: c.s, d: c.d, w: was }); real.push(c); if (c.w) G.day[k] = [c.w]; else delete G.day[k]; } });
     if (!real.length) return 0;
-    if (!quiet) undoStack.push(back);
+    if (!quiet) undoStack.push(bulk() ? { seq, rows: [] } : back);
     count(G); push(real); paintAll(real); return real.length;
   }
-  function undo() { const b = undoStack.pop(); if (!b) return; apply(b, true); }
+  let undoing = false;
+  async function undo() {
+    if (undoing || !undoStack.length) return; undoing = true;
+    try {
+      if (!bulk()) { apply(undoStack.pop(), true); return; }
+      await flush(); const u = undoStack.pop(); if (!u || !u.rows.length) return;
+      const g = G; status('저장 중'); const r = await A.api.rpc('admin_set_assignments', { p_admin_id: me().id, p_team: g.team, p_rows: u.rows });
+      A.store.invalidate(g.ym + '-01'); await A.store.ensure(g.ym + '-01'); if (G !== g) return; read(g); paintAll(); status(r === false ? '되돌리지 못했어요' : '되돌렸어요', r === false);
+    } finally { undoing = false; paintHead(); const b = document.querySelector('#screen [data-undo]'); if (b) b.disabled = !undoStack.length; }
+  }
 
   // ── 희망대로 채우기 ── 기본 인원까지만, 적게 들어간 사람부터. 야간을 먼저 채우고, 같은 날 주간과 야간을 겹쳐 넣지 않고, 연달아 엿새를 넘기지 않아요
   function autoFill() {
@@ -8412,9 +8430,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
   function notice(l) {
     let busy = false;
-    A.sheet({ title: l ? `${l.length}명에게 알림` : '직원 공지', html: '<label class="fld-l">내용<textarea class="fld" data-b maxlength="200" rows="4"></textarea></label><p class="sheet-err" hidden></p>', onOpen: el => el.querySelector('[data-b]').focus(), actions: [{ label: '취소' }, { label: '보내기', kind: 'primary', onClick: async (close, el) => {
+    A.sheet({ title: l ? `${l.length}명에게 알림` : '직원 공지', html: '<label class="fld-l">내용<textarea class="fld" data-b maxlength="120" rows="4"></textarea></label><p class="sheet-err" hidden></p>', onOpen: el => el.querySelector('[data-b]').focus(), actions: [{ label: '취소' }, { label: '보내기', kind: 'primary', onClick: async (close, el) => {
       const b = el.querySelector('[data-b]').value.trim(), er = el.querySelector('.sheet-err'); if (!b) { er.hidden = false; er.textContent = '내용을 입력해 주세요'; return; } if (busy) return; busy = true;
-      const r = await A.api.rpc('admin_send_notice', { p_admin_id: me().id, p_team: A.teamId(), p_body: b, p_staff_ids: l ? l.map(p => Number(p.id)) : null }); busy = false; if (r === false) return; close(); picked.clear(); await A.render({ keep: true }); A.toast(`${r}명에게 보냈어요`); } }] });
+      const r = await A.api.rpc('admin_send_notice', { p_admin_id: me().id, p_team: A.teamId(), p_body: b, p_staff_ids: l ? l.map(p => Number(p.id)) : null }); busy = false; if (r === false) return; close(); picked.clear(); A.api.notify({ event: 'notice', team: A.teamId() }); await A.render({ keep: true }); A.toast(`${r}명에게 보냈어요`); } }] });
   }
   async function each(l, fn) { let ok = 0, bad = 0; for (const p of l) { if (await fn(p) === false) { bad++; if (!A.session) return; } else ok++; } picked.clear(); await X.after(null); A.toast(bad ? `${ok}명 끝, ${bad}명은 못 했어요` : `${ok}명 끝`, !!bad); }
   async function bulk(k, l) {
@@ -8450,12 +8468,26 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     },
   };
 
-  // ── 기록 (서버 필요: admin_log) ──
+  // ── 기록 (admin_log) ── 서버는 종류와 값만 줘요. 모르는 종류는 종류 그대로
+  const T = b => { const md = b.d ? `${+b.d.slice(5, 7)}월 ${+b.d.slice(8, 10)}일` : '', ym = b.ym ? `${+b.ym.slice(5)}월` : '', at = [md, b.wp].filter(Boolean).join(' '), who = b.s || b.n ? `${b.n || '지운 직원'}님` : '빈자리', on = (y, n) => b.on ? y : n; return {
+    shift_put: `${at}에 ${who} 넣음`, shift_out: `${at}에서 ${who} 뺌`, shift_move: `${md} ${who} ${b.from}에서 ${b.wp}${b.wp ? A.ro(b.wp) : ''}`, shift_edit: `${at} ${b.from ? b.from + '님' : '빈자리'}${(b.n || '') === (b.from || '') ? ' 시간 바꿈' : `, ${who}로 바꿈`}`,
+    night_put: `${at} 야간에 ${b.n === '부족' && !b.s ? '부족 자리' : who} 넣음`, night_out: `${at} 야간에서 ${b.n === '부족' && !b.s ? '부족 자리' : who} 뺌`, night_on: `${at} 야간 열기`, night_off: `${at} 야간 닫기`, nq_add: `${at} 야간 일정 추가`, nq_del: `${at} 야간 일정 지움`,
+    day_off: `${at} 휴무로`, day_on: `${at} 휴무 풀기`, event: b.e ? `${at} 이벤트 ${b.e}` : `${at} 이벤트 지움`, short: `${at} 부족 표시 ${on('켬', '끔')}`, day_need: `${at} 그날 인원 바꿈`, guest_label: `${at} ${who} 게스트 표시 ${on('켬', '끔')}`,
+    grid: `${ym} 근무 ${b.c}칸 바꿈`, grid_undo: `${ym} 근무 ${b.c}칸 되돌림`, app_ok: `${at} ${who} 신청 수락`, app_no: `${at} ${who} 신청 거절`, swap_del: `${at} ${who} 대타 글 내림`, comment_del: `${at} ${who} 댓글 지움`,
+    publish: `${ym} 근무표 공개`, unpublish: `${ym} 근무표 비공개로`, submit_on: `${ym} 희망 받기`, submit_off: `${ym} 희망 마감`, submit_until: b.d ? `${ym} 희망 마감일 ${md}` : `${ym} 희망 마감일 지움`, remind: `${ym} 희망 미제출 ${b.c}명에게 알림`, remind_link: `메이트유 미연결 ${b.c}명에게 알림`, notice: `${b.c}명에게 공지: ${b.b || ''}`,
+    staff_add: `${who} 추가`, staff_del: `${who} 삭제`, rename: `${b.from}님 이름을 ${b.n}으로`, ig: `${who} 인스타그램 바꿈`, unlock: `${who} 잠금 풀기`, pin_reset: `${who} 임시 PIN 만듦`, pin_set: `${who} PIN 정함`, default_pin: `PIN 없는 ${b.c}명 임시 PIN`,
+    member_in: `${who} 팀에 넣음`, member_out: `${who} 팀에서 뺌`, member_admin: `${who} 팀 관리자로`, member_staff: `${who} 직원으로`, super_on: `${who} 종합 관리자로`, super_off: `${who} 종합 관리자에서 뺌`,
+    store_add: `${b.wp} 매장 만듦`, store_del: `${b.wp} 매장 지움`, store_in: `${b.wp} 매장 들어옴`, store_gone: `${b.wp} 매장 나감`, store_hide: `${b.wp} 가리기`, store_show: `${b.wp} 보이기`, store_edit: `${b.wp} 정보 고침`, store_week: `${b.wp} 기본 인원 바꿈`, team_add: '팀 만듦', team_edit: '팀 정보 고침' }; };
+  let logs = [], logEnd = false;
   D.pages.log = {
-    async render(box) {
-      const s = me(), r = await A.api.direct('admin_log', { p_admin_id: s.id, p_pin: s.pin, p_team: A.teamId(), p_limit: 100 }), rows = r.data || [], day = {}; rows.forEach(l => { const d = A.ymd(new Date(l.at)); (day[d] = day[d] || []).push(l); });
+    async render(box, { keep } = {}) {
+      const s = me(), all = D.isAll(), get = before => A.api.direct('admin_log', { p_admin_id: s.id, p_pin: s.pin, p_team: all ? 0 : A.teamId(), p_before: before, p_limit: 60 });
+      const r = await get(null); if (!keep || !logs.length) logs = []; logs = r.data || []; logEnd = logs.length < 60;
       const hm = t => { const d = new Date(t); return `${A.pad(d.getHours())}:${A.pad(d.getMinutes())}`; };
-      box.innerHTML = `<div class="ad-sc" data-keep="log"><header class="ad-h"><h1>기록</h1></header>${Object.keys(day).sort().reverse().map(d => `<section class="ad-s"><div class="ad-sh"><h2>${d === A.today() ? '오늘' : A.fmt(d)}</h2></div>${day[d].map(l => `<div class="ad-log"><time>${hm(l.at)}</time><b>${esc(l.staff_name || '')}</b><span>${esc(l.text)}</span></div>`).join('')}</section>`).join('') || '<p class="tl-none">기록이 없어요</p>'}</div>`;
+      const draw = () => { const day = {}; logs.forEach(l => { const d = A.ymd(new Date(l.at)); (day[d] = day[d] || []).push(l); });
+        box.innerHTML = `<div class="ad-sc" data-keep="log"><header class="ad-h"><h1>기록</h1></header>${Object.keys(day).sort().reverse().map(d => `<section class="ad-s"><div class="ad-sh"><h2>${d === A.today() ? '오늘' : A.fmt(d)}</h2></div>${day[d].map(l => `<div class="ad-log"><time>${hm(l.at)}</time><b>${esc(l.who || '')}</b><span>${all && l.team_id ? `<i>${esc((A.teamRow(l.team_id) || {}).name || '')}</i>` : ''}${esc(T(l.body || {})[l.kind] || l.kind)}</span></div>`).join('')}</section>`).join('') || '<p class="tl-none">기록이 없어요</p>'}${logEnd ? '' : '<button class="btn ad-more" data-older>더 보기</button>'}</div>`;
+        const o = box.querySelector('[data-older]'); if (o) o.onclick = () => X.withBusy(o, async () => { const n = await get(logs[logs.length - 1].id); if (n.error) { A.toast(n.text, true); return; } logs.push(...(n.data || [])); logEnd = (n.data || []).length < 60; const y = box.querySelector('.ad-sc').scrollTop; draw(); box.querySelector('.ad-sc').scrollTop = y; }); };
+      draw();
     },
   };
 }

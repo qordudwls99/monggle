@@ -82,8 +82,8 @@ Deno.serve(async (req) => {
     if (payload.event !== undefined) {
       // SQL 이 쓴 알림 행을 푸시 (v2). 알 수 없는 event 는 댓글 경로로 넘어가지 않고 400
       const ev = String(payload.event);
-      const needAdmin = ev === 'application_decided' || ev === 'published' || ev === 'remind_submission' || ev === 'remind_mateyou_link';
-      if (!['application_decided', 'swap_taken', 'published', 'remind_submission', 'remind_mateyou_link'].includes(ev)) {
+      const needAdmin = ev === 'application_decided' || ev === 'published' || ev === 'remind_submission' || ev === 'remind_mateyou_link' || ev === 'notice';
+      if (!['application_decided', 'swap_taken', 'published', 'remind_submission', 'remind_mateyou_link', 'notice'].includes(ev)) {
         return json({ error: 'unknown event' }, 400);
       }
       if (needAdmin && !isSuper && !mine.some((m) => m.admin)) return json({ error: 'forbidden' }, 403);
@@ -111,6 +111,10 @@ Deno.serve(async (req) => {
         if (!r || r.status !== 'completed' || Number(r.taker_id) !== callerId) return json({ sent: 0 });
         if (!r.resolved_at || Date.now() - Date.parse(r.resolved_at) > CLAIM_WINDOW_MS) return json({ sent: 0 });
         claim = claim.eq('kind', 'swap_taken').eq('link->>request_id', String(Number(payload.request_id)));
+      } else if (ev === 'notice') {
+        // 직원 공지 (admin_send_notice). 팀을 꼭 받아요: 없으면 아무에게도 보내지 않아요
+        if (payload.team === undefined || !runs(team)) return json({ sent: 0 });
+        claim = claim.eq('kind', 'notice').eq('link->>team', String(team));
       } else if (ev === 'remind_mateyou_link') {
         if (!runs(team)) return json({ sent: 0 });
         claim = claim.eq('kind', 'mateyou_link_reminder').eq('link->>team', String(team));

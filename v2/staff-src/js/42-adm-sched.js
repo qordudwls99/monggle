@@ -53,25 +53,30 @@
   const totalLack = () => G.days.reduce((a, ds) => a + G.kinds.reduce((b, [w, k]) => b + lack(ds, w, k), 0), 0);
 
   // ── 저장 줄 ── 바꾼 칸을 모아 0.4초 뒤 보내요. 실패하면 저장소 것으로 돌려요
-  let queue = new Map(), timer = null, sending = null, undoStack = [];
+  let queue = new Map(), timer = null, sending = null, undoStack = [], seq = 0;   // seq 이번에 모으는 묶음 번호
   const status = (t, bad) => { const el = document.querySelector('#screen [data-save]'); if (el) { el.textContent = t; el.classList.toggle('red', !!bad); } };
   const key = c => `${c.s}|${c.d}|${c.night ? 'n' + c.night : 'd'}`;
   function push(changes) { changes.forEach(c => queue.set(key(c), c)); status(`저장 중`); clearTimeout(timer); timer = setTimeout(flush, 400); }
   async function flush() {
     if (sending) return sending;
     clearTimeout(timer); if (!queue.size) return;
-    const g = G, batch = [...queue.values()]; queue = new Map();
+    const g = G, batch = [...queue.values()], my = seq++; queue = new Map();
     sending = (async () => { let ok = true;
-      if (D.has.bulk && A.teamsLive) { for (let i = 0; i < batch.length && ok; i += 200) ok = await A.api.rpc('admin_set_assignments', { p_admin_id: me().id, p_team: g.team, p_rows: batch.slice(i, i + 200) }) !== false; }
+      if (bulk()) { const r = await A.api.rpc('admin_set_assignments', { p_admin_id: me().id, p_team: g.team, p_rows: batch }); ok = r !== false; if (ok) settle(my, r); }
       else for (const c of batch) { if (!await one(c, g)) { ok = false; break; } }
       return ok; })();
     const ok = await sending; sending = null;
-    if (queue.size && ok) return flush();
+    if (!ok) queue = new Map();                                                // 모두 되거나 모두 안 돼요. 뒤에 쌓인 것도 옛 표를 보고 고른 것이라 버려요
+    if (queue.size) return flush();
     A.store.invalidate(g.ym + '-01'); await A.store.ensure(g.ym + '-01');
     if (G !== g || queue.size) return;
     read(g); status(ok ? '저장됨' : '저장하지 못했어요', !ok); if (!ok) { undoStack = []; queue = new Map(); }
     paintAll();
   }
+  const bulk = () => D.has.bulk && A.teamsLive;
+  // 되돌리기: 서버가 돌려준 줄을 그대로 다시 보내요. 시간 · 대타 글까지 앞과 같아져요. 저장이 끝나기 전에 되돌리면 저장부터 끝내요
+  function settle(my, r) { const l = undoStack.filter(u => u.seq === my), rows = r.undo || []; if (l.length) { undoStack = undoStack.filter(u => u.seq !== my || (u === l[0] && rows.length)); l[0].rows = rows; }   // 저장 전에 잇달아 끈 것은 한 번에 되돌려요
+    if (A.features && A.features.v2db) (r.apps || []).forEach(id => A.api.notify({ event: 'application_decided', app_id: Number(id) })); }
   async function one(c, g) {
     const aid = me().id;
     if (c.night) {
@@ -79,6 +84,10 @@
       const n = A.store.day(c.d, c.night).night, m = n && n.members.find(x => Number(x.staffId) === c.s);
       return !m || await A.api.rpc('admin_remove_night_member', { p_admin_id: aid, p_id: Number(m.id) }) !== false;
     }
+    // 새 함수가 아직 없는 서버: 옮기기는 줄을 그대로 두고 매장만 (지우고 새로 넣으면 시간과 대타 글이 사라져요), 넣기는 손으로 올린 빈자리부터
+    const had = g.wps.flatMap(w => A.store.day(c.d, w).shifts.filter(s => Number(s.staffId) === c.s));
+    if (c.w && had.length === 1) return had[0].wp === c.w || await A.api.rpc('admin_move_shift', { p_admin_id: aid, p_shift_id: Number(had[0].id), p_workplace: c.w }) !== false;
+    if (c.w && !had.length) { const e = A.store.day(c.d, c.w).slots.find(s => !s.virtual && !s.applicants.length); if (e) return await A.api.rpc('admin_update_shift', { p_admin_id: aid, p_shift_id: Number(e.id), p_start: e.start, p_end: e.end, p_assignee: c.s, p_guest: null }) !== false; }
     return await A.api.rpc('admin_set_assignment', { p_admin_id: aid, p_date: c.d, p_staff_id: c.s, p_workplace: c.w || null, ...(A.storesLive ? { p_all: true } : {}), ...A.teamArg() }) !== false;
   }
   // 바꾸기: [{s, d, w}] 또는 [{s, d, night, on}]. 되돌리기에 반대를 쌓아요
@@ -88,10 +97,19 @@
       if (c.night) { const was = G.night[k] || null; if (c.on ? was === c.night : was !== c.night) return; if (c.on && was) { back.push({ s: c.s, d: c.d, night: was, on: true }); real.push({ s: c.s, d: c.d, night: was, on: false }); } back.unshift({ s: c.s, d: c.d, night: c.night, on: !c.on }); real.push(c); if (c.on) G.night[k] = c.night; else delete G.night[k]; }
       else { const was = (G.day[k] || [])[0] || null; if (was === (c.w || null) && (G.day[k] || []).length < 2) return; back.push({ s: c.s, d: c.d, w: was }); real.push(c); if (c.w) G.day[k] = [c.w]; else delete G.day[k]; } });
     if (!real.length) return 0;
-    if (!quiet) undoStack.push(back);
+    if (!quiet) undoStack.push(bulk() ? { seq, rows: [] } : back);
     count(G); push(real); paintAll(real); return real.length;
   }
-  function undo() { const b = undoStack.pop(); if (!b) return; apply(b, true); }
+  let undoing = false;
+  async function undo() {
+    if (undoing || !undoStack.length) return; undoing = true;
+    try {
+      if (!bulk()) { apply(undoStack.pop(), true); return; }
+      await flush(); const u = undoStack.pop(); if (!u || !u.rows.length) return;
+      const g = G; status('저장 중'); const r = await A.api.rpc('admin_set_assignments', { p_admin_id: me().id, p_team: g.team, p_rows: u.rows });
+      A.store.invalidate(g.ym + '-01'); await A.store.ensure(g.ym + '-01'); if (G !== g) return; read(g); paintAll(); status(r === false ? '되돌리지 못했어요' : '되돌렸어요', r === false);
+    } finally { undoing = false; paintHead(); const b = document.querySelector('#screen [data-undo]'); if (b) b.disabled = !undoStack.length; }
+  }
 
   // ── 희망대로 채우기 ── 기본 인원까지만, 적게 들어간 사람부터. 야간을 먼저 채우고, 같은 날 주간과 야간을 겹쳐 넣지 않고, 연달아 엿새를 넘기지 않아요
   function autoFill() {

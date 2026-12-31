@@ -236,7 +236,7 @@ i.cn{background:var(--n-c)!important}
 .ad-root:not(.wide) .ad-h:not(.ad-sched .ad-h){display:flex;align-items:center;gap:8px;padding-top:14px}
 .ad-h h1{font-size:22px;font-weight:800;letter-spacing:-.6px}.ad-h h1 span{color:var(--ink2);font-weight:700}
 .ad-h-d{font-size:14.5px;font-weight:600;color:var(--ink2);margin-right:auto}
-.ad-log{display:flex;gap:10px;padding:9px 0;font-size:15px;line-height:1.45;border-bottom:1px solid var(--line)}.ad-log time{color:var(--ink2);font-variant-numeric:tabular-nums}.ad-log b{white-space:nowrap}.ad-log span{min-width:0}
+.ad-log{display:flex;gap:10px;padding:9px 0;font-size:15px;line-height:1.45;border-bottom:1px solid var(--line)}.ad-log time{color:var(--ink2);font-variant-numeric:tabular-nums}.ad-log b{white-space:nowrap}.ad-log span{min-width:0}.ad-log i{font-style:normal;color:var(--ink2);margin-right:8px}
 .ad-pinr{font-size:19px;letter-spacing:2px;font-variant-numeric:tabular-nums}
 
 .ad-px{width:44px;height:44px;border:none;background:none;cursor:pointer;display:grid;place-items:center;color:var(--ink2);border-radius:10px}.ad-px svg{width:20px;height:20px}.ad-px:hover{background:var(--fill)}

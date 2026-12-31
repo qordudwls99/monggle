@@ -27,7 +27,7 @@
   const canAll = () => A.isSuper() && A.teamsLive && mine().length > 1;
   const isAll = () => canAll() && D.all !== false;
   // 메뉴. 모든 팀에서는 팀과 직원만. 없는 것은 보이지 않아요
-  const menu = () => isAll() ? [['teams', '팀', 'teams'], ['people', '직원', 'people']]
+  const menu = () => isAll() ? [['teams', '팀', 'teams'], ['people', '직원', 'people'], ...(D.has.log ? [['log', '기록', 'log']] : [])]
     : [['todo', '할 일', 'todo'], ['sched', '근무표', 'grid'], ['people', '직원', 'people'], ['stores', '매장', 'closed'], ...(D.has.log ? [['log', '기록', 'log']] : [])];
   D.has = { log: false, bulk: false, until: false, notice: false, addTeam: false };                 // 새 서버 함수가 있는지 (probe)
   const cur = () => { const m = menu(); return (m.find(x => x[0] === D.page) || m[0])[0]; };
