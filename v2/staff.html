@@ -875,6 +875,7 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 .crop-cv{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 .crop-cv:active{cursor:grabbing}
 .crop-ring{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 999px rgba(255,255,255,.6);pointer-events:none}
+.crop-wrap.logo .crop-ring{box-shadow:0 0 0 999px rgba(228,226,232,.88),inset 0 0 0 1px rgba(0,0,0,.08)}   /* 흰 로고도 둥근 끝이 보이게 */
 .crop-zoom{width:100%;height:44px;accent-color:var(--ink)}
 
 @media (max-width:340px){
@@ -1051,6 +1052,9 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 /* 매장 */
 #adStores .tl-note{margin-top:10px}
 .ad-lg{width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:6px;flex-shrink:0;box-shadow:0 0 0 1px rgba(0,0,0,.06)}
+.ad-logo{display:flex;align-items:center;gap:8px}
+.ad-lgb{width:72px;height:72px;margin-right:6px;padding:0;border:none;border-radius:50%;background:none;cursor:pointer;flex-shrink:0}
+.ad-lgb img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px rgba(0,0,0,.1)}
 .ad-fl{font-size:13px;font-weight:700;color:var(--ink2)}
 .ad-cols{display:flex;flex-wrap:wrap;gap:8px}
 .ad-cols button{width:44px;height:44px;border:none;border-radius:50%;background:var(--c);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
@@ -1289,8 +1293,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     catch (e) { /* 무시 */ }
   }
 
-  // 프로필 사진: avatars/<id>-<시각>.jpg (JPEG, 1MB 이하) 올리고 set_my_avatar. 성공하면 주소, 실패하면 false
-  async function uploadAvatar(blob) {
+  // 사진 올리기: avatars/<내 id>-<시각>.jpg (JPEG, 1MB 이하). 성공하면 주소, 실패하면 알리고 false
+  async function uploadPhoto(blob) {
     const s = A.session;
     if (!s) { A.auth.openLogin(); return false; }
     if (!blob || blob.size > 1024 * 1024) { A.toast('1MB 이하 사진만 올릴 수 있어요', true); return false; }
@@ -1300,7 +1304,17 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       const bucket = A.supa.storage.from('avatars');
       const up = await bucket.upload(path, blob, { contentType: 'image/jpeg', upsert: false });
       if (up.error) throw up.error;
-      const url = bucket.getPublicUrl(path).data.publicUrl;
+      return bucket.getPublicUrl(path).data.publicUrl;
+    } catch (e) {
+      A.toast('사진 업로드 실패: ' + errText(e, String(e)), true);
+      return false;
+    }
+  }
+  // 프로필 사진: 올리고 set_my_avatar. 성공하면 주소, 실패하면 false
+  async function uploadAvatar(blob) {
+    const s = A.session, url = await uploadPhoto(blob);
+    if (url === false) return false;
+    try {
       const { error } = await A.supa.rpc('set_my_avatar', { p_staff_id: s.id, p_pin: s.pin, p_url: url });
       if (error) { if (onError(error)) return false; throw error; }
       A.auth.update({ avatar: url });
@@ -1312,7 +1326,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     }
   }
 
-  A.api = { rpc, direct, notify, uploadAvatar, errText, check: checkAdmin };
+  A.api = { rpc, direct, notify, uploadPhoto, uploadAvatar, errText, check: checkAdmin };
 }
 
 // ── js/02-store.js ──
@@ -1670,9 +1684,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const floorOf = wp => (FLOORS.find(f => f[0] === wp) || [])[1] || '';
   const floorName = wp => `${floorOf(wp)} ${wp}`.trim();
   const themeKey = wp => (THEMES[wp] || THEMES['전체']).key;
-  // 로고: 원래 세 매장은 저장소 그림, 나머지는 DB 주소. 없으면 매장 색 동그라미에 첫 글자
-  const letterLogo = wp => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${(THEMES[wp] || THEMES['전체']).c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g, '%27');
-  const logo = wp => isBuilt(wp) ? `/v2/assets/logo-${themeKey(wp)}.jpg` : /^https:\/\//.test((STORES.get(wp) || {}).logo_url || '') ? esc(STORES.get(wp).logo_url) : letterLogo(wp);
+  // 로고: 올린 것(DB 주소)이 먼저. 없으면 원래 세 매장은 저장소 그림, 나머지는 매장 색 동그라미에 첫 글자
+  const letterLogo = (wp, c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="${c || (THEMES[wp] || THEMES['전체']).c}"/><text x="30" y="31" fill="#fff" font-family="Apple SD Gothic Neo,Malgun Gothic,sans-serif" font-size="29" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(firstSyl(wp))}</text></svg>`).replace(/'/g, '%27');
+  const baseLogo = (wp, c) => isBuilt(wp) ? `/v2/assets/logo-${themeKey(wp)}.jpg` : letterLogo(wp, c);
+  const ownLogo = wp => { const u = (STORES.get(wp) || {}).logo_url || ''; return /^https:\/\//.test(u) ? u : ''; };
+  const logo = wp => esc(ownLogo(wp)) || baseLogo(wp);
   // 층 번호는 출근표 층 머리와 매장 칩에만. 나머지 문장·표시는 매장 이름만
   const storeName = wp => wp;
   // 받침에 따라 을/를 같은 조사 고르기
@@ -2036,7 +2052,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
   Object.assign(A, {
     $, esc, pad, ymd, parse, DAYS, fmt, fmtShort, ymOf, firstSyl, today, sundayOf, ymShift, igUrl,
-    FLOORS, THEMES, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
+    FLOORS, THEMES, setStores, storeInfo, isBuilt, isHidden, hasNight, openStores, nightStores, hidTag, optName, floorOf, floorName, themeKey, logo, baseLogo, ownLogo, storeName, josa, ro, ICON, emptyBox, avatar, storeTag, pageHead, isAdmin,
     cho, nameHit, staffPick, bindStaffPick,
     sheet, confirm: confirmBox, prompt: promptBox, toast,
     state, TABS, go, goDay, render, renderShell, screens, views,
@@ -4597,7 +4613,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const D = 280, OUT = 256;   // 화면 자르기 칸 / 올릴 크기 (운영 CROP_D, S)
 
   // ── 사진 고르기 → 자르기 ──
-  function pickPhoto(onDone) {
+  // logo: 매장 로고용. { color, onBlob } 을 주면 올리지 않고 자른 그림만 onBlob 으로 넘겨요
+  function pickPhoto(onDone, logo) {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*';
     inp.onchange = () => {
@@ -4605,7 +4622,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       const rd = new FileReader();
       rd.onload = () => {
         const img = new Image();
-        img.onload = () => openCrop(img, onDone);
+        img.onload = () => openCrop(img, onDone, logo);
         img.onerror = () => A.toast('이미지를 읽지 못했어요', true);
         img.src = rd.result;
       };
@@ -4614,40 +4631,72 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     };
     inp.click();
   }
-  function openCrop(img, onDone) {
-    const st = { img, base: Math.max(D / img.width, D / img.height), zoom: 1, x: 0, y: 0 };
+  // 로고의 바탕색과, 글자가 동그라미 밖으로 나가지 않는 처음 크기 · 자리. 작게 그려서 테두리 색과 다른 곳만 로고로 봐요
+  function logoFit(img, color) {
+    const W = img.width, H = img.height, k = Math.min(1, 200 / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data, at = (x, y) => (y * w + x) * 4;
+    const edge = [];
+    for (let x = 0; x < w; x++) edge.push(at(x, 0), at(x, h - 1));
+    for (let y = 0; y < h; y++) edge.push(at(0, y), at(w - 1, y));
+    let clear = 0; for (let i = 3; i < px.length; i += 4) if (px[i] < 16) clear++;
+    const alpha = clear > w * h * .01, mid = j => edge.map(i => px[i + j]).sort((a, b) => a - b)[edge.length >> 1], bg = [mid(0), mid(1), mid(2)];
+    const off = i => Math.max(Math.abs(px[i] - bg[0]), Math.abs(px[i + 1] - bg[1]), Math.abs(px[i + 2] - bg[2]));
+    const flat = alpha || edge.filter(i => off(i) < 30).length > edge.length * .92;
+    // 테두리까지 그림이 찬 사진: 정사각에 가까우면 동그라미를 채우고, 길면 통째로 넣어요
+    const all = { bg: `rgb(${bg})`, s: D / Math.hypot(W, H), cx: W / 2, cy: H / 2 };
+    if (!flat) return Math.max(W, H) / Math.min(W, H) < 1.34 ? { ...all, s: Math.max(D / W, D / H) } : all;
+    const pts = []; let x0 = w, x1 = -1, y0 = h, y1 = -1, lum = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = at(x, y); if (alpha ? px[i + 3] < 40 : off(i) < 40) continue;
+      pts.push([x + .5, y + .5]); lum += (px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11) / 255;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1);
+    }
+    if (!pts.length) return all;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, r = Math.max(...pts.map(p => Math.hypot(p[0] - cx, p[1] - cy)), 1);
+    const round = r < Math.max(x1 - x0, y1 - y0) / 2 * 1.06 && Math.min(x1 - x0, y1 - y0) > Math.max(x1 - x0, y1 - y0) * .9;   // 이미 둥근 로고는 꽉 채워요
+    // 투명한 곳은 흰색. 로고가 흰색에 가까우면 안 보이니 매장 색
+    return { bg: alpha ? (lum / pts.length > .82 ? color : '#fff') : all.bg, s: D / 2 * (round ? 1 : .88) / r * k, cx: cx / k, cy: cy / k };
+  }
+  function openCrop(img, onDone, logo) {
+    const fit = logo && logoFit(img, logo.color), out = logo ? 512 : OUT, bg = fit ? fit.bg : '#fff';   // 투명한 PNG 가 검게 나오지 않게
+    const cover = Math.max(D / img.width, D / img.height), least = fit ? Math.min(fit.s, D / Math.hypot(img.width, img.height)) : cover;
+    const st = { img, base: least, zoom: fit ? fit.s / least : 1, x: 0, y: 0 }, most = fit ? Math.max(3 * st.zoom, 3 * cover / least) : 3;
     const sc = () => st.base * st.zoom;
-    const center = () => { st.x = (D - img.width * sc()) / 2; st.y = (D - img.height * sc()) / 2; };
+    const center = () => { const [cx, cy] = fit ? [fit.cx, fit.cy] : [img.width / 2, img.height / 2]; st.x = D / 2 - cx * sc(); st.y = D / 2 - cy * sc(); };
     const clamp = () => {
       const w = img.width * sc(), h = img.height * sc();
+      if (fit) { st.x = Math.min(D / 2, Math.max(D / 2 - w, st.x)); st.y = Math.min(D / 2, Math.max(D / 2 - h, st.y)); return; }   // 로고는 여백이 있어도 돼요
       st.x = Math.min(0, Math.max(D - w, st.x)); st.y = Math.min(0, Math.max(D - h, st.y));
     };
     let cv, ctx;
-    const draw = () => { ctx.clearRect(0, 0, D, D); ctx.drawImage(img, st.x, st.y, img.width * sc(), img.height * sc()); };
+    const draw = () => { ctx.clearRect(0, 0, D, D); if (fit) { ctx.fillStyle = bg; ctx.fillRect(0, 0, D, D); } ctx.drawImage(img, st.x, st.y, img.width * sc(), img.height * sc()); };
     let busy = false;
     A.sheet({
-      title: '사진 자르기',
-      html: `<div class="crop-wrap"><canvas class="crop-cv" width="${D}" height="${D}" aria-label="끌어서 자리 맞추기"></canvas><div class="crop-ring"></div></div>
-        <label class="fld-l">크기<input type="range" class="crop-zoom" min="1" max="3" step="0.01" value="1" aria-label="사진 크기"></label>`,
+      title: logo ? '로고 자르기' : '사진 자르기',
+      html: `<div class="crop-wrap${logo ? ' logo' : ''}"><canvas class="crop-cv" width="${D}" height="${D}" aria-label="끌어서 자리 맞추기"></canvas><div class="crop-ring"></div></div>
+        <label class="fld-l">크기<input type="range" class="crop-zoom" min="1" max="${most}" step="0.01" value="${st.zoom}" aria-label="사진 크기"></label>`,
       actions: [{ label: '취소' }, { label: '이 사진으로', kind: 'primary', onClick: (close, el) => {
         if (busy) return; busy = true;
-        const c = document.createElement('canvas'); c.width = OUT; c.height = OUT;
-        const g = c.getContext('2d'), r = OUT / D;
-        g.fillStyle = '#fff'; g.fillRect(0, 0, OUT, OUT);   // 투명한 PNG 가 검게 나오지 않게
+        const c = document.createElement('canvas'); c.width = out; c.height = out;
+        const g = c.getContext('2d'), r = out / D;
+        g.fillStyle = bg; g.fillRect(0, 0, out, out); g.imageSmoothingQuality = 'high';
         g.drawImage(img, st.x * r, st.y * r, img.width * sc() * r, img.height * sc() * r);
         c.toBlob(async blob => {
           close();
           if (!blob) { A.toast('사진을 만들지 못했어요', true); return; }
+          if (logo) { logo.onBlob(blob); return; }
           // uploadAvatar 가 올리기 + set_my_avatar + auth.update({avatar}) + 알림까지 해요
           const url = await A.api.uploadAvatar(blob);
           if (url === false) return;
           A.store.invalidateAll();
           await A.render({ keep: true });
           if (onDone) onDone(url);
-        }, 'image/jpeg', 0.85);
+        }, 'image/jpeg', logo ? 0.92 : 0.85);
       } }],
       onOpen: el => {
-        cv = el.querySelector('.crop-cv'); ctx = cv.getContext('2d');
+        cv = el.querySelector('.crop-cv'); ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high';
         center(); draw();
         const zoom = el.querySelector('.crop-zoom');
         zoom.oninput = () => {
@@ -4862,7 +4911,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     return sh;
   }
 
-  A.account = { open, afterMateyou };
+  A.account = { open, afterMateyou, pickLogo: opt => pickPhoto(null, opt) };
   // 임시 PIN 으로 로그인했을 때 (04-auth afterLogin)
   A.onTempPin = () => open({ focus: 'pin', note: '임시 PIN으로 로그인했어요. 새 PIN을 정해 주세요.' });
 }
@@ -5478,7 +5527,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     };
   }
 
-  // ── 매장: 가리기 · 보이기, 층 · 야간 · 인스타그램 · 색 고치기 (admin_set_store_hidden, admin_update_store) ──
+  // ── 매장: 가리기 · 보이기, 로고 · 층 · 야간 · 인스타그램 · 색 고치기 (admin_set_store_hidden, admin_update_store) ──
   // 색은 흰 글자가 읽히는 진한 색만. 원래 세 매장은 색이 화면과 그림에 박혀 있어서 고르지 않아요
   const COLORS = [['#1f7a80', '청록'], ['#3d5a8c', '남색'], ['#6b5b95', '연보라'], ['#4d6b3c', '올리브'], ['#7a4b3a', '밤색'], ['#566573', '회청']];
   function storesSec() {
@@ -5499,20 +5548,31 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
   function openStore(w) {
     const s = A.storeInfo(w), built = A.isBuilt(w);
-    let night = !!s.night, color = s.color, busy = false;
+    let night = !!s.night, color = s.color, busy = false, shut = false;
+    // 로고: undefined 그대로 · null 지우기 · Blob 새 그림. 저장을 눌러야 올려요. sent 는 저장이 실패했을 때 다시 올리지 않게 기억한 주소
+    let pic, picUrl = '', sent = '';
+    const setPic = v => { if (picUrl) URL.revokeObjectURL(picUrl); pic = v; sent = ''; picUrl = v ? URL.createObjectURL(v) : ''; };
     const colors = COLORS.some(c => c[0] === s.color) ? COLORS : [[s.color, '지금 색'], ...COLORS];
     A.sheet({
       title: w,
-      html: `<label class="fld-l">층 (선택)<input class="fld" data-fl maxlength="6" autocomplete="off" value="${esc(s.floor || '')}" placeholder="예: 3층"></label>
+      html: `<div class="fld-l">로고<div class="ad-logo"><button type="button" class="ad-lgb" data-pic aria-label="로고 사진 고르기"><img alt=""></button><button type="button" class="btn sm hit" data-pic data-pict></button><button type="button" class="btn sm hit danger" data-picx>${built ? '원래 로고로' : '지우기'}</button></div></div>
+        <label class="fld-l">층 (선택)<input class="fld" data-fl maxlength="6" autocomplete="off" value="${esc(s.floor || '')}" placeholder="예: 3층"></label>
         <label class="fld-l">인스타그램 (선택)<input class="fld" data-ig maxlength="200" autocomplete="off" autocapitalize="none" value="${esc(s.instagram || '')}" placeholder="아이디 또는 링크"></label>
         <div class="fld-l">야간<div class="seg" role="group" aria-label="야간"><button type="button" data-n="0">없음</button><button type="button" data-n="1">있음</button></div></div>
         ${built ? '' : `<div class="fld-l">색<div class="ad-cols" role="group" aria-label="색">${colors.map(([c, n]) => `<button type="button" data-c="${c}" aria-label="${n}" style="--c:${c}">${I.check}</button>`).join('')}</div></div>`}
         <p class="sheet-err" hidden></p>`,
+      onClose: () => { shut = true; if (picUrl) URL.revokeObjectURL(picUrl); },
       onOpen: el => {
         const paint = () => {
+          const own = pic === undefined ? A.ownLogo(w) : picUrl;
+          el.querySelector('.ad-lgb img').src = own || A.baseLogo(w, color);
+          el.querySelector('[data-pict]').textContent = own ? '사진 바꾸기' : '사진 올리기';
+          el.querySelector('[data-picx]').hidden = !own;
           el.querySelectorAll('[data-n]').forEach(b => { const on = (b.dataset.n === '1') === night; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
           el.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === color)));
         };
+        el.querySelectorAll('[data-pic]').forEach(b => b.onclick = () => { if (!busy) A.account.pickLogo({ color, onBlob: v => { if (!busy && !shut) { setPic(v); paint(); } } }); });
+        el.querySelector('[data-picx]').onclick = () => { if (!busy) { setPic(null); paint(); el.querySelector('[data-pict]').focus(); } };
         el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { night = b.dataset.n === '1'; paint(); });
         el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { color = b.dataset.c; paint(); });
         paint();
@@ -5525,13 +5585,23 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         if (ig !== (s.instagram || '')) patch.instagram = ig;
         if (night !== !!s.night) patch.night = night;
         if (color !== s.color) patch.color = color;
-        if (!Object.keys(patch).length) { close(); return; }
-        busy = true;
-        const r = await A.api.rpc('admin_update_store', { p_admin_id: me().id, p_name: w, p_patch: patch });
-        busy = false;
-        if (r === false) return;
+        if (pic === null && s.logo_url) patch.logo_url = null;
+        if (!pic && !Object.keys(patch).length) { close(); return; }
+        const btn = el.querySelector('.sheet-a .primary');
+        busy = true; btn.setAttribute('aria-busy', 'true');
+        try {
+          if (pic) {
+            sent = sent || await A.api.uploadPhoto(pic) || '';
+            if (!sent || shut) return;
+            patch.logo_url = sent;
+          }
+          if (await A.api.rpc('admin_update_store', { p_admin_id: me().id, p_name: w, p_patch: patch }) === false) return;
+        } finally { busy = false; btn.removeAttribute('aria-busy'); }
         close();
-        await after('매장을 고쳤어요');
+        await after(null);
+        // 로고를 모르는 옛 함수는 오류 없이 넘어가요. 다시 읽은 목록에 없으면 저장되지 않은 것
+        const lost = 'logo_url' in patch && await A.store.loadStores() && ((A.storeInfo(w) || {}).logo_url || null) !== patch.logo_url;
+        A.toast(lost ? '로고를 저장하지 못했어요' : '매장을 고쳤어요', !!lost);
       } }],
     });
   }
@@ -6155,7 +6225,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     return images.get(k);
   };
 
-  // 그림이 없는 매장의 로고 (DB 주소나 첫 글자). 밖의 그림은 crossOrigin 이라야 저장돼요. 안 되면 로고만 빠져요
+  // 그림이 없거나 로고를 올린 매장의 로고 (DB 주소나 첫 글자). 밖의 그림은 crossOrigin 이라야 저장돼요. 안 되면 로고만 빠져요
   const plainLogo = wp => new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = A.logo(wp); });
 
   // ── 칸 하나 = 줄 목록 ──
@@ -6338,12 +6408,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // 매장 로고 (2026-11-17 사장님): 표 아래 빈 자리 가운데에 투명 배경 로고(logo-*-mark.png, 원본 100px 를 고해상도로 다시 그린 것) 그대로. 2주는 그 층 로고, 1주 · 1일은 모에모에큥 메이드 로고.
   // 자리는 LAYOUT 의 logo: [가운데 x, 가운데 y, 상자 크기] 로 바꿀 수 있어요. 로고는 상자 안에 비율대로 들어가요
   const bottomOf = L => L.y ? L.y[L.y.length - 1] : L.week ? L.week[L.week.length - 1][2] : Math.max(...L.panels.map(p => p[1] + p[3]));
-  function drawLogo(c, L, W, H, img) {
+  function drawLogo(c, L, W, H, img, round) {
     const b = bottomOf(L), free = H - b;
     const [cx, cy, d] = L.logo || [W / 2, b + free * .47, Math.round(Math.max(120, Math.min(220, free * .78)))];
     const k = d / Math.max(img.width, img.height), w = img.width * k, h = img.height * k;
     c.save();
-    if (L.plain) { const r = d * .34; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip(); c.drawImage(img, cx - r, cy - r, r * 2, r * 2); c.restore(); return; }
+    if (round) { const r = d * (L.plain ? .34 : .5); c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip(); c.drawImage(img, cx - r, cy - r, r * 2, r * 2); c.restore(); return; }
     c.shadowColor = 'rgba(40,10,20,.22)'; c.shadowBlur = 10; c.shadowOffsetY = 2;
     c.drawImage(img, cx - w / 2, cy - h / 2, w, h);
     c.restore();
@@ -6352,10 +6422,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // 옵션 { scope:'2w'|'1w'|'1d', fmt:'story'|'post', wp, ds, fonts? } → 캔버스. 일정은 미리 불러 둔 뒤 불러요
   async function render(o) {
     const plain = !TH[o.wp], key = plain ? '' : keyOf(o), L = plain ? plainLayout(o) : LAYOUT[key], [W, H] = SIZE[o.fmt], title = titleOf(o), [from, to] = rangeOf(o);
+    const round = plain || (o.scope === '2w' && !!A.ownLogo(o.wp));   // 1주 · 1일은 세 매장이 같이 쓰는 그림이라 로고가 그대로예요
     const days = span(from, Math.round((A.parse(to) - A.parse(from)) / 864e5) + 1);
     const names = days.flatMap(ds => (plain ? [o.wp] : arts().map(a => a.wp)).flatMap(w => { const d = A.store.day(ds, w); return [...d.shifts.map(s => s.name), ...nightOf(d).map(m => m.name), d.event || '']; })).join('');
     const fonts = o.fonts || FONT;
-    const [img, logo] = await Promise.all([plain ? null : imageOf(key), plain ? plainLogo(o.wp) : logoOf(o.scope === '2w' ? codeOf(o.wp) : 'maid'), fontsFor(`${title}${names}${plain ? o.wp + '일월화수목금토' : ''}층데빌메이드마츠리휴무폐업게스트주간야간0123456789/·`, fonts)]);
+    const [img, logo] = await Promise.all([plain ? null : imageOf(key), round ? plainLogo(o.wp) : logoOf(o.scope === '2w' ? codeOf(o.wp) : 'maid'), fontsFor(`${title}${names}${plain ? o.wp + '일월화수목금토' : ''}층데빌메이드마츠리휴무폐업게스트주간야간0123456789/·`, fonts)]);
     F = fonts;
     const cv = document.createElement('canvas'); cv.width = W * SCALE; cv.height = H * SCALE;
     const c = cv.getContext('2d');
@@ -6374,7 +6445,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     else if (o.scope === '1w') drawWeek(c, L, from);
     else if (plain) drawPanel(c, L.panels[0], o.wp, o.ds, L.fs);
     else arts().forEach(({ wp, p }) => drawPanel(c, L.panels[p], wp, o.ds, L.fs));
-    if (logo) drawLogo(c, L, W, H, logo);
+    if (logo) drawLogo(c, L, W, H, logo, round);
     return cv;
   }
 

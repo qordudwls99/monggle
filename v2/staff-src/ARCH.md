@@ -102,6 +102,7 @@ v2/
   - On success, toast `ok` if given and return `data ?? true`.
   - It does not re-render; screens call `App.store.invalidate…` and then `App.render({keep:true})`.
 - `notify(body)` invokes the `notify` edge function, fire-and-forget like production, with `staff_id` and `token` added. Use only the bodies production uses until the v2 notify changes are deployed.
+- `uploadPhoto(blob)` puts a JPEG in the `avatars` bucket and returns its URL or `false` (it shows the error toast). Store logos use it.
 - `uploadAvatar(blob)` uses the `avatars` bucket with path `<id>-<Date.now()>.jpg` (JPEG, ≤1MB), then `set_my_avatar`.
 
 ## `App.store` (reads; all anon views unless noted)
@@ -342,5 +343,6 @@ The user asked for this: a person typed in by name (because they aren't in the s
 - `admin_set_assignment` keeps hidden-store shifts unless `p_all` is true, so an old open page cannot delete rows it cannot see.
 - Helpers: `A.isHidden`, `A.openStores()`, `A.hasNight`, `A.nightStores()`, `A.hidTag` (plain text 가림), `A.optName`, `A.floorName`, `A.ro` (로/으로).
 - **Images that leave the app** (한눈에, 출근표 이미지) never contain a hidden store, even for admins. Stores without background art get a plain table in their own colour; the three-store art is unchanged.
+- **Logos** (2026-12-31, `supabase-v2-store-logo.sql`). An uploaded `stores.logo_url` wins on every screen; without one the three built-in stores use their asset and the others a letter. `A.logo(wp)` returns the one to show, `A.ownLogo(wp)` only an uploaded one, `A.baseLogo(wp, color)` the fallback. `admin_update_store` takes `logo_url` in `p_patch` (null removes it; a missing key leaves it, so old pages are safe) and accepts only our `avatars` bucket. The crop sheet is the profile one in logo mode (`A.account.pickLogo`): it finds the logo against the border colour and starts with all of it inside the circle. The 1-week and 1-day three-store art keeps its shared logo.
 - **Known limit:** `Prefer: count=planned` returns the planner's estimate, so someone who already knows a name could guess a rough row count. Left as is.
 - `staff_directory()` leaves out staff whose shifts are all in hidden stores. A new person with no shift yet is still listed by name.
