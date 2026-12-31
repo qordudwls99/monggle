@@ -9,6 +9,7 @@
 //    { event:'swap_taken', request_id }         대타를 맡은 본인만 · 10분 안 · 그 요청의 swap_taken 행
 //    { event:'published', ym, team }            관리자만 · 공개된 달 · 그 달 schedule_published 행
 //    { event:'remind_submission', ym, team }    관리자만 · 제출 기간 · 그 달 submission_reminder 행
+//    { event:'notice', team }                   관리자만 · 10분 안 · 직원 공지 행 (supabase-v2-admin.sql). team 이 없으면 아무에게도 안 감
 //    { event:'team_joined', team }             스스로 그 팀에 들어온 본인만 · 10분 안 · 그 사람의 team_joined 행 (supabase-v2-team-pick.sql)
 //    { event:'remind_mateyou_link', team }      관리자만 · 10분 안 · mateyou_link_reminder 행 (supabase-v2-mateyou-remind.sql)
 //
@@ -83,8 +84,8 @@ Deno.serve(async (req) => {
     if (payload.event !== undefined) {
       // SQL 이 쓴 알림 행을 푸시 (v2). 알 수 없는 event 는 댓글 경로로 넘어가지 않고 400
       const ev = String(payload.event);
-      const needAdmin = ev === 'application_decided' || ev === 'published' || ev === 'remind_submission' || ev === 'remind_mateyou_link';
-      if (!['application_decided', 'swap_taken', 'published', 'remind_submission', 'remind_mateyou_link', 'team_joined'].includes(ev)) {
+      const needAdmin = ev === 'application_decided' || ev === 'published' || ev === 'remind_submission' || ev === 'remind_mateyou_link' || ev === 'notice';
+      if (!['application_decided', 'swap_taken', 'published', 'remind_submission', 'remind_mateyou_link', 'notice', 'team_joined'].includes(ev)) {
         return json({ error: 'unknown event' }, 400);
       }
       if (needAdmin && !isSuper && !mine.some((m) => m.admin)) return json({ error: 'forbidden' }, 403);
@@ -112,6 +113,10 @@ Deno.serve(async (req) => {
         if (!r || r.status !== 'completed' || Number(r.taker_id) !== callerId) return json({ sent: 0 });
         if (!r.resolved_at || Date.now() - Date.parse(r.resolved_at) > CLAIM_WINDOW_MS) return json({ sent: 0 });
         claim = claim.eq('kind', 'swap_taken').eq('link->>request_id', String(Number(payload.request_id)));
+      } else if (ev === 'notice') {
+        // 직원 공지 (admin_send_notice). 팀을 꼭 받아요: 없으면 아무에게도 보내지 않아요
+        if (payload.team === undefined || !runs(team)) return json({ sent: 0 });
+        claim = claim.eq('kind', 'notice').eq('link->>team', String(team));
       } else if (ev === 'team_joined') {
         if (!mine.some((m) => m.team === team)) return json({ sent: 0 });
         claim = claim.eq('kind', 'team_joined').eq('link->>team', String(team)).eq('link->>staff_id', String(callerId));

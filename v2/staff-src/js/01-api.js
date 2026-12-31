@@ -3,7 +3,8 @@
 {
   const A = window.App;
   // 'P0001: 관리자만 가능합니다' → '관리자만 가능합니다'
-  const errText = (e, fallback = '') => String((e && e.message) || e || '').replace(/^.*?:\s*/, '') || fallback;
+  // 서버에 아직 없는 함수(SQL 이 화면보다 늦을 때)는 영어로 와서 우리말로 바꿔요
+  const errText = (e, fallback = '') => e && e.code === 'PGRST202' ? '지금은 할 수 없어요. 잠시 뒤 다시 해 주세요' : String((e && e.message) || e || '').replace(/^.*?:\s*/, '') || fallback;
   const STALE_RE = /PIN이 올바르지 않습니다/;   // _verify 실패 (토큰이 지워졌거나 PIN이 바뀜)
   const ADMIN_RE = /관리자만 가능합니다/;       // 관리자 RPC: 토큰이 죽었거나 관리자에서 빠졌을 때 둘 다
 

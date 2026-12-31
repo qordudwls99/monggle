@@ -28,6 +28,7 @@ insert into submission_night_q(ym, label, workplace, work_date) values ('2027-02
 insert into submission_answers(team_id, staff_id, ym, qkey, choice) select t.id, case when t.is_home then 10 else 11 end, '2027-02', 'd:2027-02-08', '상관없음' from teams t;
 insert into swap_requests(shift_id, requester_id, reason) select id, staff_id, left(memo, 3) || '사유' from shifts where work_date = '2027-01-14';
 insert into swap_comments(request_id, author_id, body) select r.id, r.requester_id, left(r.reason, 3) || '댓글' from swap_requests r;
+update shifts set status = 'seeking_sub' where id in (select shift_id from swap_requests where status = 'open');
 insert into staff_notifications(staff_id, kind, title, link) select s, 'x', k || '알림', jsonb_build_object('workplace', w) from (values (4,'HMK','데빌'),(5,'TMK','시험점'),(6,'HMK','데빌'),(6,'TMK','시험점'),(2,'TMK','시험점'),(3,'HMK','데빌')) v(s, k, w);
 -- 종합 관리자는 메이트유에 연결돼 있고, 10 번에는 예전 팀 관리자가 자기 메이트유를 붙여 둔 상태
 update staff set mateyou_member_id = '00000000-0000-0000-0000-000000000001', mateyou_pin_tag = _mateyou_pin_tag(pin), mateyou_pp = true where id = 1;
@@ -111,7 +112,7 @@ create function t_fp() returns json language sql as $$
     (select string_agg(x.id || x.status, ',' order by x.id) from swap_requests x join shifts h on h.id = x.shift_id join stores s on s.name = h.workplace where s.team_id = t.id),
     (select string_agg(x.id || x.body, ',' order by x.id) from swap_comments x join swap_requests r on r.id = x.request_id join shifts h on h.id = r.shift_id join stores s on s.name = h.workplace where s.team_id = t.id),
     (select string_agg(x.shift_id || '-' || x.applicant_id || x.status, ',' order by x.id) from slot_applications x join shifts h on h.id = x.shift_id join stores s on s.name = h.workplace where s.team_id = t.id),
-    (select string_agg(x.ym || x.published || x.submit_open, ',' order by x.ym) from team_months x where x.team_id = t.id),
+    (select string_agg(x.ym || x.published || x.submit_open || coalesce(x.submit_until::text, ''), ',' order by x.ym) from team_months x where x.team_id = t.id),
     (select string_agg(x::text, ',' order by x::text) from store_week x join stores s on s.name = x.workplace where s.team_id = t.id),
     (select string_agg(x::text, ',' order by x::text) from store_day_plan x join stores s on s.name = x.workplace where s.team_id = t.id),
     (select string_agg(to_jsonb(x)::text, ',' order by x.name) from stores x where x.team_id = t.id), to_jsonb(t)::text,
@@ -141,3 +142,19 @@ create function t_home(o boolean, w text) returns text language plpgsql security
 create function t_home(o boolean, w text, q text) returns text language plpgsql as $$ declare v text; begin perform t_home(o, w); execute q into v; return v; end $$;   -- 바꾼 뒤에 손님 역할 그대로 읽기
 create function t_app9() returns bigint language sql security definer as $$ select id from public.slot_applications where applicant_id = 9 $$;
 create function t_own9(k text) returns bigint language sql security definer as $$ select case k when 'd' then (select id from public.shifts where staff_id = 9) else (select id from public.night_members where staff_id = 9) end $$;
+create function t_store(w text) returns text language sql security definer set search_path to 'public' as $$ select '' from stores where name = w and hidden $$;
+update team_months set submit_until = '2027-01-25' where ym = '2027-02' and team_id = (select id from teams where is_home);
+insert into admin_logs(team_id, staff_id, staff_name, kind, body) select id, null, 'x', 'seed', jsonb_build_object('n', case when is_home then 'HMK기록' else 'TMK기록' end) from teams;
+-- 여러 문장을 차례로 (앞의 바뀐 것이 뒤에 보이게). $u 는 바로 앞에서 받은 undo. 되돌리기가 거절되면 그 글을 답으로 (그 문장만 취소)
+create function t_seq(l text[]) returns text language plpgsql as $$
+declare q text; v text; u text; begin
+  foreach q in array l loop
+    begin execute replace(q, '$u', coalesce(quote_literal(u), 'null') || '::jsonb') into v;
+    exception when raise_exception then return sqlerrm; end;
+    if v like '{%"undo"%' then u := v::jsonb->'undo'; end if;
+  end loop; return v; end $$;
+create function t_slot14(app boolean) returns void language sql security definer set search_path to 'public' as $$
+  with n as (insert into shifts(work_date, workplace, start_time, end_time, memo) values ('2027-01-14', '메이드', '18:00', '23:00', '손으로 올림') returning id) insert into slot_applications(shift_id, applicant_id) select id, 10 from n where app $$;
+create function t_swap12(s bigint) returns void language sql security definer set search_path to 'public' as $$ update shifts set staff_id = s where work_date = '2027-01-12' and workplace = '메이드' $$;
+create function t_night22(s bigint) returns void language sql security definer set search_path to 'public' as $$ update night_members set staff_id = s where work_date = '2027-01-22' $$;
+insert into staff_sessions(token_hash, staff_id) values (_token_hash('tk_p8'), 8);
