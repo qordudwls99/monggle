@@ -144,9 +144,9 @@ begin
   select * into a from staff where id = p_target_id; select * into b from staff where id = p_to_id;
   if a.id is null or b.id is null then raise exception '직원을 찾을 수 없습니다'; end if;
   if normalize(a.name, NFC) <> normalize(b.name, NFC) or b.id >= a.id then raise exception '같은 이름의 먼저 있던 사람에게만 옮길 수 있어요'; end if;
-  -- 팀부터 옮겨요. 관리자가 뺀 팀은 빼고
+  -- 팀부터 옮겨요. 관리자가 뺀 팀은 빼고. 먼저 있던 사람이 퇴사했으면 새 계정의 팀으로 다시 들어와요
   insert into team_members(team_id, staff_id, role, added_by) select m.team_id, b.id, 'staff', v.id from team_members m
-    where m.staff_id = a.id and not exists (select 1 from team_removed x where x.team_id = m.team_id and x.staff_id = b.id) on conflict do nothing;
+    where m.staff_id = a.id and (_gone(b) or not exists (select 1 from team_removed x where x.team_id = m.team_id and x.staff_id = b.id)) on conflict do nothing;
   for r in select 'd' k, id from shifts where staff_id = a.id union all select 'n', id from night_members where staff_id = a.id order by 1, 2 loop
     begin
       if r.k = 'd' then update shifts set staff_id = b.id where id = r.id; else update night_members set staff_id = b.id where id = r.id; end if;

@@ -108,7 +108,7 @@
 
   // ── 직원 목록 (관리자는 admin_staff_directory, 실패하면 공개 목록) ──
   // maxAge: 받은 지 이만큼(ms) 지났으면 다시 받아요. 메이트유로 새로 가입한 직원이 열어 둔 화면에도 뜨게 (2026-11-19)
-  // staff() 는 지금 보는 팀 사람만 (고르기 · 관리 목록). everyone() 은 내가 볼 수 있는 모두
+  // staff() 는 지금 보는 팀 사람만 (고르기 · 관리 목록). everyone() 은 내가 볼 수 있는 모두. 퇴사한 사람은 gone() 에만
   let staff = [], dirP = null, dirAt = 0;
   const inTeam = s => !A.teamsLive || !Array.isArray(s.teams) || s.teams.some(t => t.id === A.teamId());
   const roleIn = (s, team = A.teamId()) => { const t = (s.teams || []).find(x => x.id === team); return t ? t.role : null; };
@@ -125,6 +125,9 @@
       await loadTwins();
       staff = (r.data || []).map(x => ({ ...x, raw: x.name, name: nameOf(x.id, x.name) }))   // raw: 구분 글이 안 붙은 이름 (견주기 · 바꾸기)
         .sort((a, b) => ((b.is_admin ? 1 : 0) - (a.is_admin ? 1 : 0)) || coll.compare(a.name || '', b.name || '') || a.id - b.id);
+      // 팀이 하나도 없고 기다리는 중도 아니면 퇴사한 사람 (supabase-v2-leave.sql 의 _left 와 같아요). 종합 관리자에게만 와요
+      const off = A.teamsLive ? staff.filter(x => Array.isArray(x.teams) && !x.teams.length && !x.is_admin) : [];
+      if (off.length) { const w = await A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }); if (!w.error) { const ids = new Set((w.data || []).map(x => x.id)); off.forEach(x => { x.left = !ids.has(x.id); }); } }
       dirAt = Date.now();
       return staff;
     })();
@@ -391,7 +394,7 @@
   }
 
   A.store = {
-    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff, roleIn, busy,
+    ensure, day, ensureLook, look, isDraft, status, hasMonth: ym => statusMap.has(mk(A.teamId(), ym)), loadStatus, loadStores, openMonths, directory, staff: () => staff.filter(inTeam), everyone: () => staff.filter(s => !s.left), gone: () => staff.filter(s => s.left), roleIn, busy,
     loadTwins, nameOf, isTwin: id => twins.has(Number(id)), twinOf: label => labels.get(label) || null,
     invalidate, invalidateAll, swaps, comments, myShifts, submission, nightQuestions, answers, restDays,
   };

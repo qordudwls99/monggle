@@ -137,7 +137,7 @@
 .ad-g th,.ad-g td{padding:0;height:var(--ch);width:var(--cw);min-width:var(--cw);max-width:var(--cw);text-align:center;border-bottom:1px solid #f0edf2;font-weight:600}
 .ad-g .nm{position:sticky;left:0;z-index:2;background:#fff;width:var(--nw);min-width:var(--nw);max-width:var(--nw);text-align:left;padding-left:16px;box-shadow:1px 0 0 var(--line)}
 .ad-g .nm button{border:none;background:none;cursor:pointer;width:100%;height:100%;text-align:left;font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden}
-.ad-g .nm small{font-size:12px;font-weight:600;color:var(--ink2)}
+.ad-g .nm small,.ad-tb.stat small{font-size:12px;font-weight:600;color:var(--ink2)}.ad-tb.stat small{margin-left:5px}
 .ad-g .nm button svg{width:14px;height:14px}
 .ad-g thead{position:sticky;top:0;z-index:4}
 .ad-g thead th,.ad-g thead td{background:#fff}.ad-g thead .nm{z-index:5}
@@ -236,7 +236,7 @@ i.cn{background:var(--n-c)!important}
 .ad-tb .barc{white-space:nowrap}.ad-tb .bar{display:inline-block;width:min(220px,16vw);height:10px;background:var(--fill);border-radius:3px;margin-right:8px;vertical-align:middle}.ad-tb .bar i{display:block;height:100%;background:var(--ink);border-radius:3px}
 .ad-ut{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);margin-bottom:10px}.ad-ut::-webkit-scrollbar{display:none}
 .ad-ut button{border:none;background:none;cursor:pointer;min-height:46px;font-size:15.5px;font-weight:600;color:var(--ink2);white-space:nowrap;position:relative;padding:0}.ad-ut button.on{color:var(--ink);font-weight:800}.ad-ut button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2.5px;background:var(--ink)}
-.ad-pr,.ad-str{position:relative}.adm .ad-pr{min-height:58px}
+.ad-pr,.ad-str,.ad-gn{position:relative}.adm .ad-pr{min-height:58px}
 .ad-pr input,.ad-tb input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink);margin:0;position:relative;z-index:1;cursor:pointer;vertical-align:middle}
 .ad-sel{position:sticky;bottom:0;z-index:6;display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;margin:0 -16px;padding:10px 12px 10px 16px}.ad-sel[hidden]{display:none}
 .ad-sel>div{display:flex;gap:6px;overflow-x:auto;flex:1;scrollbar-width:none}.ad-sel b{white-space:nowrap}

@@ -524,7 +524,7 @@
       ${row('rename', '이름 바꾸기')}${row('ig', '인스타그램', '손님 출근표에 공개')}
       ${A.teamsLive ? (A.isSuper() ? row('teams', '팀과 관리자') : '') : self ? '' : row('role', admin ? '직원으로 바꾸기' : '관리자로 바꾸기')}</div>
       ${self ? '<p class="sheet-p">내 PIN은 내 정보에서 바꿀 수 있어요.</p>' : ''}`;
-    const actions = self ? [] : A.teamsLive && !A.isSuper() ? (roleTag(s) ? [] : [{ label: '팀에서 빼기', kind: 'danger', onClick: c => { c(); leave(s); } }]) : [{ label: '직원 삭제', kind: 'danger', onClick: c => { c(); del(s); } }];
+    const actions = self ? [] : A.teamsLive && !A.isSuper() ? (roleTag(s) ? [] : [{ label: '팀에서 빼기', kind: 'danger', onClick: c => { c(); leave(s); } }]) : A.teamsLive ? [{ label: '퇴사 처리', kind: 'danger', onClick: c => { c(); quit(s); } }] : [{ label: '직원 삭제', kind: 'danger', onClick: c => { c(); del(s); } }];
     return { title: `${s.name}님`, html: head + body, actions };
   }
   function openStaff(s, staff) {
@@ -577,10 +577,37 @@
   }
   // ── 팀 (종합 관리자): 사람마다 팀별 역할, 팀 정보 · 주소 ──
   const setMember = (team, id, role) => A.api.rpc('admin_set_member', { p_admin_id: me().id, p_team: team, p_target_id: Number(id), p_role: role });
+  const OUT = '오늘부터의 근무는 빈 자리가 돼요.\n다른 팀이 없으면 로그인도 막혀요.';
   async function leave(s) {
-    if (!await A.confirm({ title: `${s.name}님을 팀에서 뺄까요?`, text: '오늘부터의 근무는 빈 자리가 돼요.', ok: '빼기', danger: true })) return;
+    if (!await A.confirm({ title: `${s.name}님을 팀에서 뺄까요?`, text: OUT, ok: '빼기', danger: true })) return;
     if (await setMember(A.teamId(), s.id, 'none') === false) return;
     await after(`${s.name}님을 팀에서 뺐어요`);
+  }
+  // 퇴사 처리: 모든 팀에서 빼고 로그인을 막아요. 지난 근무는 남고, 다시 넣으면 예전 PIN 과 메이트유로 들어와요 (supabase-v2-leave.sql)
+  async function quit(s) {
+    if (s.is_admin) { A.toast('종합 관리자 권한을 먼저 내려 주세요', true); return; }
+    const today = A.today(), get = v => A.supa.from(v).select('work_date').eq('staff_id', Number(s.id)).gte('work_date', today).order('work_date'), r = await Promise.all([get('shift_view'), get('night_member_view')]);
+    const bad = r.some(x => x.error), l = r.flatMap(x => x.data || []), n = l.filter(x => x.work_date > today).length, now = bad || l.length > n; let keep = true, busy = false;
+    A.sheet({ title: `${s.name}님을 퇴사 처리할까요?`,
+      html: `<p class="sheet-p">${bad ? '앞으로의 근무가 비고 로그인이 막혀요.' : n ? `내일부터의 근무 ${n}개가 비고 로그인이 막혀요.` : '로그인이 막혀요.'}<br>지난 근무는 남고, 다시 넣을 수 있어요.</p>${now ? '<div class="tm-r"><b>오늘 근무</b><div class="seg" role="group" aria-label="오늘 근무"><button type="button" data-keep="1">남기기</button><button type="button" data-keep="0">비우기</button></div></div>' : ''}`,
+      onOpen: el => { const bs = el.querySelectorAll('[data-keep]'), paint = () => bs.forEach(b => { const on = (b.dataset.keep === '1') === keep; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); bs.forEach(b => b.onclick = () => { keep = b.dataset.keep === '1'; paint(); }); paint(); },
+      actions: [{ label: '취소' }, { label: '퇴사 처리', kind: 'danger', onClick: async close => {
+        if (busy) return; busy = true;
+        const ok = await A.api.rpc('admin_leave_staff', { p_admin_id: me().id, p_target_id: Number(s.id), p_keep_today: keep }) !== false; busy = false;
+        if (!ok) return;
+        close(); await after(`${s.name}님을 퇴사 처리했어요`);
+      } }] });
+  }
+  // 퇴사한 사람. from: 예전에 있던 팀 번호들
+  function openGone(s, from) {
+    A.sheet({ title: `${s.name}님`, html: `<p class="sheet-p">${from.map(t => esc((A.teamRow(t) || {}).name || '')).filter(Boolean).join(', ') || '팀 없음'}</p>${firstOf(s) ? `<div class="menu-list"><button class="menu-row" data-merge>같은 사람 계정 합치기${I.chev}</button></div>` : ''}`,
+      onOpen: (el, close) => { const b = el.querySelector('[data-merge]'); if (b) b.onclick = () => { close(); merge(s); }; },
+      actions: [{ label: '계정 지우기', kind: 'danger', onClick: c => { c(); del(s); } }, { label: '다시 넣기', kind: 'primary', onClick: c => { c(); rejoin(s, from); } }] });
+  }
+  async function rejoin(s, from) {
+    if (from.length !== 1) { openTeams(s, Object.fromEntries(from.map(t => [t, 'staff']))); return; }
+    if (await setMember(from[0], s.id, 'staff') === false) return;
+    await after(`${s.name}님을 다시 넣었어요`);
   }
   // 한 사람의 팀별 역할을 한 번에. 팀이나 역할이 바뀌어도 PIN, 로그인, 메이트유 연결은 그대로예요 (사장님 2026-12-31). 묻는 것은 팀에서 뺄 때뿐
   async function applyRoles(s, want, msg = `${s.name}님의 팀을 바꿨어요`) {
@@ -594,8 +621,8 @@
     await after(msg);
     return true;
   }
-  function openTeams(s) {
-    const self = me() && s.id === me().id, want = Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])); let sup = !!s.is_admin, busy = false;
+  function openTeams(s, pre) {
+    const self = me() && s.id === me().id, want = { ...Object.fromEntries(A.teams().map(t => [t.id, A.store.roleIn(s, t.id) || 'none'])), ...pre }; let sup = !!s.is_admin, busy = false;
     const R = [['none', '없음'], ['staff', '직원'], ['admin', '관리자']];
     A.sheet({ title: `${s.name}님`, html: `${A.teams().map(t => `<div class="tm-r"><b>${A.nm(t.name)}</b><div class="seg" role="group" aria-label="${esc(t.name)}">${R.map(([k, l]) => `<button type="button" data-t="${t.id}" data-r="${k}">${l}</button>`).join('')}</div></div>`).join('')}
       ${self ? '' : '<div class="tm-r"><b>종합 관리자</b><div class="seg" role="group" aria-label="종합 관리자"><button type="button" data-s="0">아니요</button><button type="button" data-s="1">예</button></div></div>'}`,
@@ -606,7 +633,14 @@
       actions: [{ label: '취소' }, { label: '저장', kind: 'primary', onClick: async close => {
         if (busy) return; busy = true;
         try {
-          const turned = sup !== !!s.is_admin;
+          const turned = sup !== !!s.is_admin, none = !Object.values(want).some(r => r !== 'none');
+          if (none && !sup) {                                                  // 팀이 하나도 안 남으면 퇴사 처리와 같아요
+            if (s.is_admin || s.left) { A.toast('팀을 하나는 골라 주세요', true); return; }
+            close(); if (A.teams().some(t => A.store.roleIn(s, t.id))) await quit(s); return;
+          }
+          if (turned && !sup) {                                                // 내리기 전에 팀부터. 팀이 없으면 내리는 순간 로그인이 막혀요
+            for (const t of Object.keys(want)) if (want[t] !== 'none' && !A.store.roleIn(s, +t) && await setMember(+t, s.id, want[t]) === false) return;
+          }
           if (turned) {
             if (!await A.confirm({ title: sup ? `${s.name}님을 종합 관리자로 할까요?` : `${s.name}님을 종합 관리자에서 뺄까요?`, text: sup ? '모든 팀을 보고 바꿀 수 있게 돼요.' : '', ok: sup ? '종합 관리자로' : '빼기' })) return;
             if (await A.api.rpc('admin_set_role', { p_admin_id: me().id, p_target_id: Number(s.id), p_is_admin: sup }) === false) return;
@@ -656,20 +690,23 @@
   }
   // 지우면 무엇이 없어지는지 먼저 세어 보여요. 같은 이름의 먼저 있던 사람이 있으면 (실수로 만든 새 계정) 근무를 옮기고 지울 수 있어요
   async function del(s) {
-    const id = Number(s.id), n = v => A.supa.from(v).select('*', { count: 'exact', head: true }).eq('staff_id', id).then(r => r.error ? null : r.count, () => null);
-    const [d, k, h] = await Promise.all([n('shift_view'), n('night_member_view'), n('submission_answer_view')]);
-    const text = [d == null ? '근무 수를 불러오지 못했어요.' : d ? `근무 ${d}개는 빈 자리가 돼요.` : '', k || h ? `${[k ? `야간 ${k}개` : '', h ? `희망 ${h}개` : ''].filter(Boolean).join(', ')}는 지워져요.` : '', '되돌릴 수 없어요.'].filter(Boolean).join('\n');
-    const to = firstOf(s);
-    const go = async () => { if (await A.api.rpc('admin_delete_staff', { p_admin_id: me().id, p_target_id: id }) !== false) await after(`${s.name}님을 삭제했어요`); };
-    if (!to) { if (await A.confirm({ title: `${s.name}님을 삭제할까요?`, text, ok: '삭제', danger: true })) await go(); return; }
-    A.sheet({ title: `${s.name}님을 삭제할까요?`, html: `<p class="sheet-p">${esc(text).replace(/\n/g, '<br>')}</p><div class="menu-list"><button class="menu-row" data-merge>${A.esc(to.name)}님에게 옮기고 삭제${I.chev}</button></div>`,
-      actions: [{ label: '취소' }, { label: '그냥 삭제', kind: 'danger', onClick: async c => { c(); await go(); } }],
-      onOpen: (el, close) => { el.querySelector('[data-merge]').onclick = () => { close(); merge(s, to); }; } });
+    const id = Number(s.id), n = v => A.supa.from(v).select('*', { count: 'exact', head: true }).eq('staff_id', id).then(r => r.error ? 0 : r.count, () => 0);
+    const [d, k, h] = await Promise.all([n('shift_view'), n('night_member_view'), n('submission_answer_view')]), to = firstOf(s), has = [d ? `근무 ${d}개` : '', k ? `야간 ${k}개` : '', h ? `희망 ${h}개` : ''].filter(Boolean).join(', ');
+    // 근무 기록이 있으면 서버가 지우지 않아요 (supabase-v2-leave.sql). 같은 이름의 먼저 있던 사람이 있으면 옮기고 지울 수 있어요
+    if (A.teamsLive && (d || k)) {
+      if (!to) { A.toast(`${has}가 있어 지울 수 없어요`, true); return; }
+      A.sheet({ title: `${s.name}님 계정을 지울까요?`, html: `<p class="sheet-p">${esc(has)}가 있어요.</p><div class="menu-list"><button class="menu-row" data-merge>${A.esc(to.name)}님에게 옮기고 지우기${I.chev}</button></div>`, actions: [{ label: '취소' }],
+        onOpen: (el, close) => { el.querySelector('[data-merge]').onclick = () => { close(); merge(s, to); }; } });
+      return;
+    }
+    if (!await A.confirm(A.teamsLive ? { title: `${s.name}님 계정을 지울까요?`, text: `${h ? `희망 ${h}개도 지워져요. ` : ''}되돌릴 수 없어요.`, ok: '지우기', danger: true } : { title: `${s.name}님을 삭제할까요?`, text: '배정된 근무는 빈 자리가 돼요. 되돌릴 수 없어요.', ok: '삭제', danger: true })) return;
+    if (await A.api.rpc('admin_delete_staff', { p_admin_id: me().id, p_target_id: id }) === false) return;
+    await after(`${s.name}님을 ${A.teamsLive ? '지웠어요' : '삭제했어요'}`);
   }
-  // 실수로 하나 더 만든 계정: 근무와 희망을 같은 이름의 먼저 있던 사람에게 옮기고 지워요
-  const firstOf = s => A.store.isTwin(s.id) ? A.store.everyone().filter(x => x.raw === s.raw && Number(x.id) < Number(s.id)).sort((a, b) => a.id - b.id)[0] : null;
+  // 실수로 하나 더 만든 계정: 근무와 희망을 같은 이름의 먼저 있던 사람에게 옮기고 지워요. 먼저 있던 사람이 퇴사했으면 다시 들어와요
+  const firstOf = s => A.store.isTwin(s.id) ? [...A.store.everyone(), ...A.store.gone()].filter(x => x.raw === s.raw && Number(x.id) < Number(s.id)).sort((a, b) => a.id - b.id)[0] : null;
   async function merge(s, to = firstOf(s)) {
-    if (!to || !await A.confirm({ title: '같은 사람인가요?', text: `${s.name}님의 근무와 희망을 ${to.name}님에게 옮기고 계정을 지워요.\n겹치는 날은 지난 것도 근무는 빈 자리가 되고 야간은 지워져요.`, ok: '옮기고 삭제', danger: true })) return;
+    if (!to || !await A.confirm({ title: '같은 사람인가요?', text: `${s.name}님의 근무와 희망을 ${to.name}님에게 옮기고 계정을 지워요.\n겹치는 날은 지난 것도 근무는 빈 자리가 되고 야간은 지워져요.`, ok: '옮기고 지우기', danger: true })) return;
     const r = await A.api.rpc('admin_merge_staff', { p_admin_id: me().id, p_target_id: Number(s.id), p_to_id: Number(to.id) }); if (r === false) return;
     await after(`근무 ${r && r.n || 0}개를 옮겼어요${r && r.left ? `. 겹친 ${r.left}개는 옮기지 않았어요` : ''}`);
   }
@@ -683,7 +720,7 @@
 
   // 화면은 40-adm.js 부터가 그려요. 여기는 창과 쓰기만
   A.adminActs = {
-    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, del, setMember, applyRoles, act, need, roleTag, after, withBusy, v2db,
+    setStage, addNightQ, nightTally, openNightDow, openNightFix, openNightAdd, openStore, staffMenu, openStaff, openStaffAdd, openPull, openTeam, openTeams, bulkPin, unlock, leave, OUT, openGone, rejoin, del, setMember, applyRoles, act, need, roleTag, after, withBusy, v2db,
     setMonth: ym => { admYM = ym; },
   };
 }

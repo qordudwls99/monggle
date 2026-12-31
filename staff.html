@@ -1068,7 +1068,13 @@ async function loadDirectory(){
   if(!r || r.error) r = await supa.rpc('staff_directory');
   const { data, error } = r;
   if(error){ toast('스태프 목록 로딩 실패: '+error.message, true); return; }
-  staffList = (data || []).sort((a,b)=> ((b.is_admin?1:0)-(a.is_admin?1:0)) || a.name.localeCompare(b.name,'ko'));
+  // 팀이 하나도 없고 기다리는 중도 아니면 퇴사한 사람. 목록과 고르기에서 빼요 (다시 넣기는 새 화면에서)
+  let rows = data || [];
+  if(rows.some(s=>Array.isArray(s.teams) && !s.teams.length && !s.is_admin)){
+    const w = await supa.rpc('admin_waiting', { p_admin_id:session.id, p_pin:session.pin });
+    if(!w.error){ const ids=new Set((w.data||[]).map(x=>x.id)); rows = rows.filter(s=>!Array.isArray(s.teams) || s.teams.length || s.is_admin || ids.has(s.id)); }
+  }
+  staffList = rows.sort((a,b)=> ((b.is_admin?1:0)-(a.is_admin?1:0)) || a.name.localeCompare(b.name,'ko'));
   dirAt = Date.now();
   fillLoginNames();
   fillAdminStaffSelect();
@@ -2545,7 +2551,7 @@ function renderStaffList(){
       <button class="btn ghost" data-ig="${s.id}">IG</button>
       ${s.id!==session.id?`<button class="btn ghost" data-role="${s.id}" data-admin="${s.is_admin?1:0}">${s.is_admin?'일반으로':'관리자로'}</button>`:''}
       <button class="btn ghost" data-pin="${s.id}">PIN</button>
-      ${s.id!==session.id?`<button class="btn warn" data-del-staff="${s.id}">삭제</button>`:''}
+      ${s.id!==session.id?`<button class="btn warn" data-del-staff="${s.id}">퇴사</button>`:''}
     </div>`).join('');
   mng.querySelectorAll('[data-rename]').forEach(b=>b.onclick=async()=>{
     const nm=prompt('새 이름:', b.dataset.cur||''); if(nm===null||!nm.trim()) return;
@@ -2573,9 +2579,9 @@ function renderStaffList(){
     if(ok) await loadDirectory();
   });
   mng.querySelectorAll('[data-del-staff]').forEach(b=>b.onclick=async()=>{
-    if(!confirm('이 스태프를 삭제할까요? 배정된 근무는 빈 자리가 됩니다.')) return;
-    const ok = await rpc('admin_delete_staff', { p_admin_id:session.id, p_target_id:Number(b.dataset.delStaff) }, '삭제했어요');
-    if(ok) await loadDirectory();
+    if(!confirm('이 스태프를 퇴사 처리할까요?\n내일부터의 근무가 비고 로그인이 막혀요.\n지난 근무는 남고, 다시 넣을 수 있어요.')) return;
+    const ok = await rpc('admin_leave_staff', { p_admin_id:session.id, p_target_id:Number(b.dataset.delStaff), p_keep_today:true }, '퇴사 처리했어요');
+    if(ok) { await loadDirectory(); renderStaffList(); }
   });
 }
 function setAfKind(k){

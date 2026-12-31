@@ -669,7 +669,7 @@ html[data-appearance="dark"] .eb-sw i,html[data-appearance="dark"] .p-pill i{box
 <div class="modal" id="fModal">
   <div class="modal-c" role="dialog" aria-label="근무자 찾기">
     <div class="sheet-top"><div class="grab"></div>
-    <div class="sheet-h"><b>전체 근무자</b><button class="sheet-x" id="fClose" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div></div>
+    <div class="sheet-h"><b>근무자</b><button class="sheet-x" id="fClose" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div></div>
     <div class="f-q"><input id="fQ" type="search" placeholder="이름, 초성 검색" aria-label="근무자 이름 찾기" autocomplete="off" enterkeyhint="search"></div>
     <div id="fList"></div>
   </div>
@@ -1434,7 +1434,7 @@ function bindWho(root){
   root.querySelectorAll('.who[data-sid]').forEach(b=>b.onclick=()=>openPerson({ id:+b.dataset.sid, name:b.dataset.n, avatar:b.dataset.av||null, insta:b.dataset.ig||'' }));
 }
 
-// 전체 근무자: 출근표에 오른 사람 모두 (공개 안 된 달은 빼요). 사진이 없으면 주로 일하는 층의 로고를 보여줘요
+// 근무자 찾기: 처음에는 이번 달부터 근무가 있는 사람, 이름을 치면 출근표에 오른 사람 모두 (공개 안 된 달은 빼요). 사진이 없으면 주로 일하는 층의 로고를 보여줘요
 const topFloor = p => Object.keys(p.floors).sort((a,b)=>p.floors[b]-p.floors[a])[0];
 async function openFinder(){
   const seq = ++fSeq;
@@ -1465,7 +1465,8 @@ async function openFinder(){
 }
 function drawFinder(){
   if(!fPeople.length) return;
-  const q = $('fQ').value, list = fPeople.filter(p=>nameHit(p.name, q));
+  // 처음에는 이번 달부터 근무가 있는 사람만. 이름을 치면 지난 사람도 나와요
+  const q = $('fQ').value, ym0 = ymOf(bizToday()), now = q.trim() ? [] : fPeople.filter(p=>[...p.months].some(m=>m>=ym0)), list = now.length ? now : fPeople.filter(p=>nameHit(p.name, q));
   $('fList').innerHTML = list.length ? `<div class="f-grid">${list.map(p=>`<button class="f-tile" data-fid="${esc(p.id)}"><span class="f-pic" style="${avStyle(p.avatar||logoOf(topFloor(p)))}"></span><b>${esc(p.name)}</b>${p.tag?`<small>${esc(p.tag)}</small>`:''}</button>`).join('')}</div>`
     : `<div class="none">검색 결과가 없어요</div>`;
   // 고른 달에 출근이 없으면 마지막으로 출근한 달을 열어요

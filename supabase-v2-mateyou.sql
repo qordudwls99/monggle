@@ -29,6 +29,7 @@
 do $do$ begin
   if to_regclass('public.staff_name_pin_key') is not null then raise exception '같은 이름 받기가 들어 있어 멈췄어요. 이 파일의 로그인 · PIN 정의는 이름이 하나뿐이던 때 것이라, 넣으면 PIN 쓰는 사람이 못 들어올 수 있어요 (supabase-v2-same-name.sql)'; end if;
 end $do$;
+do $do$ begin if to_regprocedure('public._left(staff)') is not null then raise exception '퇴사 처리(supabase-v2-leave.sql)가 들어가 있어요. 이 파일을 다시 넣으면 막은 것이 풀려요. supabase-v2-leave-rollback.sql 을 먼저 넣어 주세요'; end if; end $do$;
 alter table public.staff add column if not exists mateyou_member_id uuid unique;
 alter table public.staff add column if not exists mateyou_pin_tag text;
 alter table public.staff add column if not exists mateyou_pp boolean;   -- 연결된 메이트유 회원의 파트너+ 여부 (모르면 null)
