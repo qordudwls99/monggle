@@ -334,8 +334,8 @@
     const others = s.applicants.length - 1;
     deciding = true;
     try {
-      const x = await A.twice.put({ ds: s.date, wp: s.wp, id: a.staffId, name: a.name, slot: s.id, start: s.start, end: s.end, write: async (st, en, plain) => {
-        if (plain && !await A.confirm({ title: `${a.name}님 신청을 수락할까요?`, text: `${where(s.date, s.wp)}${others ? `\n다른 신청 ${others}개는 거절돼요.` : ''}`, ok: '수락' })) return false;
+      const x = await A.twice.put({ ds: s.date, wp: s.wp, id: a.staffId, name: a.name, slot: s.id, start: s.start, end: s.end, note: A.twice.rest(others), write: async (st, en, plain) => {
+        if (plain && !await A.confirm({ title: `${a.name}님 신청을 수락할까요?`, text: `${where(s.date, s.wp)}${others ? `\n${A.twice.rest(others)}` : ''}`, ok: '수락' })) return false;
         if (await rpc('admin_approve_application', { p_admin_id: adminId(), p_app_id: Number(a.appId) }) === false) return false;
         if (v2db()) A.api.notify({ event: 'application_decided', app_id: Number(a.appId) });   // 신청자들에게 (v2 DB 가 있을 때만)
       } });
@@ -441,7 +441,12 @@
           twoStep(ds, ['admin_add_night_member', nightAddArgs(ds, to, m)], ['admin_remove_night_member', { p_admin_id: adminId(), p_id: Number(m.id) }], `${label}${m.short ? '' : '님'}을 ${A.storeName(to)} 야간으로 옮겼어요`, () => keepLabel(m, ds, to)); });
         el.querySelector('[data-flip]').onclick = () => { close();
           const add = { p_admin_id: adminId(), p_work_date: ds, p_workplace: wp, p_start: '', p_end: '', p_assignee: m.staffId ?? null, p_memo: null, p_guest: m.staffId != null || m.short ? null : m.name };
-          twoStep(ds, ['admin_add_shift', add], ['admin_remove_night_member', { p_admin_id: adminId(), p_id: Number(m.id) }], m.short ? '주간 빈 자리로 바꿨어요' : `${label}님을 주간으로 옮겼어요`, () => keepLabel(m, ds, wp)); };
+          const out = ['admin_remove_night_member', { p_admin_id: adminId(), p_id: Number(m.id) }];
+          if (m.staffId == null) { twoStep(ds, ['admin_add_shift', add], out, m.short ? '주간 빈 자리로 바꿨어요' : `${label}님을 주간으로 옮겼어요`, () => keepLabel(m, ds, wp)); return; }
+          // 그날 주간에 다른 매장에 있으면 물어요. 주간에 넣은 뒤에 야간에서 빼요
+          let kept = false;
+          A.twice.put({ ds, wp, id: m.staffId, name: m.name, timed: true, after: true, write: async (st, en) => { if (await rpc('admin_add_shift', { ...add, p_start: st, p_end: en }) === false) return false; kept = await rpc(...out) === false; } })
+            .then(x => x && done(ds, kept ? '' : x.left || x.half ? A.twice.said(x, m.name, wp) : `${label}님을 주간으로 옮겼어요`)); };
         bindLabel(el, close, m);
         const cv = el.querySelector('[data-conv]');
         if (cv) cv.onclick = () => { close(); A.guest?.convert?.(m.name); };

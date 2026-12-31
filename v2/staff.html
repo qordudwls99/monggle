@@ -3626,8 +3626,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const others = s.applicants.length - 1;
     deciding = true;
     try {
-      const x = await A.twice.put({ ds: s.date, wp: s.wp, id: a.staffId, name: a.name, slot: s.id, start: s.start, end: s.end, write: async (st, en, plain) => {
-        if (plain && !await A.confirm({ title: `${a.name}님 신청을 수락할까요?`, text: `${where(s.date, s.wp)}${others ? `\n다른 신청 ${others}개는 거절돼요.` : ''}`, ok: '수락' })) return false;
+      const x = await A.twice.put({ ds: s.date, wp: s.wp, id: a.staffId, name: a.name, slot: s.id, start: s.start, end: s.end, note: A.twice.rest(others), write: async (st, en, plain) => {
+        if (plain && !await A.confirm({ title: `${a.name}님 신청을 수락할까요?`, text: `${where(s.date, s.wp)}${others ? `\n${A.twice.rest(others)}` : ''}`, ok: '수락' })) return false;
         if (await rpc('admin_approve_application', { p_admin_id: adminId(), p_app_id: Number(a.appId) }) === false) return false;
         if (v2db()) A.api.notify({ event: 'application_decided', app_id: Number(a.appId) });   // 신청자들에게 (v2 DB 가 있을 때만)
       } });
@@ -3733,7 +3733,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
           twoStep(ds, ['admin_add_night_member', nightAddArgs(ds, to, m)], ['admin_remove_night_member', { p_admin_id: adminId(), p_id: Number(m.id) }], `${label}${m.short ? '' : '님'}을 ${A.storeName(to)} 야간으로 옮겼어요`, () => keepLabel(m, ds, to)); });
         el.querySelector('[data-flip]').onclick = () => { close();
           const add = { p_admin_id: adminId(), p_work_date: ds, p_workplace: wp, p_start: '', p_end: '', p_assignee: m.staffId ?? null, p_memo: null, p_guest: m.staffId != null || m.short ? null : m.name };
-          twoStep(ds, ['admin_add_shift', add], ['admin_remove_night_member', { p_admin_id: adminId(), p_id: Number(m.id) }], m.short ? '주간 빈 자리로 바꿨어요' : `${label}님을 주간으로 옮겼어요`, () => keepLabel(m, ds, wp)); };
+          const out = ['admin_remove_night_member', { p_admin_id: adminId(), p_id: Number(m.id) }];
+          if (m.staffId == null) { twoStep(ds, ['admin_add_shift', add], out, m.short ? '주간 빈 자리로 바꿨어요' : `${label}님을 주간으로 옮겼어요`, () => keepLabel(m, ds, wp)); return; }
+          // 그날 주간에 다른 매장에 있으면 물어요. 주간에 넣은 뒤에 야간에서 빼요
+          let kept = false;
+          A.twice.put({ ds, wp, id: m.staffId, name: m.name, timed: true, after: true, write: async (st, en) => { if (await rpc('admin_add_shift', { ...add, p_start: st, p_end: en }) === false) return false; kept = await rpc(...out) === false; } })
+            .then(x => x && done(ds, kept ? '' : x.left || x.half ? A.twice.said(x, m.name, wp) : `${label}님을 주간으로 옮겼어요`)); };
         bindLabel(el, close, m);
         const cv = el.querySelector('[data-conv]');
         if (cv) cv.onclick = () => { close(); A.guest?.convert?.(m.name); };
@@ -5341,7 +5346,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     try {
       if (!ok && !await A.confirm({ title: `${a.name}님 신청을 거절할까요?`, text: features.v2db ? `${a.name}님에게 거절 알림이 가요.` : `${when(a.date, a.wp)} 빈 자리 신청이에요.`, ok: '거절하기', danger: true })) return;
       const write = async () => { if (await A.api.rpc(ok ? 'admin_approve_application' : 'admin_reject_application', { p_admin_id: s.id, p_app_id: id }) === false) return false; if (features.v2db) A.api.notify({ event: 'application_decided', app_id: id }); };   // 신청자에게 (v2 DB 가 있을 때만)
-      const x = await (ok ? A.twice.put({ ds: a.date, wp: a.wp, id: a.staffId, name: a.name, slot: a.shiftId, write }) : write()); if (x === false) return;
+      const x = await (ok ? A.twice.put({ ds: a.date, wp: a.wp, id: a.staffId, name: a.name, slot: a.shiftId, note: A.twice.rest(data.apps.filter(x => x.shiftId === a.shiftId).length - 1), write }) : write()); if (x === false) return;
       markSeen(['ap:' + id]);
       A.store.invalidate(a.date, a.date);
       await A.render({ keep: true });
@@ -6142,9 +6147,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // ── 묻기 ──
   const names = l => uniq(l.map(p => A.storeName(p.wp))).join(', ');
   // lose: 옮기면 빠지는 근무 모두. 둘 이상이면 적어요 (묻는 까닭이 된 매장 말고도 함께 빠져요)
-  const choose = (title, ds, wp, lose) => new Promise(res => {
+  const choose = (title, ds, wp, lose, note) => new Promise(res => {
     let v = null; const act = (label, k, kind) => ({ label, kind, onClick: c => { v = k; c(); } });
-    A.sheet({ title, html: `<p class="sheet-p">${esc(A.fmt(ds))}${uniq(lose.map(p => p.wp)).length > 1 ? `<br>옮기면 ${esc(names(lose))} 근무가 빠져요` : ''}</p>`, onClose: () => res(v), actions: lose.length ? [act('둘 다 넣기', 'both'), act(`${A.storeName(wp)}${A.ro(wp)} 옮기기`, 'move', 'primary')] : [{ label: '취소' }, act('둘 다 넣기', 'both', 'primary')] });
+    A.sheet({ title, html: `<p class="sheet-p">${esc(A.fmt(ds))}${uniq(lose.map(p => p.wp)).length > 1 ? `<br>옮기면 ${esc(names(lose))} 근무가 빠져요` : ''}${note ? `<br>${esc(note)}` : ''}</p>`, onClose: () => res(v), actions: lose.length ? [act('둘 다 넣기', 'both'), act(`${A.storeName(wp)}${A.ro(wp)} 옮기기`, 'move', 'primary')] : [{ label: '취소' }, act('둘 다 넣기', 'both', 'primary')] });
   });
   // 나눠 서는 시간. rows [{wp, start, end}] → 적은 것 또는 null
   const times = (title, rows, ok) => new Promise(res => {
@@ -6189,15 +6194,16 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   // 한 사람을 한 매장에 넣기. 그날 다른 매장에 있으면 묻고, 고른 대로 해요. 묻는 것이 모두 끝나고, 그 사이 바뀐 것이 없을 때만 써요
   //   write(start, end, plain) 원래 넣던 일. plain 은 묻지 않고 온 것이라 부르는 쪽의 확인 창을 띄울 차례예요
   //   except 옮기는 근무 번호 · slot 채우는 빈자리 번호 (그 자리에 적힌 시간을 써요) · timed write 가 시간을 받는지 · after 그 줄에 먼저 쓰고 나머지를 뺄지 (사람 바꾸기 · 줄 옮기기) · before 고른 뒤 쓰기 전에 할 일 · fresh 방금 읽었는지
+  //   note 묻는 창에 함께 적을 말
   //   그만두거나 못 하면 false, 아니면 {r, moved, undo, left 빼지 못한 매장, half 시간을 못 적은 매장}
-  async function put({ ds, wp, id, name, start = '', end = '', except = null, slot = null, timed = false, after = false, fresh = false, before, write }) {
+  async function put({ ds, wp, id, name, start = '', end = '', except = null, slot = null, timed = false, after = false, fresh = false, before, note = '', write }) {
     if (!(fresh ? (await Promise.all([A.store.ensure(ds, ds), A.store.ensureLook(ds)]))[0] : await read(ds))) return false;
     const sl = slot != null && A.store.day(ds, wp).slots.find(x => String(x.id) === String(slot)); if (sl) { start = start || sl.start; end = end || sl.end; }
     const here = { wp, start, edit: true }, seen = places(ds, id), others = seen.filter(p => p.wp !== wp && !(p.edit && same(except, p.shift.id)));
     const go = async (s, e, plain) => { if (before && await before() === false) return false; const r = await write(s, e, plain); return r === false ? false : { r }; };
     if (!others.some(p => !apart(here, p))) return go(start, end, true);
     const no = except != null ? except : sl && !sl.virtual ? sl.id : null, was = JSON.stringify(no == null ? null : row(ds, no)), same0 = async () => await still(ds, id, seen) && (no == null || JSON.stringify(row(ds, no)) === was || stale());
-    const mine = others.filter(p => p.edit), k = await choose(`${name}님은 이날 ${names(others)}에 있어요`, ds, wp, mine); if (!k) return false;
+    const mine = others.filter(p => p.edit), k = await choose(`${name}님은 이날 ${names(others)}에 있어요`, ds, wp, mine, note); if (!k) return false;
     const fix = async (s, e) => { if (!await read(ds)) return; const x = A.store.day(ds, wp).shifts.find(y => same(y.staffId, id)); if (x) await setTime(x, s, e); };
     if (k === 'both') {
       const got = await times(`${name}님 ${A.fmtShort(ds)}`, [...mine.map(ask), { wp, start, end }], '넣기'); if (!got || !await same0()) return false;
@@ -6222,6 +6228,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     const bad = await saveTimes(ds, id, got); if (!bad.length) return true;
     await A.render({ keep: true }); A.toast(`${names(bad)} 시간은 적지 못했어요`, true); return false;
   }
+  // 신청 하나를 받으면 같은 자리의 다른 신청은 거절돼요
+  const rest = n => n > 0 ? `다른 신청 ${n}개는 거절돼요.` : '';
   // 끝난 뒤의 말. 일부만 됐으면 남은 것을 말해요
   function said(x, name, wp) {
     if (x.left) return `${name}님을 ${A.storeName(wp)}에 넣었어요. ${x.left}에서는 빼지 못했어요`;
@@ -6233,7 +6241,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     if (!x || !x.undo) { A.toast(msg, !!(x && (x.left || x.half))); return; }
     A.adm.say(msg, async () => { const ok = await x.undo(); A.store.invalidate(ds, ds); await A.render({ keep: true }); if (ok) A.toast('되돌렸어요'); else A.toast('되돌리지 못했어요', true); });
   }
-  A.twice = { places, scan, where, put, keep, divide, said, tell, stale };
+  A.twice = { places, scan, where, put, keep, divide, said, tell, rest, stale };
 }
 
 // ── js/30-submit.js ──
@@ -8252,7 +8260,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   const decided = id => { if (A.features && A.features.v2db) A.api.notify({ event: 'application_decided', app_id: Number(id) }); };
   async function answer(a, ds, wp, ok) {
     const write = async () => { if (await A.api.rpc(ok ? 'admin_approve_application' : 'admin_reject_application', { p_admin_id: me().id, p_app_id: Number(a.appId) }) === false) return false; decided(a.appId); };
-    const x = await (ok ? A.twice.put({ ds, wp, id: a.staffId, name: a.name, slot: a.slot && a.slot.id, write }) : write()); if (x === false) return false;
+    const x = await (ok ? A.twice.put({ ds, wp, id: a.staffId, name: a.name, slot: a.slot && a.slot.id, note: A.twice.rest(((a.slot || {}).applicants || []).length - 1), write }) : write()); if (x === false) return false;
     await refresh(ds); return !ok ? '거절했어요' : x.left || x.half ? A.twice.said(x, a.name, wp) : `${a.name}님을 넣었어요`;                 // 보여 줄 말
   }
 

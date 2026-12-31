@@ -61,7 +61,7 @@
   const decided = id => { if (A.features && A.features.v2db) A.api.notify({ event: 'application_decided', app_id: Number(id) }); };
   async function answer(a, ds, wp, ok) {
     const write = async () => { if (await A.api.rpc(ok ? 'admin_approve_application' : 'admin_reject_application', { p_admin_id: me().id, p_app_id: Number(a.appId) }) === false) return false; decided(a.appId); };
-    const x = await (ok ? A.twice.put({ ds, wp, id: a.staffId, name: a.name, slot: a.slot && a.slot.id, write }) : write()); if (x === false) return false;
+    const x = await (ok ? A.twice.put({ ds, wp, id: a.staffId, name: a.name, slot: a.slot && a.slot.id, note: A.twice.rest(((a.slot || {}).applicants || []).length - 1), write }) : write()); if (x === false) return false;
     await refresh(ds); return !ok ? '거절했어요' : x.left || x.half ? A.twice.said(x, a.name, wp) : `${a.name}님을 넣었어요`;                 // 보여 줄 말
   }
 
