@@ -892,6 +892,8 @@ button.nt-p:focus-visible,button.nt-pb:focus-visible{outline:2px solid var(--ink
 }
 
 /* 일하는 팀 고르기 (27-teampick.js) */
+.tp-go{display:flex;justify-content:center}
+.tp-go .btn{width:auto;min-width:160px}
 .tp .lrow:disabled{cursor:default;opacity:.55}
 .tp .lt{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .tp-lg{display:flex;flex-shrink:0;width:92px}
@@ -2163,7 +2165,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       const s = screens[state.tab];
       if (state.wp !== '전체' && !(STORES.has(state.wp) && (inCurrent(state.wp) || (state.tab === 'schedule' && state.view !== 'glance' && looking(state.wp))))) state.wp = '전체';   // 그 사이 없어졌거나, 다른 팀 매장을 볼 수 없는 화면
       if (A.teamsLive && !teams.length) {
-        root.innerHTML = emptyBox('lock', A.teamPick && A.MATEYOU_ON ? '아직 팀이 없어요' : '팀 배정을 기다리는 중이에요') + (A.teamPick && A.MATEYOU_ON ? '<div class="cta"><button class="btn lg primary" data-teampick>팀 고르기</button></div>' : '');
+        root.innerHTML = emptyBox('lock', A.teamPick && A.MATEYOU_ON ? '아직 팀이 없어요' : '팀 배정을 기다리는 중이에요') + (A.teamPick && A.MATEYOU_ON ? '<div class="tp-go"><button class="btn lg primary" data-teampick>팀 고르기</button></div>' : '');
         const b = root.querySelector('[data-teampick]'); if (b) b.onclick = () => A.teamPick.start();
       }
       else if (s) await s.render(root, { keep });
@@ -4495,7 +4497,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
       if (e && !e.night) e.night = x;
       else { const n = { date: x.date, wp: x.wp, shift: null, night: x }; out.push(n); if (!e) byKey.set(k, n); }
     });
-    return out.sort((a, b) => a.date.localeCompare(b.date) || (floorIdx(a.wp) - floorIdx(b.wp)) || ((a.shift ? 0 : 1) - (b.shift ? 0 : 1)));
+    return out.sort((a, b) => a.date.localeCompare(b.date) || ((a.shift ? 0 : 1) - (b.shift ? 0 : 1)) || (floorIdx(a.wp) - floorIdx(b.wp)));   // 같은 날이면 낮 근무 먼저 (두 팀에서 일하는 사람)
   }
 
   // 그날 출근표 (ensure 뒤 바로 읽기). 실패하면 null
@@ -5565,6 +5567,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
         A.toast('팀에 들어왔어요');
       } }],
       onOpen: el => {
+        document.getElementById('toast').classList.remove('show');   // 로그인 알림이 고를 팀을 가려요
         const ok = el.querySelector('.sheet-a .primary'), paint = () => { ok.disabled = !had && !on.size; };
         el.querySelectorAll('[data-tp]:not(:disabled)').forEach(b => b.onclick = () => { const id = Number(b.dataset.tp); if (!on.delete(id)) on.add(id); b.setAttribute('aria-pressed', String(on.has(id))); paint(); });
         paint();

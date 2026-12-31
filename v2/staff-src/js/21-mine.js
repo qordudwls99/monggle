@@ -30,7 +30,7 @@
       if (e && !e.night) e.night = x;
       else { const n = { date: x.date, wp: x.wp, shift: null, night: x }; out.push(n); if (!e) byKey.set(k, n); }
     });
-    return out.sort((a, b) => a.date.localeCompare(b.date) || (floorIdx(a.wp) - floorIdx(b.wp)) || ((a.shift ? 0 : 1) - (b.shift ? 0 : 1)));
+    return out.sort((a, b) => a.date.localeCompare(b.date) || ((a.shift ? 0 : 1) - (b.shift ? 0 : 1)) || (floorIdx(a.wp) - floorIdx(b.wp)));   // 같은 날이면 낮 근무 먼저 (두 팀에서 일하는 사람)
   }
 
   // 그날 출근표 (ensure 뒤 바로 읽기). 실패하면 null

@@ -34,6 +34,7 @@
         A.toast('팀에 들어왔어요');
       } }],
       onOpen: el => {
+        document.getElementById('toast').classList.remove('show');   // 로그인 알림이 고를 팀을 가려요
         const ok = el.querySelector('.sheet-a .primary'), paint = () => { ok.disabled = !had && !on.size; };
         el.querySelectorAll('[data-tp]:not(:disabled)').forEach(b => b.onclick = () => { const id = Number(b.dataset.tp); if (!on.delete(id)) on.add(id); b.setAttribute('aria-pressed', String(on.has(id))); paint(); });
         paint();
