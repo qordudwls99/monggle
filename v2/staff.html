@@ -1736,9 +1736,18 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
   }
   // 모두의 제출 답 (관리자 화면용; 뷰는 공개)
   async function answers(ym) {
-    const { data, error } = await A.supa.from('submission_answer_view').select('*').eq('ym', ym);
-    if (error) { failToast(); return []; }
-    return (data || []).filter(a => !A.teamsLive || a.team_id === A.teamId()).map(a => ({ staffId: a.staff_id, staffName: a.staff_name || '', ym: a.ym, qkey: a.qkey, choice: a.choice }));
+    // 서버는 한 번에 1,000줄까지만 줘요. 사람 번호 순으로 이어 읽고, 끝에 걸린 사람은 버렸다가 다음 번에 통째로 읽어요.
+    // 줄 수로 자르면 읽는 사이 누가 다시 제출할 때 (지우고 새로 넣어요) 자리가 밀려 빠지거나 두 번 와요
+    const rows = [];
+    for (let from = 0; ;) {
+      const { data, error } = await A.supa.from('submission_answer_view').select('*').eq('ym', ym).gte('staff_id', from).order('staff_id').order('qkey').limit(1000);
+      const last = !error && data.length === 1000 ? data[999].staff_id : null;
+      if (error || last === from) { failToast(); return []; }
+      rows.push(...data.filter(a => a.staff_id !== last));
+      if (last === null) break;
+      from = last;
+    }
+    return rows.filter(a => !A.teamsLive || a.team_id === A.teamId()).map(a => ({ staffId: a.staff_id, staffName: a.staff_name || '', ym: a.ym, qkey: a.qkey, choice: a.choice }));
   }
 
   // 같은 날 다른 팀 근무가 있는 사람 (관리자만). 어디인지는 서버도 주지 않아요. 달 단위로 1분 기억
