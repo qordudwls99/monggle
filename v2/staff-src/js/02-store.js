@@ -224,7 +224,7 @@
     let slots = all.filter(s => s.empty).map(s => ({ ...s, applicants: (d.apps.get(s.id) || []).slice() }));
     // 기본 인원보다 모자란 만큼 빈자리. 손으로 올린 빈자리는 먼저 세고, 신청 때문에 생긴 줄(auto_ids)은 모자란 수 안에서만 세요
     if (dayNeed != null) {
-      const made = new Set(plan.auto_ids || []), hand = slots.filter(s => !made.has(s.id)), gap = live ? Math.max(0, dayNeed - shifts.length - hand.length) : 0;
+      const made = new Set(plan.auto_ids || []), hand = slots.filter(s => !made.has(s.id)), people = new Set(shifts.map(s => s.staffId ?? 'g:' + s.name)).size, gap = live ? Math.max(0, dayNeed - people - hand.length) : 0;   // 한 사람이 두 줄이면 한 명
       const auto = slots.filter(s => made.has(s.id)).sort((a, b) => b.applicants.length - a.applicants.length).slice(0, gap);
       slots = [...hand, ...auto, ...fill(gap - auto.length, i => openSlot(ds, wp, i))];
     }

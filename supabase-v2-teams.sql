@@ -1003,11 +1003,14 @@ AS $function$
 declare v staff; b closure_shift_backup; sid bigint; gname text; v_row jsonb;
         v_present bigint[]; v_guests text[]; v_wp_has boolean;
         n_ok int := 0; n_skip int := 0; n_fail int := 0;
-        w_off boolean := exists (select 1 from store_week w where w.workplace = p_workplace and w.dow = extract(isodow from p_date) and not w.open);
+        w_off boolean;
 begin
   v := _need_store(p_admin_id, p_pin, p_workplace);
   -- v2: 같은 날+근무지에 대한 동시 지정/해제를 순서대로
   perform pg_advisory_xact_lock(hashtext('admin_set_day_off:' || p_date || ':' || p_workplace));
+  -- 요일표 저장과 겹치지 않게 매장 줄을 먼저 잡고, 그 뒤에 요일을 읽어요
+  perform 1 from stores where name = p_workplace for key share;
+  w_off := exists (select 1 from store_week w where w.workplace = p_workplace and w.dow = extract(isodow from p_date) and not w.open);
   if p_off then
     -- v2: 이미 휴무인 날 → 아무것도 하지 않음 (백업을 다시 만들지 않음 · 휴무 중 추가된 근무도 지우지 않음)
     if exists (select 1 from closures where work_date = p_date and workplace = p_workplace) then
@@ -1034,7 +1037,9 @@ begin
     )
     insert into closure_shift_backup(shift_id, work_date, workplace, shift_row,
                                      swap_requests, swap_comments, slot_applications, closed_by)
-      select sh.id, sh.work_date, sh.workplace, to_jsonb(sh),
+      select sh.id, sh.work_date, sh.workplace,
+             -- 신청으로 생긴 줄이라는 표시도 같이 (되돌릴 때 auto_slots 에 다시 적어요)
+             to_jsonb(sh) || case when exists (select 1 from auto_slots a where a.shift_id = sh.id) then '{"_auto": true}'::jsonb else '{}'::jsonb end,
              coalesce((select jsonb_agg(to_jsonb(r) order by r.id)
                          from swap_requests r where r.shift_id = sh.id), '[]'::jsonb),
              coalesce((select jsonb_agg(to_jsonb(c) order by c.id)
@@ -1106,6 +1111,7 @@ begin
         -- 근무
         insert into shifts overriding system value
           select x.* from jsonb_populate_record(null::shifts, v_row) x;
+        if v_row ? '_auto' then insert into auto_slots values (b.shift_id) on conflict do nothing; end if;
         -- 빈자리 신청 (삭제된 신청자 = cascade 와 같이 버림)
         insert into slot_applications overriding system value
           select x.* from jsonb_array_elements(b.slot_applications) e
@@ -1773,7 +1779,9 @@ begin
   if p_date is null or not (_can_store(v, p_workplace) or (_sees_store(v, p_workplace) and _store_month(p_workplace, p_date))) then
     raise exception '근무를 찾을 수 없습니다'; end if;
   if p_date < ((now() at time zone 'Asia/Seoul') - interval '6 hours')::date then raise exception '지난 날이에요'; end if;
-  perform pg_advisory_xact_lock(hashtext('apply_open_slot:' || p_date || ':' || p_workplace));
+  -- 하루 휴무(admin_set_day_off)와 같은 잠금, 그다음 요일표 저장(admin_set_store_week)과 겹치지 않게 매장 줄. 아래에서 휴무인지는 잠근 뒤에 봐요
+  perform pg_advisory_xact_lock(hashtext('admin_set_day_off:' || p_date || ':' || p_workplace));
+  perform 1 from stores where name = p_workplace for key share;
   if exists (select 1 from closures where work_date = p_date and workplace = p_workplace) or _rest_day(p_date, p_workplace) then
     raise exception '휴무일이에요'; end if;
   if exists (select 1 from slot_applications a join shifts s on s.id = a.shift_id
@@ -1782,7 +1790,9 @@ begin
   if exists (select 1 from shifts where work_date = p_date and workplace = p_workplace and staff_id = v.id) then
     raise exception '이미 이 날 근무가 있어요'; end if;
   select p.day_need into need from _day_plan(p_date, p_date) p where p.workplace = p_workplace;
-  select count(*) filter (where s.staff_id is not null or s.guest_name is not null or a.shift_id is null),
+  -- 한 사람이 두 줄이면 한 명 (화면의 A.store.day 와 같게)
+  select count(distinct s.staff_id) + count(distinct s.guest_name) filter (where s.staff_id is null)
+           + count(*) filter (where s.staff_id is null and s.guest_name is null and a.shift_id is null),
          count(*) filter (where s.staff_id is null and s.guest_name is null and a.shift_id is not null)
     into have, autos
     from shifts s left join auto_slots a on a.shift_id = s.id where s.work_date = p_date and s.workplace = p_workplace;
@@ -1839,6 +1849,7 @@ begin
     select p_name, x.dow, x.open, case when x.open then x.day end, case when x.open then x.night end
       from (select (e->>'dow')::int dow, coalesce((e->>'open')::boolean, true) open, (e->>'day')::int as day, (e->>'night')::int as night from jsonb_array_elements(p_days) e) x
      where not x.open or x.day is not null or x.night is not null;
+  perform _prune_auto_slots(p_name);
 end; $function$;
 
 create or replace function public.admin_set_day_plan(p_admin_id bigint, p_pin text, p_date date, p_workplace text, p_day integer, p_night integer)
@@ -1849,9 +1860,11 @@ begin
   v := _need_store(p_admin_id, p_pin, p_workplace);
   if p_date is null then raise exception '근무지가 올바르지 않습니다'; end if;
   if p_day not between 0 and 99 or p_night not between 0 and 99 then raise exception '인원은 0명부터 99명까지 적어 주세요'; end if;
+  perform pg_advisory_xact_lock(hashtext('admin_set_day_off:' || p_date || ':' || p_workplace));
   insert into store_day_plan(work_date, workplace, day_need, night_need) values (p_date, p_workplace, p_day, p_night)
     on conflict (work_date, workplace) do update set day_need = excluded.day_need, night_need = excluded.night_need;
   delete from store_day_plan where work_date = p_date and workplace = p_workplace and not open and day_need is null and night_need is null;
+  perform _prune_auto_slots(p_workplace, p_date);
 end; $function$;
 
 -- ── 13. 정리와 권한 ──
