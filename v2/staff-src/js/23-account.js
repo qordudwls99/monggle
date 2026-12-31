@@ -10,6 +10,7 @@
   function pickPhoto(onDone, logo) {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*';
+    if (A.fresh) A.fresh.hold();   // 사진을 고르고 돌아오는 순간 새로고침되지 않게
     inp.onchange = () => {
       const file = inp.files && inp.files[0]; if (!file) return;
       const rd = new FileReader();

@@ -49,10 +49,10 @@
     const asn = {};
     days.forEach(ds => WPS().forEach(wp => A.store.day(ds, wp).shifts.forEach(s => { if (s.staffId != null) (asn[s.staffId] = asn[s.staffId] || {})[ds] = wp; })));
     const pref = dayPrefs(ans);
-    const opts = cur => `<option value="">-</option>${WPS().map(w => `<option value="${A.esc(w)}"${w === cur ? ' selected' : ''}>${A.esc(w)}</option>`).join('')}`;
+    const opts = (cur, ds) => `<option value="">-</option>${WPS().map(w => { const off = w !== cur && A.store.day(ds, w).rest; return `<option value="${A.esc(w)}"${w === cur ? ' selected' : ''}${off ? ' disabled' : ''}>${A.esc(w)}${off ? ' 휴무' : ''}</option>`; }).join('')}`;
     const rows = staff.map(s => `<tr><th class="tl-nc" scope="row">${A.esc(s.name)}</th>${days.map(ds => {
       const cur = (asn[s.id] || {})[ds] || '', p = (pref[s.id] || {})[ds] || '';
-      return `<td class="bx-c${p ? ' pf-' + PK(p) : ''}"><select class="bx-sel${cur ? ' as-' + A.themeKey(cur) : ''}" data-sid="${s.id}" data-d="${ds}" data-cur="${cur}" aria-label="${A.esc(s.name)} ${A.fmtShort(ds)}">${opts(cur)}</select></td>`;
+      return `<td class="bx-c${p ? ' pf-' + PK(p) : ''}"><select class="bx-sel${cur ? ' as-' + A.themeKey(cur) : ''}" data-sid="${s.id}" data-d="${ds}" data-cur="${cur}" aria-label="${A.esc(s.name)} ${A.fmtShort(ds)}">${opts(cur, ds)}</select></td>`;
     }).join('')}</tr>`).join('');
     t.top.innerHTML = legend(prefLegend().map(([k, l]) => [k, l + (A.isHidden(l) ? ' 가림' : ''), k === 'off' ? '-' : ''])) + '<p class="tl-note">연한 칸 희망, 진한 칸 배정</p>';
     t.body.innerHTML = `<table class="tl-mx bx">${headRow(days)}<tbody>${rows}</tbody></table>`;
@@ -93,7 +93,7 @@
   async function hopecal(ym) {
     const t = toolSheet({ title: '희망 달력', sub: ymLabel(ym) });
     let wp = WPS().includes(A.state.wp) ? A.state.wp : WPS()[0];
-    const ans = await A.store.answers(ym);
+    const [ans, rest] = await Promise.all([A.store.answers(ym), A.store.restDays(ym)]);
     if (!t.alive()) return;
     const [y, m] = ym.split('-').map(Number);
     const days = monthDays(ym), first = new Date(y, m - 1, 1).getDay();
@@ -112,7 +112,7 @@
       let cells = '<div class="hc-c blank"></div>'.repeat(first);
       days.forEach(ds => {
         const r = by[ds] || { p: [], any: [] };
-        cells += `<div class="hc-c ${dowCls(ds)}"><span class="hc-dn">${A.parse(ds).getDate()}</span>${sortK(r.p).map(n => `<span class="hc-nm">${A.esc(n)}</span>`).join('')}${sortK(r.any).map(n => `<span class="hc-nm hc-any">${A.esc(n)}</span>`).join('')}</div>`;
+        cells += `<div class="hc-c ${dowCls(ds)}"><span class="hc-dn">${A.parse(ds).getDate()}</span>${rest.has(ds + '|' + wp) ? '<span class="hc-nm hc-any">휴무</span>' : ''}${sortK(r.p).map(n => `<span class="hc-nm">${A.esc(n)}</span>`).join('')}${sortK(r.any).map(n => `<span class="hc-nm hc-any">${A.esc(n)}</span>`).join('')}</div>`;
       });
       t.body.innerHTML = `<div class="hc" data-theme="${A.themeKey(wp)}"><div class="mdow">${A.DAYS.map((d, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</span>`).join('')}</div><div class="hc-grid">${cells}</div></div>`;
     };

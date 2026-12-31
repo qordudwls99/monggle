@@ -454,8 +454,9 @@ async function fetchRange(from,to){
   return data||[];
 }
 async function fetchClosures(from,to){
-  const { data } = await supa.from('closure_view').select('*').gte('work_date',from).lte('work_date',to);
-  return new Set((data||[]).map(c=>c.work_date+'|'+c.workplace));
+  // 하루 휴무와 쉬는 요일 (rest_day_view 가 없는 DB 면 하루 휴무만)
+  const r = await Promise.all(['closure_view','rest_day_view'].map(v=>supa.from(v).select('*').gte('work_date',from).lte('work_date',to)));
+  return new Set(r.flatMap(x=>x.data||[]).map(c=>c.work_date+'|'+c.workplace));
 }
 async function fetchNight(from,to){
   const { data } = await supa.from('night_view').select('*').gte('work_date',from).lte('work_date',to);

@@ -8,7 +8,7 @@
 --   뷰는 모두 _req_scope() · _req_teams() 만 봐요. 머리글 x-moe-token(로그인한 사람), x-moe-team(손님이 연 주소). 둘 다 없으면 본점팀 손님이에요
 -- 공개 · 제출은 팀마다 (team_months). 본점팀은 schedule_status 에도 같이 써요 (되돌리기와 옛 notify 용)
 --
--- 먼저 있어야 하는 것: supabase-v2-stores.sql, supabase-v2-private-reads.sql. 이 파일 뒤에 그 둘을 다시 돌리면 오류로 멈춰요
+-- 먼저 있어야 하는 것: supabase-v2-stores.sql, supabase-v2-store-week.sql, supabase-v2-private-reads.sql. 이 파일 뒤에 그것들을 다시 돌리면 오류로 멈춰요
 -- 이 파일 뒤에 supabase-v2-store-logo.sql 을 다시 돌리지 마세요. 팀 관리자가 매장을 못 고치게 돼요 (로고는 이 파일의 admin_update_store 에 들어 있어요)
 -- 순서: 이 파일 → notify → 화면. 한 트랜잭션이고 여러 번 돌려도 같아요
 
@@ -17,6 +17,7 @@ set local lock_timeout = '5s';
 do $do$ begin
   if to_regclass('public.stores') is null then raise exception 'supabase-v2-stores.sql 을 먼저 넣어 주세요'; end if;
   if to_regprocedure('public._open_until()') is null then raise exception 'supabase-v2-private-reads.sql 을 먼저 넣어 주세요'; end if;
+  if to_regclass('public.store_week') is null then raise exception 'supabase-v2-store-week.sql 을 먼저 넣어 주세요'; end if;
 end $do$;
 
 -- ── 1. 표 ──
@@ -1002,6 +1003,7 @@ AS $function$
 declare v staff; b closure_shift_backup; sid bigint; gname text; v_row jsonb;
         v_present bigint[]; v_guests text[]; v_wp_has boolean;
         n_ok int := 0; n_skip int := 0; n_fail int := 0;
+        w_off boolean := exists (select 1 from store_week w where w.workplace = p_workplace and w.dow = extract(isodow from p_date) and not w.open);
 begin
   v := _need_store(p_admin_id, p_pin, p_workplace);
   -- v2: 같은 날+근무지에 대한 동시 지정/해제를 순서대로
@@ -1010,6 +1012,12 @@ begin
     -- v2: 이미 휴무인 날 → 아무것도 하지 않음 (백업을 다시 만들지 않음 · 휴무 중 추가된 근무도 지우지 않음)
     if exists (select 1 from closures where work_date = p_date and workplace = p_workplace) then
       return;
+    end if;
+    -- 그날만 열어 둔 쉬는 요일이면 그 줄을 지워요. 근무가 없으면 그것으로 다시 쉬는 날이에요
+    if w_off then
+      update store_day_plan set open = false where work_date = p_date and workplace = p_workplace;
+      delete from store_day_plan where work_date = p_date and workplace = p_workplace and not open and day_need is null and night_need is null;
+      if _rest_day(p_date, p_workplace) then return; end if;
     end if;
     -- v2: 백업하는 동안 그날 근무에 대타요청/댓글/신청이 새로 붙거나 바뀌지 못하게 잠금
     --     (순서는 LIVE cancel_sub / admin_delete_shift / admin_set_assignment 와 같게: 근무 → 대타요청
@@ -1044,6 +1052,11 @@ begin
     insert into closures(work_date, workplace) values (p_date, p_workplace) on conflict do nothing;
   else
     delete from closures where work_date = p_date and workplace = p_workplace;
+    -- 쉬는 요일은 그날만 열어요 (아래에서 근무를 되돌려 넣기 전에)
+    if w_off then
+      insert into store_day_plan(work_date, workplace, open) values (p_date, p_workplace, true)
+        on conflict (work_date, workplace) do update set open = true;
+    end if;
     -- v2: 백업 복원. 충돌 판단은 복원 "전"에 이미 있던 근무 기준 (같은 직원의 근무 2개도 둘 다 복원)
     --     휴무 중에 그날을 다시 짰을 수 있음 (LIVE admin_set_assignment: 한 사람 하루 한 층)
     select coalesce(array_agg(distinct staff_id) filter (where staff_id is not null), '{}'),
@@ -1708,11 +1721,145 @@ begin
   if not found then raise exception '매장을 찾을 수 없습니다'; end if;
 end; $function$;
 
--- ── 12. 정리와 권한 ──
+-- ── 12. 요일별 기본 인원 (supabase-v2-store-week.sql) 을 팀에 맞추기 ──
+-- 셈(_rest_day, _day_plan)과 막기(_block_rest_day)는 그대로예요. 누가 읽고 고치나만 팀으로 바꿔요
+-- 그 매장의 팀이 그 달을 공개했나
+create or replace function public._store_month(p_wp text, p_date date) returns boolean
+language sql stable security definer set search_path to 'public' as $function$
+  select coalesce((select coalesce(tm.published, t.month_default_public and to_char(p_date, 'YYYY-MM') <= _open_until()) from stores s join teams t on t.id = s.team_id
+    left join team_months tm on tm.team_id = s.team_id and tm.ym = to_char(p_date, 'YYYY-MM') where s.name = p_wp), false);
+$function$;
+
+create or replace view public.rest_day_view with (security_barrier = true) as
+  select d.d::date as work_date, w.workplace
+    from store_week w join _req_scope() g on g.name = w.workplace
+    cross join generate_series((current_date - 400)::timestamp, (current_date + 400)::timestamp, interval '1 day') d(d)
+    left join team_months tm on tm.team_id = g.team_id and tm.ym = to_char(d.d, 'YYYY-MM')
+   where not w.open and w.dow = extract(isodow from d.d)
+     and not exists (select 1 from store_day_plan p where p.work_date = d.d::date and p.workplace = w.workplace and p.open)
+     and not ((g.adm or coalesce(tm.published, g.month_default_public and to_char(d.d, 'YYYY-MM') <= _open_until()))
+              and (exists (select 1 from shifts x where x.work_date = d.d::date and x.workplace = w.workplace)
+                or exists (select 1 from night_days n where n.work_date = d.d::date and n.workplace = w.workplace)
+                or exists (select 1 from night_members m where m.work_date = d.d::date and m.workplace = w.workplace)));
+create or replace view public.week_store_view with (security_barrier = true) as
+  select g.name as workplace from _req_scope() g where exists (select 1 from store_week w where w.workplace = g.name);
+
+-- 내 팀 매장만. 직원에게는 공개한 달만
+create or replace function public.staff_day_plan(p_staff_id bigint, p_pin text, p_from date, p_to date)
+returns table(work_date date, workplace text, day_need integer, night_need integer, day_base integer, night_base integer, auto_ids bigint[])
+language plpgsql stable security definer set search_path to 'public' as $function$
+#variable_conflict use_column
+declare v staff;
+begin
+  v := _verify(p_staff_id, p_pin);
+  if v.id is null then raise exception '로그인이 필요합니다'; end if;
+  return query
+    select p.work_date, p.workplace, p.day_need, p.night_need, p.day_base, p.night_base,
+           coalesce((select array_agg(a.shift_id order by a.shift_id) from auto_slots a join shifts s on s.id = a.shift_id
+                      where s.work_date = p.work_date and s.workplace = p.workplace), '{}')
+      from _day_plan(p_from, p_to) p
+     where _can_store(v, p.workplace) or (_sees_store(v, p.workplace) and _store_month(p.workplace, p.work_date))
+     order by p.work_date, p.workplace;
+end; $function$;
+
+create or replace function public.apply_open_slot(p_staff_id bigint, p_pin text, p_date date, p_workplace text)
+returns bigint
+language plpgsql security definer set search_path to 'public' as $function$
+declare v staff; need int; have int; autos int; sid bigint;
+begin
+  v := _verify(p_staff_id, p_pin);
+  if v.id is null then raise exception 'PIN이 올바르지 않습니다'; end if;
+  -- 남의 팀 매장, 없는 매장, 공개 전 달은 같은 오류
+  if p_date is null or not (_can_store(v, p_workplace) or (_sees_store(v, p_workplace) and _store_month(p_workplace, p_date))) then
+    raise exception '근무를 찾을 수 없습니다'; end if;
+  if p_date < ((now() at time zone 'Asia/Seoul') - interval '6 hours')::date then raise exception '지난 날이에요'; end if;
+  perform pg_advisory_xact_lock(hashtext('apply_open_slot:' || p_date || ':' || p_workplace));
+  if exists (select 1 from closures where work_date = p_date and workplace = p_workplace) or _rest_day(p_date, p_workplace) then
+    raise exception '휴무일이에요'; end if;
+  if exists (select 1 from slot_applications a join shifts s on s.id = a.shift_id
+              where s.work_date = p_date and s.workplace = p_workplace and a.applicant_id = v.id and a.status = 'open') then
+    raise exception '이미 신청했어요'; end if;
+  if exists (select 1 from shifts where work_date = p_date and workplace = p_workplace and staff_id = v.id) then
+    raise exception '이미 이 날 근무가 있어요'; end if;
+  select p.day_need into need from _day_plan(p_date, p_date) p where p.workplace = p_workplace;
+  select count(*) filter (where s.staff_id is not null or s.guest_name is not null or a.shift_id is null),
+         count(*) filter (where s.staff_id is null and s.guest_name is null and a.shift_id is not null)
+    into have, autos
+    from shifts s left join auto_slots a on a.shift_id = s.id where s.work_date = p_date and s.workplace = p_workplace;
+  if coalesce(need, 0) - have <= 0 then raise exception '남은 빈 자리가 없어요'; end if;
+  select s.id into sid from shifts s join auto_slots a on a.shift_id = s.id
+   where s.work_date = p_date and s.workplace = p_workplace and s.staff_id is null and s.guest_name is null
+   order by (select count(*) from slot_applications x where x.shift_id = s.id and x.status = 'open'), s.id limit 1;
+  if sid is null or (autos < need - have and exists (select 1 from slot_applications x where x.shift_id = sid and x.status = 'open')) then
+    insert into shifts(work_date, workplace, start_time, end_time) values (p_date, p_workplace, '', '') returning id into sid;
+    insert into auto_slots values (sid);
+  end if;
+  insert into slot_applications(shift_id, applicant_id) values (sid, v.id)
+    on conflict (shift_id, applicant_id) do update set status = 'open';
+  return sid;
+end; $function$;
+
+create or replace function public.admin_store_week(p_admin_id bigint, p_pin text, p_name text, p_closed integer[] default null)
+returns json
+language plpgsql stable security definer set search_path to 'public' as $function$
+declare v staff; today date := ((now() at time zone 'Asia/Seoul') - interval '6 hours')::date; off int[];
+begin
+  v := _need_admin(p_admin_id, p_pin);
+  if not _can_store(v, p_name) then raise exception '매장을 찾을 수 없습니다'; end if;
+  off := coalesce(p_closed, (select array_agg(w.dow::int) from store_week w where w.workplace = p_name and not w.open), '{}');
+  return json_build_object(
+    'days', (select json_agg(json_build_object('dow', g.n, 'open', coalesce(w.open, true), 'day', w.day_need, 'night', w.night_need) order by g.n)
+               from generate_series(1, 7) g(n) left join store_week w on w.workplace = p_name and w.dow = g.n),
+    'shifts', (select count(*) from shifts s where s.workplace = p_name and s.work_date >= today and extract(isodow from s.work_date) = any(off)
+                 and (s.staff_id is not null or s.guest_name is not null)
+                 and not exists (select 1 from store_day_plan p where p.work_date = s.work_date and p.workplace = p_name and p.open)),
+    'nights', (select count(*) from night_members m where m.workplace = p_name and m.work_date >= today and extract(isodow from m.work_date) = any(off)
+                 and (m.staff_id is not null or m.member_name is distinct from '부족')
+                 and not exists (select 1 from store_day_plan p where p.work_date = m.work_date and p.workplace = p_name and p.open)),
+    'hopes', (select count(*) from (select substr(a.qkey, 3)::date d from submission_answers a where a.choice = p_name and a.qkey ~ '^d:\d{4}-\d{2}-\d{2}$') x
+               where x.d >= today and extract(isodow from x.d) = any(off)));
+end; $function$;
+
+create or replace function public.admin_set_store_week(p_admin_id bigint, p_pin text, p_name text, p_days jsonb)
+returns void
+language plpgsql security definer set search_path to 'public' as $function$
+declare v staff;
+begin
+  v := _need_admin(p_admin_id, p_pin);
+  if not _can_store(v, p_name) then raise exception '매장을 찾을 수 없습니다'; end if;
+  perform 1 from stores where name = p_name for update;
+  if not found then raise exception '매장을 찾을 수 없습니다'; end if;
+  if jsonb_typeof(p_days) is distinct from 'array' or (select count(distinct (e->>'dow')::int) from jsonb_array_elements(p_days) e where (e->>'dow')::int between 1 and 7) <> 7
+     or jsonb_array_length(p_days) <> 7 then raise exception '요일을 다시 확인해 주세요'; end if;
+  if not exists (select 1 from jsonb_array_elements(p_days) e where coalesce((e->>'open')::boolean, true)) then raise exception '여는 요일이 하나는 있어야 해요'; end if;
+  if exists (select 1 from jsonb_array_elements(p_days) e where (e->>'day')::int not between 0 and 99 or (e->>'night')::int not between 0 and 99) then
+    raise exception '인원은 0명부터 99명까지 적어 주세요'; end if;
+  delete from store_week where workplace = p_name;
+  insert into store_week(workplace, dow, open, day_need, night_need)
+    select p_name, x.dow, x.open, case when x.open then x.day end, case when x.open then x.night end
+      from (select (e->>'dow')::int dow, coalesce((e->>'open')::boolean, true) open, (e->>'day')::int as day, (e->>'night')::int as night from jsonb_array_elements(p_days) e) x
+     where not x.open or x.day is not null or x.night is not null;
+end; $function$;
+
+create or replace function public.admin_set_day_plan(p_admin_id bigint, p_pin text, p_date date, p_workplace text, p_day integer, p_night integer)
+returns void
+language plpgsql security definer set search_path to 'public' as $function$
+declare v staff;
+begin
+  v := _need_store(p_admin_id, p_pin, p_workplace);
+  if p_date is null then raise exception '근무지가 올바르지 않습니다'; end if;
+  if p_day not between 0 and 99 or p_night not between 0 and 99 then raise exception '인원은 0명부터 99명까지 적어 주세요'; end if;
+  insert into store_day_plan(work_date, workplace, day_need, night_need) values (p_date, p_workplace, p_day, p_night)
+    on conflict (work_date, workplace) do update set day_need = excluded.day_need, night_need = excluded.night_need;
+  delete from store_day_plan where work_date = p_date and workplace = p_workplace and not open and day_need is null and night_need is null;
+end; $function$;
+
+-- ── 13. 정리와 권한 ──
 drop view if exists public._hidden_only_staff;
 drop function if exists public._req_admin();
 drop function if exists public._req_staff();
 drop function if exists public._store_hidden(text);
+drop function if exists public._need_month(date);
 do $do$
 declare r record;
 begin

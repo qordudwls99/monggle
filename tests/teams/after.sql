@@ -38,6 +38,9 @@ alter table shifts disable trigger shifts_once;
 insert into shifts(work_date, workplace, start_time, end_time, staff_id) values ('2027-01-23','데빌','','',4), ('2027-01-23','데빌','','',4);
 alter table shifts enable trigger shifts_once;
 insert into push_subscriptions(staff_id, endpoint, p256dh, auth) values (9, 'p9', 'a', 'b');
+-- 요일별 기본 인원: 두 팀에 똑같이. 첫 매장은 날마다 주간 3명, 둘째 매장은 월요일에 닫음. 2월 22일(월)은 닫기 전에 넣은 근무가 있음
+insert into shifts(work_date, workplace, start_time, end_time) values ('2027-02-22','마츠리','',''), ('2027-02-22','시험점둘','','');
+insert into store_week(workplace, dow, open, day_need) select w, d, true, 3 from unnest(array['데빌','시험점']) w, generate_series(1, 7) d union all select w, 1, false, null from unnest(array['마츠리','시험점둘']) w;
 -- 메이트유가 서명한 표를 흉내 내 로그인 (열쇠는 base.sql 의 시험용 값). {token 이 있나, 누구}
 create function t_mateyou(sub text) returns text language plpgsql security definer set search_path to 'public' as $$
 declare v text := repeat('ab', 32); h text; p text; r record; k text := (select decrypted_secret from vault.decrypted_secrets where name = 'mateyou_link_secret');
@@ -83,6 +86,8 @@ create function t_fp() returns json language sql as $$
     (select string_agg(x.id || x.body, ',' order by x.id) from swap_comments x join swap_requests r on r.id = x.request_id join shifts h on h.id = r.shift_id join stores s on s.name = h.workplace where s.team_id = t.id),
     (select string_agg(x.shift_id || '-' || x.applicant_id || x.status, ',' order by x.id) from slot_applications x join shifts h on h.id = x.shift_id join stores s on s.name = h.workplace where s.team_id = t.id),
     (select string_agg(x.ym || x.published || x.submit_open, ',' order by x.ym) from team_months x where x.team_id = t.id),
+    (select string_agg(x::text, ',' order by x::text) from store_week x join stores s on s.name = x.workplace where s.team_id = t.id),
+    (select string_agg(x::text, ',' order by x::text) from store_day_plan x join stores s on s.name = x.workplace where s.team_id = t.id),
     (select string_agg(to_jsonb(x)::text, ',' order by x.name) from stores x where x.team_id = t.id), to_jsonb(t)::text,
     -- 이 팀에만 있는 사람 (두 팀 사람은 양쪽이 바꿀 수 있어서 빼요)
     (select string_agg(to_jsonb(p)::text || m.role, ',' order by p.id) from staff p join team_members m on m.staff_id = p.id where m.team_id = t.id and p.id not in (1, 6)))))

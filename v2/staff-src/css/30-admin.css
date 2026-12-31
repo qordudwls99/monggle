@@ -141,6 +141,20 @@
 .ad-lklist .ad-st .ad-my{margin-right:2px}
 
 /* 매장 */
+/* 요일별 기본 인원: 요일 · 주간 · 야간 · 영업 */
+.wk{display:grid;grid-template-columns:28px minmax(0,1fr) 68px;gap:6px 8px;align-items:center}
+.wk.two{grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 68px}
+.wk-h{font-size:12.5px;font-weight:700;text-align:center}
+.wk b{font-size:16px;font-weight:800;text-align:center;color:var(--ink)}
+.wk b.sun{color:var(--sun)}
+.wk b.sat{color:var(--sat)}
+.wk b.off{opacity:.55}
+.wk .fld{height:44px;min-width:0;padding:0 8px;text-align:center;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+.wk .fld:disabled{opacity:.4}
+.wk-o{height:44px;padding:0;border:1px solid var(--ink);border-radius:12px;background:var(--ink);color:#fff;font-size:14px;font-weight:800;cursor:pointer}
+.wk-o[aria-pressed="false"]{border-color:var(--line);background:#fff;color:var(--ink2)}
+.wk-left{font-size:13.5px;font-weight:700;line-height:1.45;color:var(--red);word-break:keep-all}
+.sb-c.off{opacity:.5;cursor:default}
 #adStores .tl-note{margin-top:10px}
 .ad-lg{width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:6px;flex-shrink:0;box-shadow:0 0 0 1px rgba(0,0,0,.06)}
 .ad-logo{display:flex;align-items:center;gap:8px}

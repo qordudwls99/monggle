@@ -160,9 +160,11 @@
     const gs = list.filter(p => p.guest), st = list.filter(p => !p.guest);
     return (gs.length ? `<span class="vm-gl">게스트</span>${gs.map(nm).join('')}${st.length ? '<span class="vm-gsep"></span>' : ''}` : '') + st.map(nm).join('');
   }
-  const shortTag = (admin, act, id, ds, wp) => admin
+  const shortTag = (admin, act, id, ds, wp) => admin && !String(id).startsWith('v')
     ? `<button class="vm-short" data-act="${act}" data-id="${id}" data-ds="${ds}" data-wp="${esc(wp)}" aria-label="부족 자리 빼기">부족</button>`
     : '<span class="vm-short">부족</span>';
+  // 기본 인원에서 모자란 수는 한 칸에 모아서. 누르면 칸과 같이 그날이 열려요
+  const openTag = list => { const n = list.filter(x => x.virtual).length; return n ? `<span class="vm-short">부족 ${n}</span>` : ''; };
   function monthCell(info, day, o) {
     const ds = info.ds, wp = info.wp;
     const night = !info.closed && info.night;
@@ -176,10 +178,10 @@
       let ns = '';
       if (night) {
         const ms = info.night.members.filter(m => !m.short), sh = info.night.members.filter(m => m.short);
-        ns = `<span class="vm-nsep"></span><span class="vm-ntl">${I.moon}야간</span>${monthNames(ms, { avail: o.avail, night: true, admin: o.admin, ds })}${sh.map(m => shortTag(o.admin, 'nshort', m.id, ds, wp)).join('')}`;
+        ns = `<span class="vm-nsep"></span><span class="vm-ntl">${I.moon}야간</span>${monthNames(ms, { avail: o.avail, night: true, admin: o.admin, ds })}${sh.filter(m => !m.virtual).map(m => shortTag(o.admin, 'nshort', m.id, ds, wp)).join('')}${openTag(sh)}`;
       }
       const tools = o.admin ? `<span class="vm-tools"><button class="vm-tb" ${toolAttrs('addp', ds, wp)} aria-label="근무 넣기">＋근무</button>${hopeBtn('vm-tb', ds, wp, (o.hopes || {})[`${ds}|${wp}`] || 0, 12.5, o.avail)}</span>` : '';
-      body = ev + monthNames(info.shifts, { avail: o.avail, admin: o.admin, ds }) + info.slots.map(s => shortTag(o.admin, 'short', s.id, ds, wp)).join('') + ns + tools;
+      body = ev + monthNames(info.shifts, { avail: o.avail, admin: o.admin, ds }) + info.slots.filter(s => !s.virtual).map(s => shortTag(o.admin, 'short', s.id, ds, wp)).join('') + openTag(info.slots) + ns + tools;
       const mine = info.shifts.some(isMe) || (night && info.night.members.some(isMe));
       label = `${info.shifts.length}명${info.slots.length ? ` 부족 ${info.slots.length}` : ''}${night ? ` 야간 ${info.night.members.filter(m => !m.short).length}명` : ''}${info.event ? `, ${info.event}` : ''}${mine ? ', 내 근무' : ''}`;
     }
@@ -244,6 +246,7 @@
 
   // ───────────────────────── 야간 ─────────────────────────
   function pill(m, admin) {
+    if (m.short && m.virtual) return m.left ? `<span class="nt-p short">부족 ${m.left}</span>` : '';
     if (m.short) {
       return admin
         ? `<button class="nt-p short" data-act="rm" data-id="${m.id}" data-night-id="${m.id}" aria-label="부족 자리 빼기">부족</button>`
@@ -285,8 +288,9 @@
       const acts = admin
         ? `<span class="nt-acts">${info.night && !info.closed ? `<button class="btn sm" data-act="hours" data-ds="${x}" aria-label="${A.fmt(x)} 야간 시간 바꾸기">시간</button>` : ''}${!info.night && !info.closed ? `<button class="btn sm" data-act="open" data-ds="${x}" aria-label="${A.fmt(x)} 야간 열기">야간 열기</button>` : ''}${info.closed ? '' : `<button class="btn sm" data-act="add" data-ds="${x}" aria-label="${A.fmt(x)} 야간에 멤버 넣기">＋ 멤버</button>`}<button class="btn sm nt-day" data-act="day" data-ds="${x}" aria-label="${A.fmt(x)} ${NIGHT_WP} 근무 고치기">${I.more}</button></span>` : '';
       // 부족 자리는 − 숫자 ＋ 로 (2026-11-25 사장님 "부족 + 부족 - 부족 0"). 관리자 화면에서는 부족 이름표 대신 이 숫자로 보여요
-      const shorts = members.filter(p => p.short), shown = admin ? members.filter(p => !p.short) : members;
-      const shortBtn = admin && !info.closed ? `<div class="nt-step" role="group" aria-label="${A.fmt(x)} 부족 자리"><button class="nt-tog" data-act="shorttog" data-ds="${x}" aria-pressed="${shorts.length > 0}" aria-label="부족 상태 ${shorts.length ? '끄기' : '켜기'}">부족</button><button data-act="shortdn" data-ds="${x}" aria-label="부족 자리 하나 빼기"${shorts.length ? '' : ' disabled'}>−</button><output>${shorts.length}</output><button data-act="short" data-ds="${x}" aria-label="부족 자리 하나 넣기">＋</button></div>` : '';
+      const shorts = members.filter(p => p.short), none = members.filter(p => p.virtual || (admin && p.short && info.nightNeed != null)).length;
+      const shown = [...(admin ? members.filter(p => !p.short) : members.filter(p => !p.virtual)), ...(none ? [{ short: true, virtual: true, left: none }] : [])];
+      const need = info.nightNeed, shortBtn = admin && !info.closed && need != null ? `<div class="nt-step" role="group" aria-label="${A.fmt(x)} 야간 인원"><b>야간 인원</b><button data-act="need" data-v="${need - 1}" data-ds="${x}" aria-label="야간 인원 하나 줄이기"${need ? '' : ' disabled'}>−</button><output>${need}</output><button data-act="need" data-v="${need + 1}" data-ds="${x}" aria-label="야간 인원 하나 늘리기">＋</button></div>` : admin && !info.closed ? `<div class="nt-step" role="group" aria-label="${A.fmt(x)} 부족 자리"><button class="nt-tog" data-act="shorttog" data-ds="${x}" aria-pressed="${shorts.length > 0}" aria-label="부족 상태 ${shorts.length ? '끄기' : '켜기'}">부족</button><button data-act="shortdn" data-ds="${x}" aria-label="부족 자리 하나 빼기"${shorts.length ? '' : ' disabled'}>−</button><output>${shorts.length}</output><button data-act="short" data-ds="${x}" aria-label="부족 자리 하나 넣기">＋</button></div>` : '';
       const body = shown.length
         ? `<div class="nt-m">${shown.map(p => pill(p, admin)).join('')}</div>${shortBtn}`
         : `<div class="nt-none${info.night ? ' wait' : ''}">${info.closed ? '휴무일이에요' : info.night ? '멤버 미정' : '야간 없음'}</div>${shortBtn}`;
@@ -299,6 +303,12 @@
     if (admin) {
       act(listEl, 'add', b => openAdd(b.dataset.ds, NIGHT_WP));
       act(listEl, 'short', b => addMember(b.dataset.ds, NIGHT_WP, { staffId: null, name: '부족' }, null));
+      act(listEl, 'need', async b => {
+        if (addBusy) return;
+        addBusy = true;
+        try { if (await A.setNeed(b.dataset.ds, NIGHT_WP, 'night', +b.dataset.v)) await after(b.dataset.ds, `야간 ${b.dataset.v}명으로 바꿨어요`); }
+        finally { addBusy = false; }
+      });
       act(listEl, 'shorttog', async b => {
         if (addBusy) return;
         const x = b.dataset.ds, info = A.store.day(x, NIGHT_WP), list = info.night ? info.night.members.filter(p => p.short) : [];

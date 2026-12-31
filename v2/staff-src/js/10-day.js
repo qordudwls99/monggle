@@ -106,7 +106,9 @@
     : ` data-shift-id="${p.id}" data-date="${esc(p.date)}" data-wp="${esc(p.wp)}" data-name="${esc(p.empty ? '빈 자리' : p.name)}"`;
   const moreBtn = (p, night, label) => `<button class="more" data-more="${night ? 'n' : 's'}:${p.id}" aria-label="${esc(label)} 근무 바꾸기">${I.more}</button>`;
 
+  const fillBtn = (p, k) => `<button class="btn sm" data-fill="${k}" data-fwp="${esc(p.wp)}" aria-label="${esc(where(p.date, p.wp))} ${k === 'nadd' ? '야간' : '빈 자리'}에 넣기">넣기</button>`;
   function memberRow(p, ctx, night, sm) {
+    if (night && p.short && p.virtual) return `<div class="row short${sm ? ' sm' : ''}"><span class="av empty">${I.plus}</span><span class="nm">부족</span>${ctx.edit ? fillBtn(p, 'nadd') : ''}</div>`;
     if (night && p.short) {
       return `<div class="row short${sm ? ' sm' : ''}"${itemAttrs(p, true)}><span class="av empty">${I.plus}</span><span class="nm">부족</span>${ctx.edit ? moreBtn(p, true, '부족') : ''}</div>`;
     }
@@ -125,6 +127,7 @@
   function slotRow(s, ctx) {
     let side = '', sub = '';
     const apps = s.applicants || [];
+    if (s.virtual) return `<div class="row slot"><span class="av empty">${I.plus}</span><span class="nm">빈 자리</span>${ctx.admin ? fillBtn(s, 'add') : `<button class="btn sm" data-slot-apply="${esc(s.id)}">신청하기</button>`}</div>`;
     if (ctx.admin) {
       if (apps.length === 1) { sub = `${esc(apps[0].name)}님 신청`;
         side = `<div class="slot-a"><button class="btn sm ghost" data-app-no="${apps[0].appId}" data-slot="${s.id}">거절</button><button class="btn sm" data-app-ok="${apps[0].appId}" data-slot="${s.id}">수락</button></div>`; }
@@ -140,7 +143,7 @@
   }
   function floorTools(info) {
     const b = (k, l) => `<button class="btn sm" data-tool="${k}" data-twp="${info.wp}">${l}</button>`;
-    if (info.closed) return `<div class="ftools">${b('closed', '휴무 풀기')}</div>`;
+    if (info.closed) return `<div class="ftools">${b('closed', info.rest ? '이 날만 열기' : '휴무 풀기')}</div>`;
     const add = info.night ? b('add', '+ 주간에 넣기') + b('nadd', '+ 야간에 넣기') : b('add', '+ 근무 넣기');
     return `<div class="ftools">${add}${b('event', info.event ? '이벤트 바꾸기' : '이벤트')}${A.hasNight(info.wp) || info.night ? b('night', info.night ? '야간 시간' : '야간 열기') : ''}${b('closed', '휴무로')}</div>`;
   }
@@ -195,7 +198,10 @@
     const wp = esc(info.wp);
     const one = (k, label, n) => `<div class="nt-step" role="group" aria-label="${wp} ${label}"><b>${label}</b><button data-step="${k}-" data-swp="${wp}" aria-label="${label} 하나 빼기"${n ? '' : ' disabled'}>−</button><output>${n}</output><button data-step="${k}+" data-swp="${wp}" aria-label="${label} 하나 넣기">＋</button></div>`;
     const flag = A.dayShort ? `<div class="nt-step"><button class="nt-tog" data-step="s!" data-swp="${wp}" aria-pressed="${info.short}" aria-label="${wp} 부족 상태 ${info.short ? '끄기' : '켜기'}">부족</button></div>` : '';
-    return flag + one('d', '빈 자리', info.slots.length) + (info.night ? one('n', '야간 부족', info.night.members.filter(m => m.short).length) : '');
+    // 기본 인원이 있는 날은 빈 자리를 셈해서 보여 주니, 자리 수가 아니라 이 날의 인원을 고쳐요
+    const need = (k, label, n, base) => `<div class="nt-step" role="group" aria-label="${wp} ${label}"><b>${label}</b><button data-step="${k}-" data-swp="${wp}" aria-label="${label} 하나 줄이기"${n ? '' : ' disabled'}>−</button><output>${n}</output><button data-step="${k}+" data-swp="${wp}" aria-label="${label} 하나 늘리기">＋</button>${base != null && base !== n ? `<button class="nt-tog" data-step="${k}0" data-swp="${wp}">기본 ${base}명으로</button>` : ''}</div>`;
+    return flag + (info.dayNeed != null ? need('D', info.nightNeed != null ? '주간 인원' : '이 날 인원', info.dayNeed, info.dayBase) : one('d', '빈 자리', info.slots.length))
+      + (info.nightNeed != null ? need('N', '야간 인원', info.nightNeed, info.nightBase) : info.night ? one('n', '야간 부족', info.night.members.filter(m => m.short).length) : '');
   }
   let stepping = false;
   async function step(ds, b) {
@@ -203,7 +209,11 @@
     const wp = b.dataset.swp, k = b.dataset.step, info = A.store.day(ds, wp);
     stepping = true;
     try {
-      if (k === 's!') { if (await rpc('admin_set_day_short', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_on: !info.short }) !== false) await done(ds, info.short ? '부족 표시를 껐어요' : '부족으로 표시했어요'); }
+      if (/^[DN]/.test(k)) {
+        const f = k[0] === 'D' ? 'day' : 'night', n = info[f + 'Need'], v = k[1] === '0' ? null : n + (k[1] === '+' ? 1 : -1);
+        if (await A.setNeed(ds, wp, f, v)) await done(ds, v == null ? '기본 인원으로 돌렸어요' : `${f === 'night' ? '야간' : '주간'} ${v}명으로 바꿨어요`);
+      }
+      else if (k === 's!') { if (await rpc('admin_set_day_short', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_on: !info.short }) !== false) await done(ds, info.short ? '부족 표시를 껐어요' : '부족으로 표시했어요'); }
       else if (k === 'd+') { if (await rpc('admin_add_shift', { p_admin_id: adminId(), p_work_date: ds, p_workplace: wp, p_start: '', p_end: '', p_assignee: null, p_memo: null, p_guest: null }) !== false) await done(ds, '빈 자리를 넣었어요'); }
       else if (k === 'd-') {
         // 신청한 사람이 없는 자리부터 빼요. 신청이 걸린 자리뿐이면 물어봐요
@@ -294,6 +304,7 @@
       if (k === 'n') { const m = findNight(ds, id); if (m) nightMenu(m); } else { const s = findShift(ds, id); if (s) shiftMenu(s); } });
     list.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => TOOLS[b.dataset.tool](ds, b.dataset.twp));
     list.querySelectorAll('[data-step]').forEach(b => b.onclick = () => step(ds, b));
+    list.querySelectorAll('[data-fill]').forEach(b => b.onclick = () => TOOLS[b.dataset.fill](ds, b.dataset.fwp));
     list.querySelectorAll('[data-hope]').forEach(b => b.onclick = () => addHope(ds, b));
     list.querySelectorAll('[data-nhope]').forEach(b => b.onclick = () => { b.disabled = true; A.night.add(ds, b.dataset.hwp, { staffId: Number(b.dataset.nhope), name: null }, b.dataset.hn).then(ok => { if (!ok && b.isConnected) b.disabled = false; }); });
   }
@@ -337,8 +348,10 @@
     const s = me();
     applying = true; b.disabled = true; b.setAttribute('aria-busy', 'true');
     try {
-      if (await rpc('apply_slot', { p_staff_id: s.id, p_shift_id: Number(id) }) === false) { b.disabled = false; b.removeAttribute('aria-busy'); return; }
-      A.api.notify({ to: 'admins', title: '빈자리 신청', body: `${s.name}님이 신청했어요`, exclude_id: s.id, shift_id: Number(id) });
+      const slot = findShift(ds, id);
+      const sent = slot && slot.virtual ? await rpc('apply_open_slot', { p_staff_id: s.id, p_date: ds, p_workplace: slot.wp }) : await rpc('apply_slot', { p_staff_id: s.id, p_shift_id: Number(id) });
+      if (sent === false) { b.disabled = false; b.removeAttribute('aria-busy'); return; }
+      A.api.notify({ to: 'admins', title: '빈자리 신청', body: `${s.name}님이 신청했어요`, exclude_id: s.id, shift_id: Number(slot && slot.virtual ? sent : id) });   // 어느 팀 관리자에게 갈지는 서버가 근무 번호로 정해요
       await done(ds, '신청했어요');
     } finally { applying = false; }
   }
@@ -417,6 +430,11 @@
   const TOOLS = {
     async closed(ds, wp) {
       const info = A.store.day(ds, wp);
+      if (info.rest) {
+        if (!await A.confirm({ title: `${A.storeName(wp)}${A.josa(wp, '을', '를')} 이 날만 열까요?`, text: A.fmt(ds), ok: '열기' })) return;
+        if (await rpc('admin_set_day_off', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_off: false }) === false) return;
+        return done(ds, `${A.fmt(ds)} ${wp}${A.josa(wp, '을', '를')} 열었어요`);
+      }
       if (info.closed) {
         if (!await A.confirm({ title: `${A.storeName(wp)} 휴무를 풀까요?`, text: `${A.fmt(ds)}${v2db() ? '\n휴무 전 근무가 복구돼요.' : ''}`, ok: '휴무 풀기' })) return;
         if (await rpc('admin_set_day_off', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_off: false }) === false) return;
@@ -439,14 +457,14 @@
         await done(ds, cur ? '야간 시간을 바꿨어요' : '야간을 열었어요');
       };
       if (!cur) return ask();
-      const n = info.night.members.length;
       A.sheet({ title: '야간', html: `<p class="sheet-p">${esc(where(ds, wp))}</p><div class="box hrs-box">${esc(cur)}</div>`, actions: [
         // 문항만 있어 화면에만 보이는 야간은 닫을 것이 없어요 (문항을 지우면 사라져요)
-        ...(info.night.auto ? [] : [{ label: '야간 닫기', kind: 'danger', onClick: async c => { c();
-          const ms = info.night.members, k = ms.filter(m => m.short).length;
+        ...(info.night.auto && !info.nightNeed ? [] : [{ label: '야간 닫기', kind: 'danger', onClick: async c => { c();
+          const ms = info.night.members.filter(m => !m.virtual), k = ms.filter(m => m.short).length, n = ms.length;
           const who = [...ms.filter(m => !m.short).map(m => m.name).filter(Boolean), ...(k ? [`부족 자리 ${k}`] : [])].join(', ');
           if (!await A.confirm({ title: `${where(ds, wp)} 야간을 닫을까요?`, text: n ? `야간 멤버 ${n}명(${who})도 같이 빠져요.` : '', ok: '야간 닫기', danger: true })) return;
-          if (await rpc('admin_set_night', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_on: false, p_hours: cur }) === false) return;
+          if (!info.night.auto && await rpc('admin_set_night', { p_admin_id: adminId(), p_date: ds, p_workplace: wp, p_on: false, p_hours: cur }) === false) return;
+          if (info.nightNeed && !await A.setNeed(ds, wp, 'night', 0)) return;   // 인원이 남아 있으면 부족으로 다시 보여요
           await done(ds, '야간을 닫았어요'); } }]),
         { label: '시간 바꾸기', kind: 'primary', onClick: c => { c(); ask(); } }] });
     },
