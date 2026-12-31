@@ -5,7 +5,7 @@
   const coll = new Intl.Collator('ko'), me = () => A.session;
   let q = '', tab = 'all', by = 'name', picked = new Set(), more = false, load = {};
   const role = s => s.is_admin ? (A.teamsLive ? '종합 관리자' : '관리자') : D.isAll() ? (A.teams().some(t => A.store.roleIn(s, t.id) === 'admin') ? '팀 관리자' : '') : A.store.roleIn(s) === 'admin' ? '팀 관리자' : '';
-  const login = s => s.locked ? '잠김' : s.has_pin === false ? 'PIN 없음' : '';
+  const login = s => X.loginTag(s);
   const teamsOf = s => A.teams().filter(t => A.store.roleIn(s, t.id)).map(t => t.name).join(', ') || '팀 없음';
   const TABS = [['all', '전체', () => true], ['need', '확인 필요', s => X.need(s)], ['nomy', '메이트유 미연결', s => s.mateyou === false], ['admin', '관리자', s => !!role(s)], ['none', '팀 없음', s => D.isAll() && A.teamsLive && !(s.teams || []).length && !s.is_admin], ['gone', '퇴사', () => false]];
   let from = {};                                                                // 퇴사한 사람이 있던 팀: 번호 → [팀 번호]
