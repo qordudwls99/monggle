@@ -219,10 +219,10 @@ begin
     insert into schedule_status(ym, published, submit_open, updated_at) values (p_ym, r.published, r.submit_open, now())
       on conflict (ym) do update set published = excluded.published, submit_open = excluded.submit_open, updated_at = now(); end if;
 end; $function$;
--- 앞으로의 근무와 야간 한 줄씩, 지금 직원에게 보이는지
+-- 앞으로의 근무와 야간 한 줄씩, 지금 직원에게 보이는지. 신청하면서 저절로 생긴 빈 줄(auto_slots)은 관리자가 짠 근무가 아니라 빼요
 create or replace function public._shown_days(p_team bigint, p_from date) returns table(d date, shown boolean)
 language sql stable security definer set search_path to 'public' as $function$
-  select z.d, _store_month(z.wp, z.d) from (select x.work_date as d, x.workplace as wp from shifts x union select x.work_date, x.workplace from night_members x) z
+  select z.d, _store_month(z.wp, z.d) from (select x.work_date as d, x.workplace as wp from shifts x where x.staff_id is not null or x.guest_name is not null or not exists (select 1 from auto_slots a where a.shift_id = x.id) union select x.work_date, x.workplace from night_members x) z
     join stores s on s.name = z.wp where s.team_id = p_team and z.d >= p_from;
 $function$;
 

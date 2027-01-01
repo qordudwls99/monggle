@@ -88,6 +88,7 @@ const views = (x, who) => VIEWS.map(v => v + x.as(who, `select md5(coalesce(stri
 
 // ── 3. 바꾸는 순간의 공개: 보이던 것은 보인 채, 안 보이던 것은 안 보인 채. 섞이면 멈춤. 기본 공개인 본점도 ──
 { const x = open('tp_1'); x.work('2027-01-20'); const a = x.see('t2Staff'); x.rule('2027-01-15'); is('이미 보여 준 기간은 공개로', x.see('t2Staff'), a); is('그 기간만', x.spans().split(' ').slice(0, 2).join(' '), '1/15~1/28공 1/29~2/11'); x.work('2027-01-29'); is('다음 기간의 1월 쪽은 안 보임', x.see('t2Staff'), '1/20'); }
+{ const x = open('tp_1'); x.q(`with n as (insert into shifts(work_date, workplace, start_time, end_time) values ('2027-01-15', '${W}', '', '') returning id) insert into auto_slots(shift_id) select id from n`); x.rule('2027-01-15'); is('신청했다 취소해 남은 빈 줄뿐이면 공개 전으로 시작', x.spans().split(' ')[0] + x.see('t2Staff'), '1/15~1/28없음'); }
 { const x = open('tp_1'); x.work('2027-01-30'); x.work('2027-02-05'); is('섞이면 멈춤', x.rule('2027-01-15'), '!1월 29일 ~ 2월 11일에 공개한 근무와 공개 전 근무가 섞여 있어요'); is('멈추면 아무것도 안 바뀜', x.q(`select count(*) from submit_rules`) + x.see('t2Staff'), '01/30'); }
 { const x = open('tp_1'); x.q("delete from team_months where team_id = 1; delete from schedule_status; delete from shifts where work_date >= '2027-01-01'; delete from night_members"); is('본점(줄 없는 공개 달)', x.rule('2027-01-15', 2, 7, H), ''); x.work('2027-01-20', 4, '데빌'); x.work('2027-01-10', 4, '데빌');
   is('기본 공개인 팀도 공개를 눌러야', x.as('homeStaff', "select string_agg(to_char(work_date,'FMMM/FMDD'),' ' order by work_date) from shift_view where work_date>='2027-01-01'"), '1/10'); }
