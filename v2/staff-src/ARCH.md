@@ -41,7 +41,7 @@ v2/
 | `13-drag.js` | desktop drag to move or delete (width ≥ 980, admin, 전체) |
 | `20-swap.js`, `21-mine.js` | 대타 board with comments; 내 근무 |
 | `22-bell.js`, `23-account.js` | bell sheet (admin derived items + personal notifications); 내 정보 (photo crop/upload, MateYou photo, IG, MateYou link row, PIN, push, logout) |
-| `30-submit.js` | 시프트 제출 |
+| `30-submit.js`, `29-period.js` | 시프트 제출: by month, or by N-week period (see "Submission periods") |
 | `31-admin.js` | sheets and writes of 관리 (since 2026-12-31 the screens are drawn by `40`–`43`, which call them through `A.adminActs`): month status (submit open/close, publish), night questions with tallies (shown as 야간 일정; delete confirm names the date and store and counts the answers it removes, no name list), submission status, staff management (no add staff since 2026-11-09: new staff join via MateYou), 근무 추가 form, bulk temp PIN |
 | `32-admin-tools.js` | builder matrix, submission matrix, hope calendar, 근무일수, 야간 list, per-person answers, 희망자 배정 sheet |
 | `33-export.js` | 출근표 이미지 for everyone (admin menu and the 월간 button): 2주 per store, 1주 and 1일 combined, story and post |
@@ -440,3 +440,17 @@ The user asked for this: a person typed in by name (because they aren't in the s
 - **Client:** `02-store.js` turns the name into `하나(마츠리)` as it reads (`nameOf`), so every list, toast and confirm is covered without extra work. `raw` is the plain name on directory rows (use it to compare or edit). Inside a store cell use `A.cellNm(p)` / `A.cellText(p)`: plain name, plus the join date when the cell holds two. `A.nm(name)` renders the tag as small text; before 「님」 use `A.esc`. `A.avatar(name)` finds the photo of a tagged name by itself. Public images use `p.cell`.
 - **Second account made by mistake:** `admin_merge_staff` moves shifts, nights, answers, applications, swaps and teams to the earlier person with the same name, then deletes the account.
 - **Undo:** `supabase-v2-same-name-rollback.sql` works only while no name repeats. After that use `supabase-v2-same-name-stop.sql`, which stops new ones and leaves everyone able to sign in.
+
+## Submission periods: monthly or every N weeks, per team (2026-12-31, `supabase-v2-periods.sql`)
+
+The owner asked for two-week submission, per team. A team with no row in `submit_rules` is monthly and nothing about it changes: same queries, same HTML. Never write a store's or a team's name in code for this.
+
+- **Data.** `submit_rules` (from, to, weeks, deadline days), `submit_periods` (only periods someone touched: closed or reopened, deadline, published), `submit_sends` (who sent which period). A period is a date range. `submission_answers` is never rewritten: answers are found by date, and `ym` is always the month of that date, so a period across two months has rows in both.
+- **Open and close.** A period opens by itself N weeks before it starts and is due `due_before` days before. A passed deadline does not close it. It closes when an admin closes it, publishes it, or it starts. No cron: `_periods()` computes it on read, with the day changing at 06:00.
+- **Visibility.** A date under a rule is visible only when its period is published, even if the month is published. A date outside every rule follows the month (`team_months`). The seven views, `_store_month` and `staff_day_shorts` share that rule.
+- **Who sent.** Monthly teams: any answer in the month. Period teams: `submit_sends`, because someone who had sent a whole month has only the first half of a period that crosses it.
+- **Changing the unit** (`admin_set_submit_rule`, top admin): only after the last touched period. Shifts already visible stay visible, hidden ones stay hidden; a period holding both is refused. Emergency return to months: `select _submit_rule_clear(<team id>)` in the SQL editor.
+- **Client.** `A.unit` (02-store.js) treats both with one key: `2027-02` is a month, `2027-01-15` is the period starting that day. `days / name / shift / next / of / at` take either. Days before a team's first period stay a short "month" (`1/1~1/14`); if that team has no shift there it is not open yet, so no vacancies are counted. `29-period.js` draws the submit screen and the 제출 단위 sheet. The admin grid, tools and publish sheets take the same key.
+- **Views call functions as the reader.** `submit_period_view` must go through `_req_periods()`; calling `_periods()` in a view fails for anon.
+- **Tests.** `tests/teams/period.mjs` (after `run.mjs`). Demo: `?demo=teams&unit=2w&day=15` (also `unit=m`, `unit=first`, `db=noperiod`).
+- **Deploy order:** notify → SQL → pages → choose the unit in 팀 설정. Nothing changes until the last step.

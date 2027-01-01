@@ -159,6 +159,7 @@
         return;
       }
       await A.store.loadStatus();
+      if (A.unit.list().some(p => p.ends >= A.today())) return A.periodSubmit(el);   // 주 단위로 내는 팀 (29-period.js)
       const open = A.store.openMonths();
       if (!subYM) subYM = startYM(open);
       const ym = subYM;

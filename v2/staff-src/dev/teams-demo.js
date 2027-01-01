@@ -9,7 +9,7 @@
   const A = window.App, q = new URLSearchParams(location.search);
   if (q.get('demo') === 'teams') {
     // ── 시계: 2027년 3월 18일 목요일 13:20 ──
-    const RealDate = Date, shift = new RealDate(2027, 2, 18, 13, 20).getTime() - RealDate.now();
+    const RealDate = Date, shift = new RealDate(2027, 2, +(q.get('day') || 18), 13, 20).getTime() - RealDate.now();
     window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
     const pad = n => String(n).padStart(2, '0'), iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const TODAY = iso(new Date());
@@ -23,9 +23,11 @@
       { id: 2, name: '별빛팀', is_home: false, slug: 'demo', title: '별빛 출근표', og_text: null, og_image: null, icon_url: null, on_home: true, month_default_public: false }];
     const stores = [['데빌', 'devil', '3층', '#26211f', true, 1], ['메이드', 'maid', '2층', '#d94079', false, 1], ['마츠리', 'matsuri', '1층', '#e0452e', false, 1], ['별빛', 'demo-star', null, '#1f7a80', true, 2]]
       .map(([name, code, floor, color, night, team_id], i) => ({ name, code, floor, sort: i * 10, color, instagram: null, logo_url: null, night, hidden: false, team_id }));
+    if (q.get('stores') === '2') stores.push({ name: '달빛', code: 'demo-two', floor: null, sort: 45, color: '#6b5b95', instagram: null, logo_url: null, night: false, hidden: false, team_id: 2 });
     // 요일별 기본 인원: dow 일0 … 토6 → [주간, 야간]. null 은 쉬는 요일
-    const week = { 별빛: [[7], null, null, null, [6], [7], [8, 6]],
+    const week = { 달빛: [[4], null, null, null, null, [4], [5]], 별빛: [[7], null, null, null, [6], [7], [8, 6]],
       ...(q.get('need') === '0' ? {} : { 데빌: [[6], null, null, [5], [5], [6, 4], [7, 5]], 메이드: [[7], null, [5], null, [5], [6], [7]], 마츠리: [[5], null, [4], [4], null, [5], [5]] }) };
+    if (q.get('unit')) week.별빛[1] = [5];                                        // 둘째 팀: 월 목 금 토 일
     const staff = [], members = [];
     const addStaff = (name, team, role = 'staff', o = {}) => { const s = { id: staff.length + 1, name, is_admin: false, has_pin: true, locked: false, pin_temp: false, mateyou: rnd() < .3, instagram: null, avatar_url: null, waiting: false, ...o }; staff.push(s); if (team) members.push({ team_id: team, staff_id: s.id, role }); return s; };
     addStaff('대표', 1, 'staff', { is_admin: true, mateyou: true });
@@ -119,14 +121,24 @@
       miss.slice(15, 17).forEach((m, i) => { m.block = true; Object.assign(staff.find(s => s.id === m.staff_id), i ? { has_pin: false, mateyou: false } : { mateyou: true, pp_off: true }); }); }
     function ppl0(s) { const used = new Set(shifts.filter(x => x.work_date === s.work_date).map(x => x.staff_id)), t = teamOf(s.workplace), a = answers.find(x => x.team_id === t && x.qkey === 'd:' + s.work_date && !used.has(x.staff_id) && x.choice !== '출근불가능'); return a ? a.staff_id : null; }
 
+    // &unit=2w 둘째 팀은 2주씩 (3/26 금 ~ 4/8 을 받는 중, &day=15 면 마감 4일 전) · &unit=m 같은 자료로 4월을 달로 · &unit=first 처음 바꾼 때: 근무가 아직 없고 첫 기간이 달의 가운데에서 시작
+    //   &sentby=이름,이름 낸 사람 · 규칙은 supabase-v2-periods.sql 과 같아요: 14일 전에 열리고 7일 전 마감, 공개하면 닫힘, 줄이 없으면 공개 전
+    const UNIT = q.get('unit'), rules = [], pstate = new Map(), sends = [], plusD = (ds, n) => { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+    const periodsOf = t => { const o = []; rules.filter(r => r.team_id === t).forEach(r => { for (let a = r.starts; a <= (r.ends || '9999') && a <= plusD(TODAY, 98); a = plusD(a, r.weeks * 7)) { const e = plusD(a, r.weeks * 7 - 1), s = pstate.get(t + '|' + a) || {}, opens = plusD(a, -r.weeks * 7); o.push({ team_id: t, starts: a, ends: r.ends && e > r.ends ? r.ends : e, published: !!s.published, opens, due: s.until || plusD(a, -r.due_before), submit_open: s.open != null ? s.open && TODAY <= e : TODAY >= opens && TODAY < a }); } }); return o; };
+    const pset = (t, a, o) => { const k = t + '|' + a, p = periodsOf(t).find(x => x.starts === a); if (!p) err2('기간을 찾을 수 없습니다'); pstate.set(k, { ...pstate.get(k), ...o }); return p; }, err2 = m => { throw new Error('P0001: ' + m); };
+    if (UNIT) { const nm = n => staff.find(s => s.name === n).id, sentBy = new Set((q.get('sentby') || '은별,하늘,바다,샛별,연두,초롱').split(',').filter(Boolean).map(nm)), from = UNIT === 'm' ? '2027-04-01' : UNIT === 'first' ? '2027-03-26' : '2027-03-26';
+      const cut2 = (arr, f) => { for (let i = arr.length - 1; i >= 0; i--) if (f(arr[i])) arr.splice(i, 1); }, dayOfA = a => a.qkey[0] === 'd' ? a.qkey.slice(2) : (nightQ.find(n => 'n:' + n.id === a.qkey) || {}).work_date, off = UNIT === 'first' ? '2027-01-01' : from;
+      cut2(shifts, s => teamOf(s.workplace) === 2 && s.work_date >= off); cut2(nightMembers, s => teamOf(s.workplace) === 2 && s.work_date >= off); cut2(nightDays, s => teamOf(s.workplace) === 2 && s.work_date >= off); cut2(swaps, w => !shifts.some(s => s.id === w.shift_id)); cut2(apps, a => !shifts.some(s => s.id === a.shift_id)); cut2(answers, a => a.team_id === 2 && (dayOfA(a) >= '2027-04-09' && UNIT !== 'm' || dayOfA(a) >= from && !sentBy.has(a.staff_id)));
+      if (UNIT === 'm') Object.assign(team_months.find(m => m.team_id === 2 && m.ym === '2027-04'), { submit_open: true, submit_until: '2027-03-19' });
+      else { rules.push({ team_id: 2, starts: UNIT === 'first' ? from : '2027-02-12', ends: null, weeks: 2, due_before: 7 }); ['2027-02-12', '2027-02-26', '2027-03-12'].forEach(a => pstate.set('2|' + a, { published: true })); (UNIT === 'first' ? [] : [...sentBy]).forEach(id => sends.push({ team_id: 2, starts: from, staff_id: id, sent_at: new Date().toISOString() })); } }
     // ── 누구로 볼지 ──
-    const as = q.get('as') || 'super', ME = staff.find(s => s.name === (as === 'new' ? '은별' : as === 'home' ? '가온' : as === 'crew' ? '구슬' : as === 'off' ? '한결' : '대표'));
+    const as = q.get('as') || 'super', ME = staff.find(s => s.name === (as === 'new' ? '은별' : as === 'home' ? '가온' : as === 'crew' ? '구슬' : as === 'crew2' ? (q.get('who') || '토리') : as === 'off' ? '한결' : '대표'));
     localStorage.setItem('shift_session', JSON.stringify({ id: ME.id, name: ME.name, is_admin: ME.is_admin, avatar: null, pin: 'tk_demo', pin_temp: false }));
     localStorage.setItem('guide:' + ME.id, JSON.stringify(['pointer', 'submit'])); localStorage.setItem('install_dismiss', '1'); localStorage.setItem('push_ask_dismiss', '1');
     if (!q.has('keep')) { localStorage.removeItem('team:' + ME.id); localStorage.removeItem('adm:' + ME.id); }
     const canEdit = t => ME.is_admin || members.some(m => m.staff_id === ME.id && m.team_id === t && m.role === 'admin');
     const sees = t => ME.is_admin || inTeam(ME.id, t);
-    const pub = (t, ds) => { const m = team_months.find(x => x.team_id === t && x.ym === ds.slice(0, 7)); return m ? m.published : (teams.find(x => x.id === t) || {}).month_default_public; };
+    const pub = (t, ds) => { const p = periodsOf(t).find(x => x.starts <= ds && ds <= x.ends); if (p) return p.published; const m = team_months.find(x => x.team_id === t && x.ym === ds.slice(0, 7)); return m ? m.published : (teams.find(x => x.id === t) || {}).month_default_public; };
     const mon = r => canEdit(teamOf(r.workplace)) || (sees(teamOf(r.workplace)) && pub(teamOf(r.workplace), r.work_date));
 
     const photoNow = window.__photo = {}, photoOf = id => id in photoNow ? photoNow[id] : q.get('photo') && id ? `${q.get('photo')}/${['ok', 'slow', 'once', 'dead'][id % 4]}/${id}.svg` : null;
@@ -135,6 +147,7 @@
     const VIEWS = {
       store_view: () => stores.filter(s => sees(s.team_id)).map(s => ({ ...s, can_edit: canEdit(s.team_id) })),
       team_view: () => teams.filter(t => sees(t.id)).map(t => ({ id: t.id, name: t.name, title: t.title, slug: t.slug, is_home: t.is_home, month_default_public: t.month_default_public, role: (members.find(m => m.team_id === t.id && m.staff_id === ME.id) || {}).role || null, can_edit: canEdit(t.id), ...(q.get('db') === 'now' ? {} : { submits: (members.find(m => m.team_id === t.id && m.staff_id === ME.id) || {}).submits ?? (inTeam(ME.id, t.id) ? true : null) }) })),
+submit_period_view: () => teams.filter(t => sees(t.id)).flatMap(t => periodsOf(t.id)).map(p => ({ ...p, my_sent_at: (sends.find(x => x.team_id === p.team_id && x.starts === p.starts && x.staff_id === ME.id) || {}).sent_at || null })), submit_send_view: () => sends.filter(x => canEdit(x.team_id)), submit_rule_view: () => rules.filter(x => canEdit(x.team_id)),
       team_month_view: () => team_months.filter(m => sees(m.team_id)),
       shift_view: () => shifts.filter(mon).map(s => ({ ...s, staff_name: nameOf(s.staff_id), display_name: nameOf(s.staff_id) || s.guest_name, is_guest: !s.staff_id && !!s.guest_name && s.show_guest, staff_instagram: null, staff_avatar: photoOf(s.staff_id) })),
       closure_view: () => closures.filter(mon), day_event_view: () => events.filter(mon), night_view: () => nightDays.filter(mon),
@@ -154,6 +167,7 @@
       order: (k, x = {}) => { ord.push([k, x.ascending === false ? -1 : 1]); return o; }, limit: n => { lim = n; return o; }, range: (a, b) => { rg = [a, b]; return o; },
       then: (a, b) => later().then(() => { rows = rows.map(r => ({ ...r })).sort((x, y) => { for (const [k, s] of ord) { if (x[k] < y[k]) return -s; if (x[k] > y[k]) return s; } return 0; }); return { data: (rg ? rows.slice(rg[0], rg[1] + 1) : lim ? rows.slice(0, lim) : rows).slice(0, 1000), error: null, status: 200 }; }).then(a, b) }; return o; };
     if (q.get('db') === 'noteam') { delete VIEWS.team_view; delete VIEWS.team_month_view; const sv = VIEWS.store_view; VIEWS.store_view = () => sv().filter(s => s.team_id === 1).map(({ team_id, can_edit, ...s }) => s); VIEWS.schedule_status_view = () => team_months.filter(m => m.team_id === 1); VIEWS.submission_answer_view = (f => () => f().filter(a => a.team_id === 1).map(({ team_id, ...a }) => a))(VIEWS.submission_answer_view); }
+    if (q.get('db') === 'noperiod') ['submit_period_view', 'submit_send_view', 'submit_rule_view'].forEach(v => delete VIEWS[v]);   // supabase-v2-periods.sql 이 아직 없을 때
     A.supa.from = t => VIEWS[t] ? query(VIEWS[t]()) : { select: () => { const e = { error: { code: 'PGRST205', message: 'no view ' + t }, data: null }; const p = Promise.resolve(e); ['eq', 'gte', 'lte', 'order', 'in', 'limit'].forEach(k => { p[k] = () => p; }); return p; } };
 
     // 다른 팀 매장 보기(02-store.js 의 guestRead)는 fetch 로 바로 읽어요. 여기서 막아 지어낸 손님 자료로 답해요. 운영으로는 아무것도 나가지 않아요
@@ -188,7 +202,7 @@
       staff_directory: () => staff.filter(s => members.some(m => m.staff_id === s.id && sees(m.team_id))).map(s => ({ id: s.id, name: s.name, is_admin: s.is_admin })),
       staff_day_shorts: a => [...shorts].map(k => ({ work_date: k.split('|')[0], workplace: k.split('|')[1] })).filter(r => r.work_date >= a.p_from && r.work_date <= a.p_to && sees(teamOf(r.workplace))),
       my_profile: () => ({ name: ME.name, instagram: '', avatar_url: null, is_admin: ME.is_admin, mateyou: { name: ME.name, pp: true, avatar: null } }),
-      my_notifications: () => as === 'off' ? [{ id: 1, kind: 'submission_reminder', title: '시프트 제출 알림', body: '2027년 4월 시프트를 아직 제출하지 않았어요', link: { tab: 'submit', ym: '2027-04', team: 1 }, created_at: new Date(Date.now() - 36e5).toISOString(), read_at: null }] : [], mark_my_notifications_read: () => 0, my_submission: () => [], staff_signout: () => null,
+      my_notifications: () => as === 'off' ? [{ id: 1, kind: 'submission_reminder', title: '시프트 제출 알림', body: '2027년 4월 시프트를 아직 제출하지 않았어요', link: { tab: 'submit', ym: '2027-04', team: 1 }, created_at: new Date(Date.now() - 36e5).toISOString(), read_at: null }] : [], mark_my_notifications_read: () => 0, my_submission: a => UNIT ? answers.filter(x => x.staff_id === ME.id && x.ym === a.p_ym && x.team_id === (a.p_team || 2)).map(x => ({ qkey: x.qkey, choice: x.choice })) : [], staff_signout: () => null,
       admin_removed: a => { needTeam(a.p_team); return removed.filter(r => r.team_id === a.p_team).map(r => ({ id: r.staff_id, name: nameOf(r.staff_id) })); },
       admin_restore_member: a => { needTeam(a.p_team); if (!removed.some(r => r.team_id === a.p_team && r.staff_id === a.p_staff_id)) err('직원을 찾을 수 없습니다'); drop(removed, r => r.team_id === a.p_team && r.staff_id === a.p_staff_id); members.push({ team_id: a.p_team, staff_id: a.p_staff_id, role: 'staff' }); },
       my_team_choices: () => ({ via: true, ask: false, more: false, teams: members.filter(m => m.staff_id === ME.id).map(m => ({ id: m.team_id, mine: true, name: teams.find(t => t.id === m.team_id).name, stores: [] })) }),
@@ -267,6 +281,11 @@
       admin_set_submit_until: a => { setMonth(needTeam(a.p_team), a.p_ym, { submit_until: a.p_date }); note(a.p_team, `${+a.p_ym.slice(5)}월 희망 마감일 ${a.p_date ? md(a.p_date) : '지움'}`); },
       admin_log: a => { if (a.p_team === 0) needSuper(); else needTeam(a.p_team); return log.filter(l => (a.p_team === 0 || l.team_id === a.p_team) && (!a.p_before || l.id < a.p_before)).sort((x, y) => x.at < y.at ? 1 : x.at > y.at ? -1 : y.id - x.id).slice(0, a.p_limit || 50).map(l => ({ id: l.id, team_id: l.team_id, at: l.at, who: !ME.is_admin && staff.find(s => s.id === l.staff_id).is_admin && !inTeam(l.staff_id, l.team_id) ? '종합 관리자' : nameOf(l.staff_id), kind: l.text, body: l.body || {} })); },
       admin_send_notice: a => { needTeam(a.p_team); const ids = a.p_staff_ids || members.filter(m => m.team_id === a.p_team).map(m => m.staff_id); ids.forEach(id => { if (!inTeam(id, a.p_team)) err('직원을 찾을 수 없습니다'); }); note(a.p_team, `공지 보냄 · ${ids.length}명`); return ids.length; },
+      submit_period: a => { const p = periodsOf(a.p_team).find(x => x.starts === a.p_starts); if (!p || !p.submit_open) err('지금은 제출 기간이 아니에요'); const has = x => { const d = x.qkey[0] === 'd' ? x.qkey.slice(2) : (nightQ.find(n => 'n:' + n.id === x.qkey) || {}).work_date; return d >= p.starts && d <= p.ends; }; if (!a.p_answers.some(x => x.choice)) err('날짜를 골라 주세요'); if (!a.p_answers.every(has)) err('화면을 새로고침한 뒤 다시 제출해 주세요');
+        pset(a.p_team, a.p_starts, {}); drop(answers, x => x.team_id === a.p_team && x.staff_id === ME.id && has(x)); a.p_answers.forEach(x => answers.push({ staff_id: ME.id, team_id: a.p_team, ym: (x.qkey[0] === 'd' ? x.qkey.slice(2) : nightQ.find(n => 'n:' + n.id === x.qkey).work_date).slice(0, 7), qkey: x.qkey, choice: x.choice })); drop(sends, x => x.team_id === a.p_team && x.starts === a.p_starts && x.staff_id === ME.id); sends.push({ team_id: a.p_team, starts: a.p_starts, staff_id: ME.id, sent_at: new Date().toISOString() }); return a.p_answers.length; },
+      admin_set_period: a => { needTeam(a.p_team); const o = {}; if ('open' in a.p_set) o.open = a.p_set.open; if ('until' in a.p_set) o.until = a.p_set.until; if ('published' in a.p_set) { o.published = a.p_set.published; if (o.published) o.open = false; } const p = pset(a.p_team, a.p_starts, o); note(a.p_team, `${md(p.starts)} ~ ${md(p.ends)} ${'published' in a.p_set ? (a.p_set.published ? '근무표 공개' : '근무표 비공개로') : 'open' in a.p_set ? (a.p_set.open ? '희망 받기' : '희망 마감') : '희망 마감일'}`); },
+      admin_remind_period: a => { needTeam(a.p_team); const d = new Set(sends.filter(x => x.team_id === a.p_team && x.starts === a.p_starts).map(x => x.staff_id)); return members.filter(m => m.team_id === a.p_team && m.submits !== false && !m.rest && !m.block && !d.has(m.staff_id)).length; },
+      admin_set_submit_rule: a => { needSuper(); const r = rules.find(x => x.team_id === a.p_team && x.starts === a.p_starts && x.weeks === a.p_weeks); if (r) { r.due_before = a.p_due_before; return; } const last = periodsOf(a.p_team).filter(p => pstate.has(a.p_team + '|' + p.starts)).map(p => p.ends).sort().pop(); if (last && a.p_starts <= last) err(`${md(plusD(last, 1))}부터 바꿀 수 있어요`); drop(rules, x => x.team_id === a.p_team && x.starts >= a.p_starts); rules.filter(x => x.team_id === a.p_team && !x.ends).forEach(x => { x.ends = plusD(a.p_starts, -1); }); if (a.p_weeks) { rules.push({ team_id: a.p_team, starts: a.p_starts, ends: null, weeks: a.p_weeks, due_before: a.p_due_before }); team_months.forEach(m => { if (m.team_id === a.p_team && m.ym >= a.p_starts.slice(0, 7)) m.submit_open = false; }); } },
       admin_add_team: a => { needSuper(); if (teams.some(t => t.name === a.p_name)) err('이미 쓰는 이름이나 주소예요'); const id = Math.max(...teams.map(t => t.id)) + 1; teams.push({ id, name: a.p_name, is_home: false, slug: null, title: null, og_text: null, og_image: null, icon_url: null, on_home: false, month_default_public: false }); return id; },
       admin_delete_store: a => { needSuper(); if (shifts.some(x => x.workplace === a.p_name)) err('근무나 제출이 있는 매장은 지울 수 없어요'); drop(stores, x => x.name === a.p_name); },
       admin_add_store: a => { needSuper(); if (stores.some(s => s.name === a.p_name)) err('이미 있는 매장이에요'); stores.push({ name: a.p_name, code: 'demo-n' + stores.length, floor: null, sort: 200 + stores.length, color: a.p_color || '#4b5563', instagram: null, logo_url: null, night: false, hidden: true, team_id: a.p_team }); },

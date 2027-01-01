@@ -4,6 +4,7 @@
 {
   const A = window.App, I = A.ICON, esc = A.esc, D = A.adm, X = A.adminActs;
   const coll = new Intl.Collator('ko'), me = () => A.session;
+  let statYm = null;                 // 일수를 달로 볼 때 그 달 (주 단위 팀만. 비면 지금 기간)
   const VIEWS = [['grid', '표'], ['cal', '달력'], ['night', '야간'], ['stat', '일수']];
   let view = null, brush = 'hope', sort = 'name', find = '', only = 'all', store = null;
   let G = null;                      // 지금 표: {ym, team, days, people, pref, npref, day, night, wps, kinds, busy, L(저장 줄), off(불러오지 못함)}
@@ -19,16 +20,19 @@
   // ── 읽기 ──
   // 하나라도 읽지 못하면 null. 빈 표를 주면 거기에 칠하거나 가져올 때 있던 근무가 옮겨져요
   async function load(ym) {
-    const days = D.daysOf(ym), s = me(), team = A.teamId(), kinds = kindsOf(), names = wps();
+    const days = A.unit.days(ym), s = me(), team = A.teamId(), kinds = kindsOf(), names = wps();
     const none = { data: [] }, [ok, ans, nq, busy, mon] = await Promise.all([A.store.ensure(days[0], days[days.length - 1]), D.allAnswers(ym), A.store.nightQuestions(ym),
-      A.teamsLive ? A.api.direct('admin_busy', { p_admin_id: s.id, p_pin: s.pin, p_team: team, p_from: days[0], p_to: days[days.length - 1] }) : none, A.teamsLive ? A.supa.from('team_month_view').select('*').eq('ym', ym) : none, A.store.ensureLook(days[0], days[days.length - 1])]);
+      A.teamsLive ? A.api.direct('admin_busy', { p_admin_id: s.id, p_pin: s.pin, p_team: team, p_from: days[0], p_to: days[days.length - 1] }) : none, A.teamsLive && !A.unit.isP(ym) ? A.supa.from('team_month_view').select('*').eq('ym', ym) : none, A.store.ensureLook(days[0], days[days.length - 1])]);
     if (!ok || ans.failed || nq.failed || busy.error || mon.error || A.teamId() !== team) return null;
-    const g = { ym, team, days, st: A.store.status(ym), until: ((mon.data || []).find(m => m.team_id === team) || {}).submit_until || null, nq, pref: {}, npref: {}, day: {}, night: {}, sent: new Set(), busy: new Set((busy.data || []).map(b => b.staff_id + '|' + b.work_date)), kinds, wps: names, L: lineOf(team, ym) };
+    const g = { ym, team, days, st: A.store.status(ym), until: A.unit.isP(ym) ? A.store.status(ym).until : ((mon.data || []).find(m => m.team_id === team) || {}).submit_until || null, nq, pref: {}, npref: {}, day: {}, night: {}, sent: new Set(), busy: new Set((busy.data || []).map(b => b.staff_id + '|' + b.work_date)), kinds, wps: names, L: lineOf(team, ym) };
     const qn = Object.fromEntries(nq.map(n => ['n:' + n.id, n]));
-    ans.forEach(a => { if (A.teamsLive && a.team_id !== g.team) return; g.sent.add(Number(a.staff_id)); if (a.qkey.startsWith('d:')) g.pref[a.staff_id + '|' + a.qkey.slice(2)] = a.choice; else { const n = qn[a.qkey]; if (n) g.npref[a.staff_id + '|' + n.date + '|' + n.wp] = a.choice; } });
+    const gap = !A.unit.isP(ym) && A.unit.list().length ? new Set(days) : null;     // 첫 기간 앞에 남은 며칠: 그 날짜의 답만
+    ans.forEach(a => { if (A.teamsLive && a.team_id !== g.team) return; if (gap && !gap.has(a.qkey[0] === 'd' ? a.qkey.slice(2) : (qn[a.qkey] || {}).date)) return; g.sent.add(Number(a.staff_id)); if (a.qkey.startsWith('d:')) g.pref[a.staff_id + '|' + a.qkey.slice(2)] = a.choice; else { const n = qn[a.qkey]; if (n) g.npref[a.staff_id + '|' + n.date + '|' + n.wp] = a.choice; } });
     // off: 근무 제출이 꺼졌거나 쉬는 중. 그 달에 냈거나 근무가 있으면 줄이 나오고, 아니면 이름을 칠 때만 (showing)
+    if (A.unit.isP(ym)) { const r = await A.supa.from('submit_send_view').select('*').eq('team_id', team).eq('starts', ym); if (r.error) return null; g.sent = new Set((r.data || []).map(x => Number(x.staff_id))); }   // 주 단위 팀은 낸 기록으로 (답만 남은 사람은 미제출)
     await A.store.directory({ maxAge: 30000 }); g.ask = A.store.asked(A.store.staff(), g.sent, team);
     g.people = A.store.staff().map(p => ({ id: Number(p.id), name: p.name, p, off: A.store.quiet(p) && !g.sent.has(Number(p.id)) })).sort((a, b) => coll.compare(a.name, b.name));
+    if (A.unit.isP(ym)) { g.prefAll = {}; (await Promise.all(A.unit.yms(ym).map(y => D.allAnswers(y)))).flat().forEach(a => { if (a.team_id === team && a.qkey[0] === 'd') g.prefAll[a.staff_id + '|' + a.qkey.slice(2)] = a.choice; }); }   // 일수를 달로 볼 때의 희망
     read(g);
     // 그 달에 근무가 있는데 지금은 이 팀이 아닌 사람 (퇴사 · 뺀 사람). 표와 일수, 엑셀에 이름이 남게. 칠할 수는 없어요
     const now = new Set(g.people.map(p => p.id)), left = new Set(A.store.gone().map(p => p.id)), seen = {}, add = x => { const id = Number(x.staffId); if (x.staffId != null && !now.has(id)) seen[id] = x.name; };
@@ -93,7 +97,7 @@
   }
   // 저장한 뒤 그 달을 다시 읽어 표에 옮겨요. 읽지 못하면 앞 표를 두고 고치지 못하게 막아요. 그 사이 더 칠했으면 그것부터 보내요
   async function reread(L, ok) {
-    A.store.invalidate(L.ym + '-01'); const got = await A.store.ensure(L.ym + '-01', D.daysOf(L.ym).pop());
+    const ds = A.unit.days(L.ym); A.store.invalidate(ds[0], ds[ds.length - 1]); const got = await A.store.ensure(ds[0], ds[ds.length - 1]);
     if (!shown(L) || (ok && L.q.size)) return true;
     if (!ok) L.q = new Map();
     if (got && L.team === A.teamId()) read(G); else { if (!ok) { G.day = { ...L.day }; G.night = { ...L.night }; count(G); } if (!got) G.off = true; }
@@ -126,13 +130,15 @@
   async function renew() {
     if (!G) return false; const L = G.L; await flush(L); if (!shown(L)) return false;
     drawing++; status('불러오는 중');
-    try { A.store.invalidate(L.ym + '-01'); D.forget(); const g = await load(L.ym); if (!shown(L) || L.team !== A.teamId() || L.ym !== D.ym) return false; if (g) G = g; else G.off = true; } finally { drawing--; }
+    try { const ds = A.unit.days(L.ym); A.store.invalidate(ds[0], ds[ds.length - 1]); D.forget(); const g = await load(L.ym); if (!shown(L) || L.team !== A.teamId() || L.ym !== D.ym) return false; if (g) G = g; else G.off = true; } finally { drawing--; }
     status(''); paintAll(); return !G.off;
   }
 
   // ── 희망대로 채우기 ── 기본 인원까지만, 적게 들어간 사람부터. 야간을 먼저 채우고, 같은 날 주간과 야간을 겹쳐 넣지 않고, 연달아 엿새를 넘기지 않아요
   function autoFill() {
-    const out = [], day = { ...G.day }, night = { ...G.night }, load = Object.fromEntries(G.people.map(p => [p.id, (G.load[p.id] ? G.load[p.id].d.size : 0)]));
+    // 주 단위면 표의 앞뒤 엿새도 이어진 근무로 세요
+    const near = {}; if (A.unit.isP(G.ym)) for (let i = 1; i < 7; i++) [D.addDays(G.days[0], -i), D.addDays(G.days[G.days.length - 1], i)].forEach(ds => G.wps.forEach(w => { const x = A.store.day(ds, w); [...x.shifts, ...(x.night ? x.night.members : [])].forEach(s => { if (s.staffId != null) near[s.staffId + '|' + ds] = [w]; }); }));
+    const out = [], day = { ...near, ...G.day }, night = { ...G.night }, load = Object.fromEntries(G.people.map(p => [p.id, (G.load[p.id] ? G.load[p.id].d.size : 0)]));
     const run = (id, ds) => { let n = 0; for (const s of [-1, 1]) for (let i = 1; i < 7; i++) { const x = D.addDays(ds, s * i); if (day[id + '|' + x] || night[id + '|' + x]) n++; else break; } return n; };
     G.days.filter(ds => ds >= A.today()).forEach(ds => {
       const place = (w, k, test) => { let n = lack(ds, w, k) - out.filter(c => c.d === ds && (k === 'n' ? c.night === w : c.w === w)).length; if (n <= 0) return;
@@ -157,42 +163,44 @@
   }
   // ── 지난달 틀 ── 같은 주 · 같은 요일에 들어갔던 사람. 출근 불가로 낸 날과 이미 있는 칸은 빼요
   function fromLast() {
-    const pd = D.daysOf(A.ymShift(G.ym, -1));
+    const pd = A.unit.days(A.unit.shift(G.ym, -1)), per = A.unit.isP(G.ym), back = lastBack();
     const nth = ds => `${Math.floor((+ds.slice(8) - 1) / 7)}|${A.parse(ds).getDay()}`, src = {}; pd.forEach(ds => { src[nth(ds)] = ds; });
     const ids = new Set(G.people.filter(p => !p.off).map(p => p.id)), out = [];
-    G.days.filter(ds => ds >= A.today()).forEach(ds => { const from = src[nth(ds)]; if (!from) return; G.kinds.forEach(([w, k]) => { let n = need(ds, w, k) == null ? 99 : lack(ds, w, k); const i = A.store.day(from, w), l = k === 'n' ? (i.night ? i.night.members : []) : i.shifts;
+    G.days.filter(ds => ds >= A.today()).forEach(ds => { const from = per ? D.addDays(ds, -back) : src[nth(ds)]; if (!from) return; G.kinds.forEach(([w, k]) => { let n = need(ds, w, k) == null ? 99 : lack(ds, w, k); const i = A.store.day(from, w), l = k === 'n' ? (i.night ? i.night.members : []) : i.shifts;
       l.forEach(x => { const id = Number(x.staffId); if (x.staffId == null || !ids.has(id) || n <= 0 || closed(ds, w, k) || G.pref[id + '|' + ds] === '출근불가능' || G.busy.has(id + '|' + ds)) return; if (k === 'n' ? G.night[id + '|' + ds] : G.day[id + '|' + ds] || out.some(c => c.s === id && c.d === ds && c.w)) return; out.push(k === 'n' ? { s: id, d: ds, night: w, on: true } : { s: id, d: ds, w }); n--; }); }); });
     return out;
   }
+  // 기간이면 앞 기간의 같은 자리까지 며칠 (2주면 14일)
+  const lastBack = () => { const pm = A.unit.shift(G.ym, -1); return A.unit.isP(pm) ? Math.ceil(Math.round((A.parse(G.days[0]) - A.parse(pm)) / 864e5) / 7) * 7 : 14; };
   async function askLast() {
-    if (!live()) return; const pm = A.ymShift(G.ym, -1), pd = D.daysOf(pm); if (!await A.store.ensure(pd[0], pd[pd.length - 1]) || !await renew()) return;
+    if (!live()) return; const pm = A.unit.shift(G.ym, -1), pd = A.unit.isP(G.ym) ? [D.addDays(G.days[0], -lastBack()), D.addDays(G.days[0], -1)] : A.unit.days(pm); if (!await A.store.ensure(pd[0], pd[pd.length - 1]) || !await renew()) return;
     const out = fromLast();
     if (!out.length) { A.toast('가져올 근무가 없어요'); return; }
-    if (!await A.confirm({ title: `${+pm.slice(5)}월에서 ${out.length}자리를 가져올까요?`, text: '같은 주, 같은 요일에 들어간 사람을 넣어요.\n출근 불가로 낸 날은 빼요.', ok: '가져오기' })) return;
+    if (!await A.confirm({ title: `${A.unit.name(pm)}에서 ${out.length}자리를 가져올까요?`, text: '같은 주, 같은 요일에 들어간 사람을 넣어요.\n출근 불가로 낸 날은 빼요.', ok: '가져오기' })) return;
     await putAll(fromLast, '가져왔어요');
   }
 
   // ── 단계 줄 ── 희망 → 짜기 → 공개. 누르면 그 단계에서 할 일
   function stages() {
-    const m = +G.ym.slice(5), st = G.st, sent = G.ask.done.length, lk = totalLack(), started = Object.keys(G.day).length > 0;
+    const m = A.unit.name(G.ym), st = G.st, sent = G.ask.done.length, lk = totalLack(), started = Object.keys(G.day).length > 0;
     const now = st.submit_open ? 0 : st.published ? 3 : sent || started ? 1 : 0;
     const ok = i => (i < now && !(i === 1 && lk)) || (i === 2 && st.published), step = (i, k, t, v, bad) => `<button class="ad-step${ok(i) ? ' done' : i === now ? ' now' : ''}" data-step="${k}"><i>${ok(i) ? I.check : i + 1}</i><span>${t}</span>${v ? `<em class="${bad ? 'red' : ''}">${v}</em>` : ''}</button>`;
-    const main = st.submit_open ? ['close', '희망 마감'] : !st.published ? (sent || started ? ['publish', `${m}월 공개`] : ['open', '희망 받기']) : null;
+    const main = st.submit_open ? ['close', '희망 마감'] : !st.published ? (sent || started ? ['publish', A.unit.isP(G.ym) ? '공개하기' : `${m} 공개`] : A.unit.isP(G.ym) || !A.unit.list().length || G.days.length > 27 ? ['open', '희망 받기'] : null) : null;
     return `<div class="ad-steps">${step(0, 'hope', '희망', `${sent}/${G.ask.all.length}${st.submit_open && G.until ? ` ${D.ddayText(G.until)}` : ''}`)}${step(1, 'make', '짜기', lk ? `모자람 ${lk}` : !started ? '' : hasNeed() ? '다 찼어요' : `${totalPut()}자리`, lk && now > 0)}${step(2, 'pub', '공개', st.published ? '' : '공개 전')}</div>${main ? `<button class="btn primary" data-main="${main[0]}">${main[1]}</button>` : ''}`;
   }
   const lackText = () => { const n = totalLack(); return n ? `모자란 자리가 ${n}개 있어요.\n` : ''; };
   function openStep(k) {
-    const m = +G.ym.slice(5), st = G.st, az = (a, b) => coll.compare(a.name, b.name), miss = G.ask.missing.slice().sort(az), done = G.ask.done.slice().sort(az), stage = what => async c => { c(); if (!await flush()) return; await X.setStage(null, G.ym, what, lackText()); D.forget(); };
+    const m = A.unit.name(G.ym), st = G.st, az = (a, b) => coll.compare(a.name, b.name), miss = G.ask.missing.slice().sort(az), done = G.ask.done.slice().sort(az), stage = what => async c => { c(); if (!await flush()) return; await X.setStage(null, G.ym, what, lackText()); D.forget(); };
     if (k === 'make') { summaryPane(); return; }
-    if (k === 'pub') { A.sheet({ title: `${m}월 근무표`, html: `<p class="ad-vh"><b>${st.published ? '공개됨' : '공개 전'}</b></p>`, actions: st.published ? [{ label: '비공개로 돌리기', onClick: stage('unpublish') }] : [{ label: '공개하기', kind: 'primary', onClick: stage('publish') }] }); return; }
+    if (k === 'pub') { A.sheet({ title: `${m} 근무표`, html: `<p class="ad-vh"><b>${st.published ? '공개됨' : '공개 전'}</b></p>`, actions: st.published ? [{ label: '비공개로 돌리기', onClick: stage('unpublish') }] : [{ label: '공개하기', kind: 'primary', onClick: stage('publish') }] }); return; }
     const names = (l, press) => `<p class="ad-names">${l.map(p => press ? `<button data-p="${p.id}">${A.nm(p.name)}</button>` : `<span>${A.nm(p.name)}</span>`).join('')}</p>`;
-    A.sheet({ title: `${m}월 희망`, html: `<p class="ad-vh"><b>${done.length}/${G.ask.all.length}명 제출</b><span>${st.submit_open ? '받는 중' : done.length ? '마감' : '받기 전'}</span></p>
+    A.sheet({ title: `${m} 희망`, html: `<p class="ad-vh"><b>${done.length}/${G.ask.all.length}명 제출</b><span>${st.submit_open ? '받는 중' : done.length ? '마감' : '받기 전'}</span></p>
       ${D.has.until && st.submit_open ? `<label class="fld-l">마감일<input class="fld" type="date" data-until value="${G.until || ''}" min="${A.today()}"></label>` : ''}
       ${miss.length && (st.submit_open || !st.published) ? `<h3 class="ad-gh">미제출 <span>${miss.length}</span></h3>${names(miss)}` : ''}${st.submit_open || !st.published ? D.restBox(G.ask) : ''}
       ${done.length ? `<h3 class="ad-gh">제출 <span>${done.length}</span></h3>${names(done, true)}` : ''}`,
-      actions: [...(st.submit_open && A.features && A.features.v2db && miss.length ? [{ label: '미제출에 알림', onClick: async c => { const n = await A.api.rpc('admin_remind_submission', { p_admin_id: me().id, p_ym: G.ym, ...A.teamArg() }); if (n === false) return; A.api.notify({ event: 'remind_submission', ym: G.ym, ...(A.teamsLive ? { team: A.teamId() } : {}) }); c(); A.toast(`${typeof n === 'number' ? n : miss.length}명에게 알림을 보냈어요`); } }] : []),
+      actions: [...(st.submit_open && A.features && A.features.v2db && miss.length ? [{ label: '미제출에 알림', onClick: async c => { const n = await X.remind(G.ym, A.teamId()); if (n === false) return; c(); A.toast(`${typeof n === 'number' ? n : miss.length}명에게 알림을 보냈어요`); } }] : []),
         st.submit_open ? { label: '마감하기', kind: 'primary', onClick: stage('close') } : { label: done.length ? '다시 받기' : '희망 받기', kind: 'primary', onClick: stage('open') }],
-      onOpen: (el, close) => { D.bindRest(el, G.ask, G.team, close); el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { close(); A.adminTools.open('person:' + b.dataset.p, G.ym); }); const u = el.querySelector('[data-until]'); if (u) u.onchange = async () => { if (await A.api.rpc('admin_set_submit_until', { p_admin_id: me().id, p_team: A.teamId(), p_ym: G.ym, p_date: u.value || null }) === false) return; G.until = u.value || null; paintHead(); A.toast('마감일을 저장했어요'); }; } });
+      onOpen: (el, close) => { D.bindRest(el, G.ask, G.team, close); el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { close(); A.adminTools.open('person:' + b.dataset.p, G.ym); }); const u = el.querySelector('[data-until]'); if (u) u.onchange = async () => { const per = A.unit.isP(G.ym); if (await (per ? A.api.rpc('admin_set_period', { p_admin_id: me().id, p_team: A.teamId(), p_starts: G.ym, p_set: { until: u.value || null } }) : A.api.rpc('admin_set_submit_until', { p_admin_id: me().id, p_team: A.teamId(), p_ym: G.ym, p_date: u.value || null })) === false) return; if (per) { await A.store.loadStatus(); u.value = A.store.status(G.ym).until || ''; } G.until = u.value || null; paintHead(); A.toast('마감일을 저장했어요'); }; } });
   }
 
   // ── 붓 ── 색 설명을 겸해요
@@ -235,7 +243,7 @@
   const tot = (k, t) => { const on = k === 'many' ? sort === 'many' || sort === 'few' : sort === k; return `<th class="tot${on ? ' on' : ''}" aria-sort="${on ? (sort === 'few' ? 'ascending' : 'descending') : 'none'}"><button data-tot="${k}" title="${k === 'many' ? '근무일' : '야간'} 순서로">${t}</button></th>`; };
   function headHtml() {
     const t = A.today(), sd = selDay(), ev = ds => G.wps.some(w => G.info[ds + '|' + w].event);
-    return `<tr class="hd"><th class="nm">${D.wide() ? `<input type="search" data-gq placeholder="이름 찾기" aria-label="이름, 초성으로 찾기" autocomplete="off" value="${esc(find)}">` : `<button data-sortm>${SORTS()[sort]}${I.down}</button>`}</th>${G.days.map(ds => `<th class="${(cls(ds) + (ds === t ? ' today' : '') + (ds === sd ? ' sel' : '') + (ds < t ? ' past' : '')).trim()}"><button data-day="${ds}" aria-label="${A.fmt(ds)}"><b>${+ds.slice(8)}</b><small>${A.DAYS[A.parse(ds).getDay()]}</small>${ev(ds) ? '<u></u>' : ''}</button></th>`).join('')}${tot('many', '일')}${tot('night', '야')}</tr>
+    return `<tr class="hd"><th class="nm">${D.wide() ? `<input type="search" data-gq placeholder="이름 찾기" aria-label="이름, 초성으로 찾기" autocomplete="off" value="${esc(find)}">` : `<button data-sortm>${SORTS()[sort]}${I.down}</button>`}</th>${G.days.map(ds => `<th class="${(cls(ds) + (ds === t ? ' today' : '') + (ds === sd ? ' sel' : '') + (ds < t ? ' past' : '')).trim()}"><button data-day="${ds}" aria-label="${A.fmt(ds)}"><b>${A.unit.isP(G.ym) && +ds.slice(8) === 1 ? md(ds) : +ds.slice(8)}</b><small>${A.DAYS[A.parse(ds).getDay()]}</small>${ev(ds) ? '<u></u>' : ''}</button></th>`).join('')}${tot('many', '일')}${tot('night', '야')}</tr>
       ${G.kinds.map(([w, k], i) => `<tr class="nd${i === G.kinds.length - 1 ? ' last' : ''}"><th class="nm"><button class="ad-kn" data-kf="${esc(w)}" aria-pressed="${only === 'w:' + w}"${G.wps.length > 1 ? '' : ' disabled'}><i class="${k === 'n' ? 'cn' : 'cd'}"${k === 'n' ? '' : ` style="background:${A.THEMES[w].c}"`}></i>${esc(D.kindName(w, k))}</button></th>${G.days.map(ds => needCell(ds, w, k)).join('')}<td class="tot">${G.days.reduce((a, ds) => a + lack(ds, w, k), 0) || ''}</td><td class="tot"></td></tr>`).join('')}`;
   }
   const rowHtml = p => { const l = G.load[p.id], miss = G.ask.miss || (G.ask.miss = new Set(G.ask.missing.map(x => Number(x.id)))); return `<tr data-s="${p.id}"${selWho() === p.id ? ' class="sel"' : ''}><th class="nm" scope="row"><button data-who="${p.id}">${A.nm(p.name)}${p.gone ? `<small>${p.gone}</small>` : miss.has(p.id) && !G.st.published ? '<small>미제출</small>' : ''}</button></th>${G.days.map(ds => `<td class="c${ds < A.today() ? ' past' : ''}"${p.gone ? '' : ` tabindex="-1" data-c="${p.id}|${ds}"`}>${cellHtml(p.id, ds)}</td>`).join('')}<td class="tot">${l ? l.d.size : ''}</td><td class="tot">${l && l.n ? l.n : ''}</td></tr>`; };
@@ -352,10 +360,10 @@
   function whoPane(id) {
     const p = G.rows.find(x => x.id === id); if (!p) return; D.sel = 'who|' + id;
     D.panel('who|' + id, `${p.name}님`, (box, api) => {
-      const l = G.load[id], hopes = G.days.filter(ds => { const c = G.pref[id + '|' + ds]; return c && c !== '출근불가능'; }).length, all = G.rows.filter(x => G.load[x.id]), avg = all.length ? all.reduce((a, x) => a + G.load[x.id].d.size, 0) / all.length : 0, first = A.parse(G.days[0]).getDay();
+      const l = G.load[id], hopes = G.days.filter(ds => { const c = G.pref[id + '|' + ds]; return c && c !== '출근불가능'; }).length, all = G.rows.filter(x => G.load[x.id]), avg = all.length ? all.reduce((a, x) => a + G.load[x.id].d.size, 0) / all.length : 0, per = A.unit.isP(G.ym), first = per ? 0 : A.parse(G.days[0]).getDay(), W = per ? G.days.slice(0, 7).map(d => A.parse(d).getDay()) : [0, 1, 2, 3, 4, 5, 6];
       const num = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`;
       box.innerHTML = `<div class="ad-nums">${num(l ? l.d.size : 0, '근무일')}${G.kinds.some(x => x[1] === 'n') ? num(l ? l.n : 0, '야간') : ''}${num(hopes, '희망한 날')}${num(avg.toFixed(1), '팀 평균')}</div>
-        <div class="ad-mini"><div class="dow">${A.DAYS.map((d, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</span>`).join('')}</div><div class="g">${'<span></span>'.repeat(first)}${G.days.map(ds => `<button${p.gone ? ' disabled' : ''} data-c="${id}|${ds}" class="${ds < A.today() ? 'past' : ''}" aria-label="${A.fmtShort(ds)} ${esc(cellLabel(id, ds))}"><small>${+ds.slice(8)}</small><span class="bx">${cellHtml(id, ds)}</span></button>`).join('')}</div></div>
+        <div class="ad-mini"><div class="dow">${W.map(i => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${A.DAYS[i]}</span>`).join('')}</div><div class="g">${'<span></span>'.repeat(first)}${G.days.map(ds => `<button${p.gone ? ' disabled' : ''} data-c="${id}|${ds}" class="${ds < A.today() ? 'past' : ''}" aria-label="${A.fmtShort(ds)} ${esc(cellLabel(id, ds))}"><small>${+ds.slice(8)}</small><span class="bx">${cellHtml(id, ds)}</span></button>`).join('')}</div></div>
         ${l ? `<p class="ad-by">${Object.entries(l.by).map(([w, n]) => `<span>${esc(w)} ${n}</span>`).join('')}</p>` : ''}
         ${p.gone ? '' : `<div class="menu-list"><button class="menu-row" data-h>제출 내용${I.chev}</button><button class="menu-row" data-st>직원 정보${I.chev}</button></div>`}`;
       if (p.gone) return;
@@ -379,9 +387,9 @@
   // ── 달력 (매장마다: 들어간 사람 진하게, 희망한 사람 연하게) ──
   const lackCls = (ds, w, k) => lack(ds, w, k) && (have(ds, w, k) || D.dday(ds) < 7) ? 'red' : '';
   function calHtml() {
-    const wide = D.wide(), first = A.parse(G.days[0]).getDay(), t = A.today();
-    if (!wide) return `<div class="ad-cal"><div class="dow">${A.DAYS.map((d, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</span>`).join('')}</div><div class="g">${'<span></span>'.repeat(first)}${G.days.map(ds => { const l = G.kinds.reduce((a, [w, k]) => a + lack(ds, w, k), 0), h = G.kinds.reduce((a, [w, k]) => a + have(ds, w, k), 0), off = G.kinds.every(([w, k]) => closed(ds, w, k)); return `<button data-cd="${ds}" class="${(cls(ds) + (ds === t ? ' today' : '') + (ds < t ? ' past' : '') + (l && (h || D.dday(ds) < 7) ? ' lack' : '')).trim()}" aria-label="${A.fmt(ds)} ${off ? '휴무' : l ? `모자람 ${l}` : `${h}명`}"><small>${+ds.slice(8)}</small>${off ? '<em>휴무</em>' : l && !h && D.dday(ds) >= 7 ? `<em>0/${l}</em>` : l ? `<b>-${l}</b>` : `<em>${h || ''}</em>`}</button>`; }).join('')}</div></div>`;
-    return `<div class="ad-cal big"><div class="dow">${A.DAYS.map((d, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</span>`).join('')}</div><div class="g">${'<span></span>'.repeat(first)}${G.days.map(ds => { const i = G.info[ds + '|' + store], l = lack(ds, store, 'd'), inn = G.rows.filter(p => (G.day[p.id + '|' + ds] || []).includes(store)), w = G.people.filter(p => G.pref[p.id + '|' + ds] === store && !G.day[p.id + '|' + ds]), a = G.people.filter(p => G.pref[p.id + '|' + ds] === '상관없음' && !G.day[p.id + '|' + ds]);
+    const wide = D.wide(), per = A.unit.isP(G.ym), first = per ? 0 : A.parse(G.days[0]).getDay(), t = A.today(), W = per ? G.days.slice(0, 7).map(d => A.parse(d).getDay()) : [0, 1, 2, 3, 4, 5, 6];
+    if (!wide) return `<div class="ad-cal${per ? ' two' : ''}"><div class="dow">${W.map(i => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${A.DAYS[i]}</span>`).join('')}</div><div class="g">${'<span></span>'.repeat(first)}${G.days.map(ds => { const l = G.kinds.reduce((a, [w, k]) => a + lack(ds, w, k), 0), h = G.kinds.reduce((a, [w, k]) => a + have(ds, w, k), 0), off = G.kinds.every(([w, k]) => closed(ds, w, k)); return `<button data-cd="${ds}" class="${(cls(ds) + (ds === t ? ' today' : '') + (ds < t ? ' past' : '') + (l && (h || D.dday(ds) < 7) ? ' lack' : '')).trim()}" aria-label="${A.fmt(ds)} ${off ? '휴무' : l ? `모자람 ${l}` : `${h}명`}"><small>${per && +ds.slice(8) === 1 ? md(ds) : +ds.slice(8)}</small>${off ? '<em>휴무</em>' : l && !h && D.dday(ds) >= 7 ? `<em>0/${l}</em>` : l ? `<b>-${l}</b>` : `<em>${h || ''}</em>`}${per && !off && !h ? `<i>희망 ${G.people.filter(p => { const c = G.pref[p.id + '|' + ds]; return c && c !== '출근불가능'; }).length}</i>` : ''}</button>`; }).join('')}</div></div>`;
+    return `<div class="ad-cal big"><div class="dow">${W.map(i => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${A.DAYS[i]}</span>`).join('')}</div><div class="g">${'<span></span>'.repeat(first)}${G.days.map(ds => { const i = G.info[ds + '|' + store], l = lack(ds, store, 'd'), inn = G.rows.filter(p => (G.day[p.id + '|' + ds] || []).includes(store)), w = G.people.filter(p => G.pref[p.id + '|' + ds] === store && !G.day[p.id + '|' + ds]), a = G.people.filter(p => G.pref[p.id + '|' + ds] === '상관없음' && !G.day[p.id + '|' + ds]);
       return `<button data-cd="${ds}" class="${(cls(ds) + (ds === t ? ' today' : '')).trim()}"><span class="t"><small>${+ds.slice(8)}</small>${i.event ? `<u>${esc(i.event)}</u>` : ''}${i.closed ? '<em>휴무</em>' : `<em class="${lackCls(ds, store, 'd')}">${have(ds, store, 'd')}${need(ds, store, 'd') != null ? '/' + need(ds, store, 'd') : ''}</em>`}</span>${i.closed ? '' : `<span class="ci">${inn.map(p => esc(p.name)).join(' ')}</span>${ds < A.today() ? '' : `<span class="cw">${w.map(p => esc(p.name)).join(' ')}</span><span class="ca2">${a.map(p => esc(p.name)).join(' ')}</span>`}`}</button>`; }).join('')}</div></div>`;
   }
   // ── 야간 ── 날짜 한 줄에 매장들. 지우기와 시간은 ⋯ 안에
@@ -398,18 +406,32 @@
     return `<div class="ad-nl">${old.length && now.length ? `<details class="ad-rest ad-old"${oldOpen ? ' open' : ''}><summary>지난 야간 <span>${old.length}일</span>${I.down}</summary>${old.map(row).join('')}</details>${now.map(row).join('')}` : days.map(row).join('') || '<p class="tl-none">야간 일정이 없어요</p>'}</div>`;
   }
   // ── 일수 ── 사람마다 견주기
+  // 주 단위 팀은 월급처럼 달로 볼 일이 남아서, 걸친 달로도 봐요. 그 달의 근무는 저장소에 통째로 있어요
+  const statYms = () => A.unit.isP(G.ym) ? A.unit.yms(G.ym) : [];
+  function statOf() {
+    if (!statYms().includes(statYm)) { statYm = null; return { days: G.days, load: G.load, pref: G.pref }; }
+    const days = D.daysOf(statYm), load = {}; days.forEach(ds => G.wps.forEach(w => { const x = A.store.day(ds, w), add = (p, n) => { if (p.staffId == null) return; const l = load[p.staffId] = load[p.staffId] || { d: new Set(), n: 0, by: {}, name: p.name }; l.d.add(ds); if (n) l.n++; else l.by[w] = (l.by[w] || 0) + 1; }; [...new Map(x.shifts.map(p => [p.staffId, p])).values()].forEach(p => add(p)); if (x.night) x.night.members.forEach(m => add(m, true)); }));
+    const have = new Set(G.rows.map(p => p.id));                               // 그 달에만 근무가 있는, 지금은 없는 사람도
+    return { days, load, pref: G.prefAll || G.pref, more: Object.keys(load).filter(id => !have.has(+id)).map(id => ({ id: +id, name: load[id].name, gone: '뺀 사람' })) };
+  }
   function statHtml() {
-    const l = rowsNow().filter(p => G.load[p.id] || G.sent.has(p.id)), max = Math.max(1, ...l.map(p => G.load[p.id] ? G.load[p.id].d.size : 0)), hopes = p => G.days.filter(ds => { const c = G.pref[p.id + '|' + ds]; return c && c !== '출근불가능'; }).length, wk = p => G.load[p.id] ? [...G.load[p.id].d].filter(ds => [0, 6].includes(A.parse(ds).getDay())).length : 0, night = G.kinds.some(x => x[1] === 'n');
-    const rows = l.slice().sort((a, b) => sort === 'name' ? coll.compare(a.name, b.name) : 0); if (sort === 'name') rows.sort((a, b) => (G.load[b.id] ? G.load[b.id].d.size : 0) - (G.load[a.id] ? G.load[a.id].d.size : 0) || coll.compare(a.name, b.name));
-    return `<table class="ad-tb stat"><thead><tr><th>이름</th><th>근무일</th>${G.wps.length > 1 ? G.wps.map(w => `<th class="r">${esc(w)}</th>`).join('') : ''}${night ? '<th class="r">야간</th>' : ''}<th class="r">주말</th><th class="r">희망</th></tr></thead><tbody>${rows.map(p => { const x = G.load[p.id], n = x ? x.d.size : 0; return `<tr data-who="${p.id}" tabindex="0"><td><b>${A.nm(p.name)}</b>${p.gone ? `<small>${p.gone}</small>` : ''}</td><td class="barc"><span class="bar"><i style="width:${n / max * 100}%"></i></span><b>${n}</b></td>${G.wps.length > 1 ? G.wps.map(w => `<td class="r">${x && x.by[w] || ''}</td>`).join('') : ''}${night ? `<td class="r">${x && x.n || ''}</td>` : ''}<td class="r">${wk(p) || ''}</td><td class="r">${hopes(p) || ''}</td></tr>`; }).join('')}</tbody></table>${rows.length ? '' : '<p class="tl-none">근무가 없어요</p>'}`;
+    const S = statOf();
+    const l = (S.more ? [...G.rows, ...S.more].filter(p => !find || A.nameHit(p.name, find)) : rowsNow()).filter(p => S.load[p.id] || (!S.more && G.sent.has(p.id))), max = Math.max(1, ...l.map(p => S.load[p.id] ? S.load[p.id].d.size : 0)), hopes = p => S.days.filter(ds => { const c = S.pref[p.id + '|' + ds]; return c && c !== '출근불가능'; }).length, wk = p => S.load[p.id] ? [...S.load[p.id].d].filter(ds => [0, 6].includes(A.parse(ds).getDay())).length : 0, night = G.kinds.some(x => x[1] === 'n');
+    const rows = l.slice().sort((a, b) => sort === 'name' ? coll.compare(a.name, b.name) : 0); if (sort === 'name') rows.sort((a, b) => (S.load[b.id] ? S.load[b.id].d.size : 0) - (S.load[a.id] ? S.load[a.id].d.size : 0) || coll.compare(a.name, b.name));
+    return `<table class="ad-tb stat"><thead><tr><th>이름</th><th>근무일</th>${G.wps.length > 1 ? G.wps.map(w => `<th class="r">${esc(w)}</th>`).join('') : ''}${night ? '<th class="r">야간</th>' : ''}<th class="r">주말</th><th class="r">희망</th></tr></thead><tbody>${rows.map(p => { const x = S.load[p.id], n = x ? x.d.size : 0; return `<tr data-who="${p.id}" tabindex="0"><td><b>${A.nm(p.name)}</b>${p.gone ? `<small>${p.gone}</small>` : ''}</td><td class="barc"><span class="bar"><i style="width:${n / max * 100}%"></i></span><b>${n}</b></td>${G.wps.length > 1 ? G.wps.map(w => `<td class="r">${x && x.by[w] || ''}</td>`).join('') : ''}${night ? `<td class="r">${x && x.n || ''}</td>` : ''}<td class="r">${wk(p) || ''}</td><td class="r">${hopes(p) || ''}</td></tr>`; }).join('')}</tbody></table>${rows.length ? '' : '<p class="tl-none">근무가 없어요</p>'}`;
   }
 
   // ── 엑셀 ── 표 그대로. 엑셀이 바로 여는 CSV (한글이 깨지지 않게 BOM)
   function excel() {
-    const q = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }, night = G.kinds.some(x => x[1] === 'n');
+    if (view === 'stat' && statYms().includes(statYm)) { const t = document.querySelector('#screen table.stat'), rows = [...t.rows].map(r => [...r.cells].map(c => c.querySelector('b') ? c.querySelector('b').textContent : c.textContent)); saveCsv(rows, `${statYm} 근무일수.csv`); return; }
+    const night = G.kinds.some(x => x[1] === 'n');
     const rows = [['이름', ...G.days.map(ds => `${md(ds)} ${A.DAYS[A.parse(ds).getDay()]}`), '근무일', ...(night ? ['야간'] : [])], ...rowsNow().map(p => { const l = G.load[p.id]; return [p.name, ...G.days.map(ds => { const k = p.id + '|' + ds; return [...(G.day[k] || []), G.night[k] ? `${G.night[k]} 야간` : ''].filter(Boolean).join(' + '); }), l ? l.d.size : 0, ...(night ? [l ? l.n : 0] : [])]; }),
       ...G.kinds.map(([w, k]) => [D.kindName(w, k), ...G.days.map(ds => closed(ds, w, k) ? '휴무' : have(ds, w, k)), '', ...(night ? [''] : [])])];
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = `${G.ym} 근무표.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); A.toast('엑셀 파일을 받았어요');
+    saveCsv(rows, `${A.unit.isP(G.ym) ? A.unit.name(G.ym, undefined, true) : G.ym} 근무표.csv`);
+  }
+  function saveCsv(rows, name) {
+    const q = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); A.toast('엑셀 파일을 받았어요');
   }
 
   // ── 화면 ──
@@ -419,7 +441,7 @@
     if (view === 'cal' && !w) return '';
     if (view === 'cal') return G.wps.length > 1 ? `<div class="ad-brs">${G.wps.map(x => `<button class="ad-br${x === store ? ' on' : ''}" data-sto="${esc(x)}" aria-pressed="${x === store}"><img src="${A.logo(x)}" alt="">${esc(x)}</button>`).join('')}</div><p class="ad-lg2"><span class="ci">근무</span><span class="cw">희망</span><span class="ca2">상관없음</span></p>` : '';
     if (view === 'night') return `<div class="ad-tr2">${b('ndow', '요일로 추가')}${b('nadd', '날짜 추가')}</div>`;
-    return `<div class="ad-tr2">${b('xls', '엑셀로 받기')}</div>`;
+    return `${statYms().length ? `<div class="seg ad-sy" role="radiogroup" aria-label="셀 기간">${[null, ...statYms()].map(k => `<button role="radio" class="${statYm === k ? 'on' : ''}" aria-checked="${statYm === k}" data-sy="${k || ''}">${k ? `${+k.slice(5)}월` : A.unit.name(G.ym)}</button>`).join('')}</div>` : ''}<div class="ad-tr2">${b('xls', '엑셀로 받기')}</div>`;
   }
   const filterBar = () => (view === 'grid' && !D.wide()) || view === 'stat' ? `<div class="ad-fl2"><input class="fld" type="search" data-q placeholder="이름" aria-label="이름, 초성으로 찾기" autocomplete="off" value="${esc(find)}">${G.people.length > 20 || only !== 'all' ? `<button class="btn sm hit" data-only>${({ all: '모두', sent: '제출한 사람', in: '근무 있는 사람' })[only] || esc(only.slice(2))}${I.down}</button>` : ''}</div>` : '';
   function drawView(r) {
@@ -440,12 +462,14 @@
     r.querySelectorAll('[data-step]').forEach(b => b.onclick = () => openStep(b.dataset.step));
     const m = r.querySelector('[data-main]'); if (m) m.onclick = async () => { if (!await flush()) return; await X.setStage(m, G.ym, m.dataset.main, lackText()); D.forget(); };
   }
+  const goDate = () => G.days.includes(A.today()) ? A.today() : G.days[0];
   function bindTools(r) {
     r.querySelectorAll('[data-br]').forEach(b => b.onclick = () => { brush = b.dataset.br; redrawTools(r); });
     r.querySelectorAll('[data-sto]').forEach(b => b.onclick = () => { store = b.dataset.sto; redrawTools(r); drawView(r); });
+    r.querySelectorAll('[data-sy]').forEach(b => b.onclick = () => { statYm = b.dataset.sy || null; redrawTools(r); drawView(r); });
     const u = r.querySelector('[data-undo]'); if (u) u.onclick = undo;
     r.querySelectorAll('[data-tl]').forEach(b => b.onclick = () => ({ auto: askAuto, xls: excel, nadd: () => X.openNightAdd(G.ym), ndow: () => X.openNightDow(G.ym, G.nq),
-      more: () => popMenu(b, [{ t: `${+A.ymShift(G.ym, -1).slice(5)}월에서 가져오기`, go: askLast }, { t: '엑셀로 받기', go: excel }, { t: '출근표 이미지', go: () => A.exportImg.open() }, { t: '스케줄에서 짜기', go: () => A.go('schedule', { view: 'day', date: G.ym === A.ymOf(A.today()) ? A.today() : G.ym + '-01' }) }, { t: '한눈에 보기', go: () => A.go('schedule', { view: 'glance', date: G.ym === A.ymOf(A.today()) ? A.today() : G.ym + '-01' }) }, { t: '제출 표', go: () => A.adminTools.open('matrix', G.ym) }, { t: '희망 달력', go: () => A.adminTools.open('hopecal', G.ym) }, ...(D.wide() && selDay() ? [{ t: `${md(selDay())} 희망순으로`, go: () => { sort = 'day'; paintAll(); } }] : [])], '더 보기') })[b.dataset.tl]());
+      more: () => popMenu(b, [{ t: `${A.unit.name(A.unit.shift(G.ym, -1))}에서 가져오기`, go: askLast }, { t: '엑셀로 받기', go: excel }, { t: '출근표 이미지', go: () => A.exportImg.open() }, { t: '스케줄에서 짜기', go: () => A.go('schedule', { view: 'day', date: goDate() }) }, { t: '한눈에 보기', go: () => A.go('schedule', { view: 'glance', date: goDate() }) }, { t: '제출 표', go: () => A.adminTools.open('matrix', G.ym) }, { t: '희망 달력', go: () => A.adminTools.open('hopecal', G.ym) }, ...(D.wide() && selDay() ? [{ t: `${md(selDay())} 희망순으로`, go: () => { sort = 'day'; paintAll(); } }] : [])], '더 보기') })[b.dataset.tl]());
     const q = r.querySelector('[data-q]'); if (q) q.oninput = () => { find = q.value.trim(); if (view === 'grid') paintAll(); else drawView(r); };
     const o = r.querySelector('[data-only]'); if (o) o.onclick = () => popMenu(o, [['all', '모두'], ['sent', '제출한 사람'], ['in', '근무 있는 사람'], ...(G.wps.length > 1 ? G.wps.map(w => ['w:' + w, w]) : [])].map(([k, t]) => ({ t, on: only === k, go: () => { only = k; redrawTools(r); drawView(r); } })));
   }
@@ -458,16 +482,16 @@
       if (!again()) { find = ''; only = 'all'; cur = null; if (sort === 'day') sort = 'name'; if (g) g.L.undo = []; }
       if (g) G = g; else if (again()) G.off = true;                              // 읽지 못하면 앞 표를 그대로 두고, 앞 표가 없으면 알려요
       else { G = null; D.sideEmpty = null; box.innerHTML = D.failBox(); D.bindFail(box); return; }
-      if (!view) view = D.wide() ? 'grid' : 'cal'; const [y, m] = ym.split('-').map(Number);
+      if (!view) view = D.wide() ? 'grid' : 'cal'; const [y] = ym.split('-').map(Number), per = A.unit.isP(ym), m = A.unit.name(ym);
       const vs = VIEWS.filter(([k]) => k !== 'night' || G.kinds.some(x => x[1] === 'n') || G.nq.length); if (!vs.some(v => v[0] === view)) view = vs[0][0];
       if (![...brushes()].some(b => b[0] === brush)) brush = 'hope'; if (!G.wps.includes(store)) store = G.wps[0];
-      box.innerHTML = `<div class="ad-sched v-${view}"><header class="ad-h"><div class="ad-mon"><button class="nav" data-m="-1" aria-label="이전 달">${I.prev}</button><h1>${D.wide() || y !== A.parse(A.today()).getFullYear() ? `${y}년 ` : ''}${m}월</h1><button class="nav" data-m="1" aria-label="다음 달">${I.next}</button></div><span class="ad-save" data-save role="status"></span><div class="ad-stw">${stages()}</div></header>
+      box.innerHTML = `<div class="ad-sched v-${view}"><header class="ad-h"><div class="ad-mon"><button class="nav" data-m="-1" aria-label="${per ? '앞 기간' : '이전 달'}">${I.prev}</button><h1>${D.wide() || y !== A.parse(A.today()).getFullYear() ? `${per ? '' : `${y}년 `}` : ''}${per ? A.unit.name(ym, undefined, D.wide()) : m}</h1><button class="nav" data-m="1" aria-label="${per ? '다음 기간' : '다음 달'}">${I.next}</button></div><span class="ad-save" data-save role="status"></span><div class="ad-stw">${stages()}</div></header>
         <div class="ad-bar"><div class="seg ad-vs" role="tablist" aria-label="보기">${vs.map(([k, t]) => `<button role="tab" aria-selected="${view === k}" class="${view === k ? 'on' : ''}" data-v="${k}">${t}</button>`).join('')}</div><div class="ad-tl">${filterBar()}${tools()}</div></div><p class="ad-offl" data-off role="alert" hidden><span>불러오지 못했어요</span><button class="btn sm hit" data-again>다시 불러오기</button></p><div class="ad-vb"></div></div>`;
       const r = box.firstElementChild;
-      r.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => { await flush(); D.sel = null; D.go(null, { ym: A.ymShift(D.ym, +b.dataset.m) }); });
+      r.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => { await flush(); D.sel = null; D.go(null, { ym: A.unit.shift(D.ym, +b.dataset.m) }); });
       r.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; A.render({ keep: true }); });
       bindStages(r); bindTools(r); drawView(r); paintOff(r); r.querySelector('[data-again]').onclick = () => A.render({ keep: true });
-      D.sideEmpty = host => { host.innerHTML = `<div class="ad-side-h"><h2>${m}월</h2></div><div class="ad-side-b" data-keep="side"><div class="ad-pn"></div></div>`; summaryBody(host.querySelector('.ad-pn')); };
+      D.sideEmpty = host => { host.innerHTML = `<div class="ad-side-h"><h2>${m}</h2></div><div class="ad-side-b" data-keep="side"><div class="ad-pn"></div></div>`; summaryBody(host.querySelector('.ad-pn')); };
     },
     attached() { if (G) markSel(); },
   };

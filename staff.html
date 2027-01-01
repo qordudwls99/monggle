@@ -1459,6 +1459,8 @@ async function submitSave(){
   const answers=[];
   $('submitList').querySelectorAll('select[data-qkey]').forEach(s=>{ if(s.value) answers.push({qkey:s.dataset.qkey, choice:s.value}); });
   const { data, error } = await supa.rpc('submit_shift',{p_staff_id:session.id, p_pin:session.pin, p_ym:submitYM, p_answers:answers});
+  // 주 단위로 내는 팀은 이 화면이 몰라서 새 화면으로 (supabase-v2-periods.sql)
+  if(error && /제출 단위가 바뀌었어요/.test(error.message)){ try{ localStorage.setItem('ui_v2','1'); }catch(e){} location.replace('/v2/staff.html#submit'); return; }
   if(error){ toast(error.message.replace(/^.*?:\s*/,'')||'제출 실패', true); return; }
   toast(`제출했어요! (${data||0}개 입력)`);
 }

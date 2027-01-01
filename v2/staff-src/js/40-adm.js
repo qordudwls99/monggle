@@ -34,7 +34,7 @@
   function go(page, o = {}) {
     unsay(); const team0 = A.teamId(), ym0 = D.ym;
     if ('team' in o) { D.all = o.team === null; if (o.team) A.useTeam(Number(o.team)); D.sel = null; }
-    if (o.ym) D.ym = o.ym;
+    if (o.ym) { D.ym = o.ym; D.ymTeam = A.teamId(); }
     if (o.sel !== undefined) D.sel = o.sel;
     if (page && page !== D.page) { D.page = page; if (o.sel === undefined) D.sel = null; }
     if (!D.sel && pane && !pane.sheet) pane = null;
@@ -96,7 +96,8 @@
 
   // ── 셈하기: 팀 하나의 할 일 ──
   const addDays = (ds, n) => { const d = A.parse(ds); d.setDate(d.getDate() + n); return A.ymd(d); };
-  const daysOf = ym => { const [y, m] = ym.split('-').map(Number), n = new Date(y, m, 0).getDate(); return Array.from({ length: n }, (_, i) => `${ym}-${A.pad(i + 1)}`); };
+  const U = A.unit;
+  const daysOf = ym => { const [y, m] = ym.split('-').map(Number), n = new Date(y, m, 0).getDate(); return Array.from({ length: n }, (_, i) => `${ym}-${A.pad(i + 1)}`); };   // 달의 모든 날. 주 단위 팀의 기간은 U.days
   const storesOf = t => (A.teamsLive ? A.allStores().filter(s => s.team_id === t) : A.FLOORS.map(f => A.storeInfo(f[0]) || { name: f[0] })).map(s => s.name);
   const kindName = (wp, k) => k === 'n' ? `${wp} 야간` : A.hasNight(wp) ? `${wp} 주간` : wp;
   // 하루 · 매장 · 주야의 빈자리: {ds, wp, k, n, slots(진짜와 셈한 것), apps}
@@ -109,7 +110,9 @@
     return out;
   }
   const answersC = {};
-  async function allAnswers(ym, fresh) {                                       // 볼 수 있는 모든 팀의 답. 30초 기억
+  // 기간이면 걸친 달을 모두 읽어 그 기간의 날짜만
+  async function allAnswers(ym, fresh, team) {
+    if (U.isP(ym)) { const l = await Promise.all(U.yms(ym).map(y => allAnswers(y, fresh))), days = U.days(ym, team), q = await A.supa.from('submission_night_view').select('id,work_date').gte('work_date', days[0]).lte('work_date', days[days.length - 1]), ds = new Set(days), nq = new Set((q.data || []).map(n => 'n:' + n.id)); return Object.assign(l.flat().filter(a => a.qkey[0] === 'd' ? ds.has(a.qkey.slice(2)) : nq.has(a.qkey)), { failed: !!q.error || l.some(x => x.failed) }); }
     const c = answersC[ym]; if (!fresh && c && Date.now() - c.at < 30000) return c.p;
     // 02-store.js 의 answers 와 같은 읽기: 천 줄씩, 끝에 걸린 사람은 버렸다가 다음 번에 통째로 (읽는 사이 다시 제출해도 빠지지 않게)
     const p = (async () => { const out = []; for (let from = 0; ;) { const { data, error } = await A.supa.from('submission_answer_view').select('*').eq('ym', ym).gte('staff_id', from).order('staff_id').order('qkey').limit(1000), last = !error && data.length === 1000 ? data[999].staff_id : null;
@@ -122,7 +125,10 @@
   async function summary({ teams = mine().map(t => t.id) } = {}) {
     if (!A.teamsLive) teams = [0];
     const today = A.today(), end = addDays(today, 6), ym0 = A.ymOf(today), ym = A.ymShift(ym0, 1), s = A.session;
-    const ok = await A.store.ensure(today, daysOf(ym).pop()), bad = []; if (!ok) return null;
+    if (await A.store.loadStatus({ cached: true }) === false) return null;
+    const far = [daysOf(ym).pop(), ...teams.map(t => U.days(U.next(t), t).pop())].sort().pop(), ok = await A.store.ensure(today, far), bad = []; if (!ok) return null;
+    // 주 단위 팀: 누가 냈는지는 답이 아니라 낸 기록으로 (submit_sends)
+    const wk = teams.filter(t => U.isP(U.next(t))), sr = wk.length ? await A.supa.from('submit_send_view').select('*').in('team_id', wk) : { data: [] }; if (sr.error) return null; const sends = sr.data || [];
     const q = v => A.supa.from(v).select('*'), rows = r => { if (r.error) bad.push(r.error); return r.data || []; };
     const [ans, nq, sw, wait, months] = await Promise.all([allAnswers(ym), q('submission_night_view').gte('work_date', today).then(rows), A.store.swaps({ status: 'open' }),
       A.teamsLive ? A.api.direct('admin_waiting', { p_admin_id: s.id, p_pin: s.pin }).then(r => r.data || []) : [], A.teamsLive ? q('team_month_view').eq('ym', ym).then(rows) : [], A.store.directory({ maxAge: 30000 })]);
@@ -134,14 +140,15 @@
     return teams.map(id => {
       const wps = storesOf(id), people = A.store.everyone().filter(p => !A.teamsLive || A.store.roleIn(p, id)), t = A.teamRow(id) || { id: 0, name: '' };
       const week = []; for (let ds = today; ds <= end; ds = addDays(ds, 1)) wps.forEach(w => week.push(...vacs(ds, w)));
-      const own = a => !A.teamsLive || a.team_id === id, sent = new Set(ans.filter(own).map(a => Number(a.staff_id))), ask = A.store.asked(people, sent, id);
-      const st = A.store.status(ym, id || undefined), until = (months.find(m => m.team_id === id) || {}).submit_until || null;
-      let lack = 0, put = 0; daysOf(ym).forEach(ds => wps.forEach(w => { vacs(ds, w).forEach(v => { lack += v.n; }); const i = A.store.day(ds, w); put += i.shifts.length + (i.night ? i.night.members.filter(m => !m.short).length : 0); }));
+      const uk = U.next(id), per = U.isP(uk);                                    // 이 팀이 준비할 것: 다음 달이거나 다음 기간
+      const own = a => !A.teamsLive || a.team_id === id, sent = new Set(per ? sends.filter(x => x.team_id === id && x.starts === uk).map(x => Number(x.staff_id)) : ans.filter(own).map(a => Number(a.staff_id))), ask = A.store.asked(people, sent, id);
+      const st = A.store.status(per ? uk : ym, id || undefined), until = per ? st.until : (months.find(m => m.team_id === id) || {}).submit_until || null;
+      let lack = 0, put = 0; U.days(per ? uk : ym, id).forEach(ds => wps.forEach(w => { vacs(ds, w).forEach(v => { lack += v.n; }); const i = A.store.day(ds, w); put += i.shifts.length + (i.night ? i.night.members.filter(m => !m.short).length : 0); }));
       // 확정 안 한 야간: 가능하다고 낸 사람이 있는데 아직 아무도 안 넣은 날
       const nights = nq.filter(n => wps.includes(n.workplace) && A.canEdit(n.workplace)).map(n => { const yes = (A.ymOf(n.work_date) === ym ? ans : ans0).filter(a => a.qkey === 'n:' + n.id && a.choice === '가능'), i = A.store.day(n.work_date, n.workplace); return { id: n.id, date: n.work_date, wp: n.workplace, hours: n.hours, label: n.label, yes, set: !!(i.night && i.night.members.some(m => !m.short)) }; }).filter(n => !n.set && n.yes.length).sort((a, b) => a.date.localeCompare(b.date));
       const open = sw.filter(x => wps.includes(x.wp) && new Date(x.date + 'T16:00:00') > Date.now());
       const locked = people.filter(p => p.locked && !A.store.resting(p, id));   // 쉬는 중인 사람은 직원에서 이름을 치면 풀 수 있어요
-      const o = { id, team: t, wps, today: week.filter(v => v.ds === today), week, later: week.filter(v => v.ds !== today), apps: week.flatMap(v => v.apps.map(a => ({ ...a, v }))), swaps: open, twice: two.filter(x => x.l.some(p => p.edit && wps.includes(p.wp))), ym, st, until, sent: ask.done.length, total: ask.all.length, missing: ask.missing, rest: ask.rest, block: ask.block, lack, put, nights, locked, waiting: wait };
+      const o = { id, team: t, wps, today: week.filter(v => v.ds === today), week, later: week.filter(v => v.ds !== today), apps: week.flatMap(v => v.apps.map(a => ({ ...a, v }))), swaps: open, twice: two.filter(x => x.l.some(p => p.edit && wps.includes(p.wp))), ym: per ? uk : ym, per, late: U.late(id || undefined), name: U.name(per ? uk : ym, id), st, until, sent: ask.done.length, total: ask.all.length, missing: ask.missing, rest: ask.rest, block: ask.block, lack, put, nights, locked, waiting: wait };
       o.todayN = o.today.reduce((a, v) => a + (v.n || 1), 0); o.laterN = o.later.reduce((a, v) => a + (v.n || 1), 0);
       o.stage = stageOf(o); o.top = topOf(o); return o;
     });
@@ -150,16 +157,17 @@
   const ddayText = ds => { const n = dday(ds); return n < 0 ? '마감 지남' : n === 0 ? '오늘 마감' : `마감 ${n}일 전`; };
   // 달 단계: 희망 받기 → 짜기 → 공개
   function stageOf(o) {
-    const m = +o.ym.slice(5);
+    const m = o.per ? o.name : +o.ym.slice(5);
     if (o.st.submit_open) return { k: 'hope', m, text: `희망 ${o.sent}/${o.total}`, note: o.until ? ddayText(o.until) : '받는 중' };
     if (!o.st.published) return o.sent || o.put ? { k: 'make', m, text: o.lack ? `모자란 자리 ${o.lack}` : `짜는 중`, note: '공개 전' } : { k: 'none', m, text: '희망 받기 전', note: '' };
     return { k: 'open', m, text: '공개됨', note: '' };
   }
   // 가장 급한 것 하나. rank 가 작을수록 급해요. 9 는 급한 것 없음
   function topOf(o) {
-    const left = dday(o.ym + '-01'), miss = o.missing.length;
+    const left = dday(o.per ? o.ym : o.ym + '-01'), soonDays = o.per ? 3 : 7, miss = o.missing.length;
     if (o.todayN) return { rank: 0, red: true, text: '오늘 빈자리', n: o.todayN, go: 'today' };
-    if (!o.st.published && left <= 7) return { rank: 1, red: true, text: `${+o.ym.slice(5)}월 공개 전`, n: `${left}일 남음`, go: 'sched' };
+    if (o.late) return { rank: 1, red: true, text: `${U.name(o.late.starts, o.id)} 공개 전`, n: '시작함', go: 'late' };   // 시작했는데 아직 공개하지 않은 2주
+    if (!o.st.published && left <= soonDays) return { rank: 1, red: true, text: `${o.name} 공개 전`, n: `${left}일 남음`, go: 'sched' };
     const soon = o.later.filter(v => dday(v.ds) <= 2).reduce((a, v) => a + (v.n || 1), 0);
     if (soon) return { rank: 2, text: '모레까지 빈자리', n: soon, go: 'week' };
     if (o.twice.length) return { rank: 2.5, text: '같은 날 두 매장', n: o.twice.length, go: 'twice' };
@@ -186,7 +194,9 @@
       el.dataset.theme = 'all'; restore();
       if (!A.isAdmin() && !A.anyAdmin()) { el.innerHTML = A.emptyBox('lock', '관리자만 볼 수 있어요'); return; }
       const page = cur(); if (page !== D.page) { D.page = page; }
-      if (!D.ym) D.ym = A.ymShift(A.ymOf(A.today()), 1);
+      await A.store.loadStatus({ cached: true });
+      if (!D.ym || (U.isP(D.ym) ? !U.of(D.ym) : !U.days(D.ym).length || (U.list().length && D.ymTeam !== A.teamId()))) D.ym = U.next();   // 처음, 그리고 단위가 다른 팀으로 옮겼을 때
+      D.ymTeam = A.teamId();
       A.adminActs.setMonth(D.ym);
       await A.adminActs.v2db();
       const m = menu(), w = wide();

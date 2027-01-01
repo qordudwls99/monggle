@@ -1,0 +1,30 @@
+/* 주 단위 제출 (29-period.js): 두 주 달력이 곧 고르는 칸. 줄이 월요일이 아니라 기간의 첫날부터라 요일을 날짜보다 크게 */
+.pd-top{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.pd-top>b{margin-left:auto;font-weight:800}.pd-top>b.red{color:var(--red)}
+.pd-cal{display:flex;flex-direction:column;gap:10px}
+.pd-w{display:grid;gap:6px;align-items:start}.pd-w:not(:first-child){margin-top:10px}
+.pd-d{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pd-n{display:flex;flex-direction:column;align-items:center;line-height:1.2;font-variant-numeric:tabular-nums}
+.pd-n b{font-size:18px;font-weight:800}.pd-n small{font-size:14px;font-weight:700;color:var(--ink2)}
+.pd-n.sun b,.pd-n.sun small{color:var(--sun)}.pd-n.sat b,.pd-n.sat small{color:var(--sat)}
+.pd-d.shut .pd-n b,.pd-d.shut .pd-n small{color:var(--muted);font-weight:600}.pd-d.shut .pd-n b{font-size:15px;line-height:1.44}
+.pd-b{height:48px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);background:#fff;border-radius:var(--r-sm);font:inherit;font-size:15px;font-weight:700;color:var(--ink2);padding:0;white-space:nowrap;overflow:hidden}
+button.pd-b{cursor:pointer}button.pd-b:active{transform:scale(.96)}
+.pd-b.ok[aria-pressed="true"],.pd-b.ok.on{border-color:var(--c);background:var(--c);color:var(--on,#fff);font-weight:800}
+.pd-b.any[aria-pressed="true"],.pd-b.any.on{border-color:var(--ink);background:var(--ink);color:#fff;font-weight:800}
+.pd-b.ng[aria-pressed="true"],.pd-b.ng.on{border-color:var(--n-c,#4a4391);background:var(--n-c,#4a4391);color:#fff;font-weight:800}
+.pd-b.no[aria-pressed="true"],.pd-b.no.on{border-color:var(--red);background:var(--red-soft);color:var(--red);font-weight:800}
+.pd-b.none{border-style:dashed}.pd-b:disabled{cursor:default;opacity:.45}
+.pd-m{display:grid;grid-template-columns:18px 1fr repeat(2,64px);gap:6px;align-items:center;font-size:14.5px;font-weight:600;color:var(--ink2);margin-top:-4px;font-variant-numeric:tabular-nums}
+.pd-m svg{width:17px;height:17px;color:var(--n-c,#4a4391)}.pd-m b{color:var(--ink)}.pd-m .pd-b{height:44px}.pd-m .on,.pd-no{grid-column:3/5}.pd-no{text-align:center}
+.pd-cal.many .pd-b{font-size:13px;letter-spacing:-.4px;height:44px}
+.pd-cal.wait button.pd-b{background:var(--cell);border-color:transparent;opacity:1;color:var(--muted)}
+.pd-cta{margin-top:16px}.pd-cta .btn{width:100%}.pd-cta .note{font-size:12.5px;font-weight:600;color:var(--ink2);text-align:center;margin-top:8px}
+.pd-next{margin-top:24px}.pd-next .lrow{min-height:48px}.pd-next .lt{font-size:15.5px;font-weight:700}
+.pd-od{display:flex;gap:12px;font-size:14px;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums}
+.pd-pv{margin-top:14px;width:100%}.pd-pv td,.pd-pv th{padding-left:0;padding-right:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sheet-b [data-u]{display:flex;flex-direction:column;gap:14px}
+/* 관리 화면의 2주 */
+.ad-cal.two .g button{min-height:84px}.ad-cal.two .g i{display:block;font-style:normal;font-size:12px;font-weight:600;color:var(--ink2);line-height:1.5}
+.ad-per{display:block;font-size:12.5px;font-weight:600;color:var(--ink2)}
+.ad-sy button{min-height:34px;white-space:nowrap}

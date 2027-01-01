@@ -3,6 +3,9 @@
 -- 칸까지 지우려면 이 파일 뒤에: team_view 를 supabase-v2-teams.sql 의 정의로 지웠다 다시 만들고 (권한도 함께), alter table public.team_members drop column submits;
 begin;
 set local lock_timeout = '5s';
+do $do$ begin
+  if to_regprocedure('public.admin_remind_period(bigint,text,bigint,date)') is not null then raise exception '제출 단위(supabase-v2-periods.sql)가 이 파일의 함수를 써요. supabase-v2-periods-rollback.sql 을 먼저 넣어 주세요'; end if;
+end $do$;
 create or replace function pg_temp.sb_back(f text, a text, b text) returns void language plpgsql as $patch$
 declare d text := pg_get_functiondef(f::regprocedure);
 begin

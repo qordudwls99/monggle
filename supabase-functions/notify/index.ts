@@ -9,6 +9,7 @@
 //    { event:'swap_taken', request_id }         대타를 맡은 본인만 · 10분 안 · 그 요청의 swap_taken 행
 //    { event:'published', ym, team }            관리자만 · 공개된 달 · 그 달 schedule_published 행
 //    { event:'remind_submission', ym, team }    관리자만 · 제출 기간 · 그 달 submission_reminder 행
+//      주 단위로 내는 팀은 두 event 에 ym 대신 from(기간의 첫날)을 보내요 (supabase-v2-periods.sql): 공개한 기간 · 그 기간의 행
 //    { event:'notice', team }                   관리자만 · 10분 안 · 직원 공지 행 (supabase-v2-admin.sql). team 이 없으면 아무에게도 안 감
 //    { event:'team_joined', team }             스스로 그 팀에 들어온 본인만 · 10분 안 · 그 사람의 team_joined 행 (supabase-v2-team-pick.sql)
 //    { event:'remind_mateyou_link', team }      관리자만 · 10분 안 · mateyou_link_reminder 행 (supabase-v2-mateyou-remind.sql)
@@ -123,6 +124,17 @@ Deno.serve(async (req) => {
       } else if (ev === 'remind_mateyou_link') {
         if (!runs(team)) return json({ sent: 0 });
         claim = claim.eq('kind', 'mateyou_link_reminder').eq('link->>team', String(team));
+      } else if (payload.from !== undefined) {
+        // 주 단위 팀의 기간. 재촉 행은 받는 중일 때만 생겨서 (admin_remind_period) 행만 봐요
+        const from = String(payload.from);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return json({ error: 'bad from' }, 400);
+        if (payload.team === undefined || !runs(team)) return json({ sent: 0 });
+        if (ev === 'published') {
+          const { data: pr } = await supa.from('submit_periods').select('published').eq('team_id', team).eq('starts', from).maybeSingle();
+          if (!pr?.published) return json({ sent: 0 });
+        }
+        claim = claim.eq('kind', ev === 'published' ? 'schedule_published' : 'submission_reminder')
+          .eq('link->>from', from).eq('link->>team', String(team));
       } else {
         const ym = String(payload.ym || '');
         if (!/^\d{4}-\d{2}$/.test(ym)) return json({ error: 'bad ym' }, 400);

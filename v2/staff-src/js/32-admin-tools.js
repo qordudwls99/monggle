@@ -10,8 +10,8 @@
   const PK = c => c === '상관없음' ? 'any' : c === '출근불가능' ? 'off' : WPS().includes(c) ? A.themeKey(c) : 'none';
   // 표 한 칸 줄임말: 첫 글자. 첫 글자가 겹치는 매장은 두 글자
   const SHORT = c => { if (c === '상관없음') return '상'; const f = A.firstSyl(c); return ['상관없음', ...WPS()].some(w => w !== c && A.firstSyl(w) === f) ? [...c].slice(0, 2).join('') : f; };
-  const monthDays = ym => { const [y, m] = ym.split('-').map(Number); const n = new Date(y, m, 0).getDate(); return Array.from({ length: n }, (_, i) => `${ym}-${A.pad(i + 1)}`); };
-  const ymLabel = ym => { const [y, m] = ym.split('-').map(Number); return `${y}년 ${m}월`; };
+  const monthDays = ym => A.unit.days(ym);                                      // 달이거나 주 단위 팀의 기간
+  const ymLabel = ym => { if (A.unit.isP(ym)) return A.unit.name(ym, undefined, true); const [y, m] = ym.split('-').map(Number); return `${y}년 ${m}월`; };
   const dowCls = ds => { const w = A.parse(ds).getDay(); return w === 0 ? 'sun' : w === 6 ? 'sat' : ''; };
   const LOADING = '<div class="tl-load"><span class="spin"></span></div>';
   const none = t => `<p class="tl-none">${A.esc(t)}</p>`;
@@ -94,8 +94,7 @@
     let wp = WPS().includes(A.state.wp) ? A.state.wp : WPS()[0];
     const [ans, rest] = await Promise.all([A.store.answers(ym), A.store.restDays(ym)]);
     if (!t.alive()) return;
-    const [y, m] = ym.split('-').map(Number);
-    const days = monthDays(ym), first = new Date(y, m - 1, 1).getDay();
+    const days = monthDays(ym), per = A.unit.isP(ym), first = per ? 0 : A.parse(days[0]).getDay(), W = per ? days.slice(0, 7).map(d => A.parse(d).getDay()) : [0, 1, 2, 3, 4, 5, 6];   // 기간은 첫날의 요일부터
     const draw = () => {
       t.top.innerHTML = `<div class="chips tl-chips" style="--n:${WPS().length}" role="group" aria-label="매장">${A.FLOORS.map(([w, fl]) => { const th = A.THEMES[w];
         return `<button class="chip${w === wp ? ' on' : ''}" data-w="${w}" aria-pressed="${w === wp}" style="--c:${th.cl || th.c};--cs:${th.cs};--ci:${th.ci}"><img src="${A.logo(w)}" alt=""><span class="ct"><b>${A.esc(w)}</b><small>${A.esc([fl, A.isHidden(w) ? '가림' : ''].filter(Boolean).join(' '))}</small></span></button>`; }).join('')}</div>
@@ -113,7 +112,7 @@
         const r = by[ds] || { p: [], any: [] };
         cells += `<div class="hc-c ${dowCls(ds)}"><span class="hc-dn">${A.parse(ds).getDate()}</span>${rest.has(ds + '|' + wp) ? '<span class="hc-nm hc-any">휴무</span>' : ''}${sortK(r.p).map(n => `<span class="hc-nm">${A.esc(n)}</span>`).join('')}${sortK(r.any).map(n => `<span class="hc-nm hc-any">${A.esc(n)}</span>`).join('')}</div>`;
       });
-      t.body.innerHTML = `<div class="hc" data-theme="${A.themeKey(wp)}"><div class="mdow">${A.DAYS.map((d, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</span>`).join('')}</div><div class="hc-grid">${cells}</div></div>`;
+      t.body.innerHTML = `<div class="hc" data-theme="${A.themeKey(wp)}"><div class="mdow">${W.map(i => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${A.DAYS[i]}</span>`).join('')}</div><div class="hc-grid">${cells}</div></div>`;
     };
     draw();
   }
@@ -179,7 +178,7 @@
   }
 
   function open(kind, ym) {
-    ym = ym || A.ymShift(A.ymOf(A.today()), 1);   // 운영 admYM 기본값 = 다음 달
+    ym = ym || A.unit.next();   // 운영 admYM 기본값 = 다음 달
     kind = String(kind || '');
     if (kind.startsWith('person:')) return person(kind.slice(7), ym);
     const fn = { builder, matrix, hopecal, counts, nights }[kind];
