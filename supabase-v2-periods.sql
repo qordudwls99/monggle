@@ -260,6 +260,7 @@ begin
   else
     insert into submit_rules(team_id, starts, weeks, due_before, updated_by) values (p_team, p_starts, p_weeks, p_due_before, v.id);
     delete from submit_periods p where p.team_id = p_team and p.starts >= p_starts and not exists (select 1 from _periods(p_team, greatest(far, p.ends)) x where x.starts = p.starts and x.ends = p.ends);   -- 예전 규칙의 남은 줄
+    update submit_periods set published = false, updated_at = now() where team_id = p_team and starts >= p_starts and published;   -- 급히 되돌리기 전의 공개가 살아나지 않게. 지금 보이는 것만 아래에서 다시 공개로
     for r in select x.starts, x.ends from _periods(p_team, far) x where x.starts >= p_starts and exists (select 1 from unnest(shown) d where d between x.starts and x.ends) loop
       if exists (select 1 from unnest(hid) d where d between r.starts and r.ends) then raise exception '%에 공개한 근무와 공개 전 근무가 섞여 있어요', _period_label(r.starts, r.ends); end if;
       insert into submit_periods(team_id, starts, ends, published) values (p_team, r.starts, r.ends, true) on conflict (team_id, starts) do update set published = true;

@@ -83,6 +83,9 @@ const views = (x, who) => VIEWS.map(v => v + x.as(who, `select md5(coalesce(stri
 { const x = open('tp_1'); x.rule('2027-01-15'); x.work('2027-01-20'); x.work('2027-02-05'); x.set('2027-01-15', { published: false }); x.set('2027-01-29', { published: false }); x.q('delete from submit_rules'); x.call('t2Admin', 'admin_set_published', '2027-02', true, T);
   is('달을 공개하면 보임', x.see('t2Staff'), '1/20 2/5'); is('다시 2주로 켜짐', x.rule('2027-01-15'), ''); is('보이던 두 기간은 공개로', x.spans().split(' ').slice(0, 2).join(' '), '1/15~1/28공 1/29~2/11공'); }
 
+{ const x = open('tp_1', '2027-01-20'), guest = () => x.as(null, `select count(*) from shift_view where workplace = '${W}'`); x.q("update stores set hidden = false where name = '시험점'"); x.rule('2027-02-01'); x.work('2027-02-05'); x.set('2027-02-01', { published: true }); x.q(`select _submit_rule_clear(${T})`); is('되돌린 뒤에도 보이던 근무', x.see('t2Staff') + guest(), '2/51');
+  x.call('t2Admin', 'admin_set_published', '2027-02', false, T); is('달을 비공개로', x.see('t2Staff') + guest(), '없음0'); is('같은 첫날로 다시 2주', x.rule('2027-02-01'), ''); is('예전 공개가 살아나지 않음', x.see('t2Staff') + guest() + x.q('select bool_or(published) from submit_periods'), '없음0f'); }
+
 // ── 3. 바꾸는 순간의 공개: 보이던 것은 보인 채, 안 보이던 것은 안 보인 채. 섞이면 멈춤. 기본 공개인 본점도 ──
 { const x = open('tp_1'); x.work('2027-01-20'); const a = x.see('t2Staff'); x.rule('2027-01-15'); is('이미 보여 준 기간은 공개로', x.see('t2Staff'), a); is('그 기간만', x.spans().split(' ').slice(0, 2).join(' '), '1/15~1/28공 1/29~2/11'); x.work('2027-01-29'); is('다음 기간의 1월 쪽은 안 보임', x.see('t2Staff'), '1/20'); }
 { const x = open('tp_1'); x.work('2027-01-30'); x.work('2027-02-05'); is('섞이면 멈춤', x.rule('2027-01-15'), '!1월 29일 ~ 2월 11일에 공개한 근무와 공개 전 근무가 섞여 있어요'); is('멈추면 아무것도 안 바뀜', x.q(`select count(*) from submit_rules`) + x.see('t2Staff'), '01/30'); }
