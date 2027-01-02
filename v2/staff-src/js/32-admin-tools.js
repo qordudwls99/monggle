@@ -174,7 +174,7 @@
       : c === '가능' ? '<span class="tag green">가능</span>' : `<span class="tag soft">${A.esc(c)}</span>`;
     const dayRows = monthDays(ym).map(ds => `<div class="pc-r"><span class="pc-d ${dowCls(ds)}">${A.esc(A.fmtShort(ds))}</span>${pick(mine['d:' + ds])}</div>`).join('');
     const nightRows = nq.map(n => `<div class="pc-r"><span class="pc-d pc-l">${A.esc(n.label)}</span>${pick(mine['n:' + n.id])}</div>`).join('');
-    t.body.innerHTML = `<h3 class="tl-h">날짜별 희망</h3><div class="pc">${dayRows}</div>${nq.length ? `<h3 class="tl-h">야간</h3><div class="pc">${nightRows}</div>` : ''}`;
+    t.body.innerHTML = `<h3 class="tl-h">${nq.length ? '주간' : '날짜별 희망'}</h3><div class="pc">${dayRows}</div>${nq.length ? `<h3 class="tl-h">야간</h3><div class="pc">${nightRows}</div>` : ''}`;
   }
 
   function open(kind, ym) {

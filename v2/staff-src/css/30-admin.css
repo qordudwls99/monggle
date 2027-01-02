@@ -13,6 +13,7 @@
 .sb-sec{margin-top:24px}
 .sb-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
 .sb-sec .sb-row:last-child{border-bottom:none}
+.sb-row.sb-wk{margin-top:16px}
 .sb-date{width:34px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;line-height:1.15;font-variant-numeric:tabular-nums}
 .sb-date b{font-size:17px;font-weight:800;letter-spacing:-.3px}
 .sb-date small{font-size:11.5px;font-weight:700;color:var(--ink2)}
