@@ -57,23 +57,24 @@
     const any = v === ANY;
     return `<button class="sb-c ${any ? 'any' : 'no'}" data-d="${ds}" data-c="${v}" aria-pressed="${on}" aria-label="${label} ${any ? ANY : '출근 불가'}"><span>${any ? ANY : '불가'}</span></button>`;
   }
-  function nightRow(n, cur) {
+  function nightRow(n, cur, more = '') {
     const ans = v => `<button class="sb-c ${v === N_OK ? 'any' : 'no'}" data-n="${n.id}" data-a="${v}" aria-pressed="${cur === v}" aria-label="${n.date ? A.fmt(n.date) : esc(n.label)} 야간 ${v === N_OK ? '가능' : '불가'}"><span>${v === N_OK ? '가능' : '불가'}</span></button>`;
     const head = n.date && n.wp
       ? `${dateLbl(n.date)}<div class="sb-nm"><img src="${A.logo(n.wp)}" alt=""><span><b>${esc(n.wp)} 야간</b><small>${esc(hrs(n.hours))}</small></span></div>`
       : `<div class="sb-nm"><span><b>${esc(n.label || '야간')}</b></span></div>`;
-    return `<div class="sb-row sb-n" role="group" aria-label="${n.date ? A.fmt(n.date) : esc(n.label)} 야간">${head}<div class="sb-ans">${ans(N_OK)}${ans(N_NO)}</div></div>`;
+    return `<div class="sb-row sb-n${more}" role="group" aria-label="${n.date ? A.fmt(n.date) : esc(n.label)} 야간">${head}<div class="sb-ans">${ans(N_OK)}${ans(N_NO)}</div></div>`;
   }
 
   function renderForm(el, ym, dates, nights, map, key, rest) {
     const m = monOf(ym);
     dates.forEach(ds => { if (rest.has(ds + '|' + map['d:' + ds])) delete map['d:' + ds]; });   // 고른 뒤에 쉬는 요일이 된 날은 다시 골라요 (서버도 받지 않아요)
-    const rows = dates.map(ds => `<div class="sb-row sb-d" role="group" aria-label="${A.fmt(ds)}">${dateLbl(ds)}<div class="sb-cs" style="--n:${STORES().length + 2}">${[...STORES(), ANY, NO].map(v => choiceBtn(ds, v, map['d:' + ds], rest)).join('')}</div></div>`).join('');
+    const two = nights.length > 0, nu = A.nightUnit(nights), wk = ds => A.ymd(new Date(A.parse(ds).getTime() - (A.parse(ds).getDay() + 6) % 7 * 864e5)), turn = (l, i) => i && l[i] && l[i - 1] && wk(l[i]) !== wk(l[i - 1]) ? ' sb-wk' : '';   // 주가 바뀌는 줄
+    const rows = dates.map((ds, i) => `<div class="sb-row sb-d${turn(dates, i)}" role="group" aria-label="${A.fmt(ds)}">${dateLbl(ds)}<div class="sb-cs" style="--n:${STORES().length + 2}">${[...STORES(), ANY, NO].map(v => choiceBtn(ds, v, map['d:' + ds], rest)).join('')}</div></div>`).join('');
     el.innerHTML = `${A.pageHead(`${m}월 시프트 제출`)}${monthBar(ym)}
       <div class="sb-stat"><span class="tag green">제출 받는 중</span><b data-s="cnt"></b></div>
       <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${dates.length}" aria-label="고른 날"><i></i></div>
-      <section class="sec sb-sec"><div class="sec-h"><h2>날짜별 근무지</h2></div>${rows}</section>
-      ${nights.length ? `<section class="sec sb-sec"><div class="sec-h"><h2>야간 근무 (선택)</h2><span class="aside" data-s="night"></span></div>${nights.map(n => nightRow(n, map['n:' + n.id])).join('')}</section>` : ''}
+      <section class="sec sb-sec"><div class="sec-h"><h2>${two ? '주간' : '날짜별 근무지'}</h2>${two ? '<span class="aside" data-s="day"></span>' : ''}</div>${rows}</section>
+      ${two ? `<section class="sec sb-sec"><div class="sec-h"><h2>${A.ICON.moon || ''}야간</h2><span class="aside" data-s="night"></span></div>${nights.map((n, i) => nightRow(n, map['n:' + n.id], turn(nights.map(x => x.date), i))).join('')}</section>` : ''}
       <div class="cta"><button class="btn lg primary" id="sbGo">제출하기</button><p class="note" data-s="left" hidden></p></div>`;
 
     const stats = () => {
@@ -83,9 +84,9 @@
       bar.setAttribute('aria-valuenow', String(done));
       bar.querySelector('i').style.width = `${Math.round(done / dates.length * 100)}%`;
       const note = el.querySelector('[data-s="left"]');
-      note.hidden = !left; note.textContent = left ? `미선택 ${left}일` : '';
-      const na = el.querySelector('[data-s="night"]');
-      if (na) na.textContent = `${nights.filter(n => map['n:' + n.id]).length}/${nights.length}건`;
+      const nleft = nights.filter(n => !map['n:' + n.id]).length, day = left ? `${left}일` : '', night = nleft ? `${nleft}${nu}` : '', put = (k, t) => { const x = el.querySelector(`[data-s="${k}"]`); if (x) x.textContent = t && `미선택 ${t}`; };
+      put('day', day); put('night', night);
+      note.hidden = !(day || night); note.textContent = two ? [day && `주간 ${day}`, night && `야간 ${night}`].filter(Boolean).join(' · ') + ' 미선택' : `미선택 ${day}`;
     };
     stats();
     // 누르면 그 줄만 바꿔요 (다시 누르면 지워져요)
@@ -111,8 +112,8 @@
     if (busy) return;
     const s = A.session;
     if (!s) { A.auth.openLogin(); return; }
-    const un = dates.filter(d => !map['d:' + d]).length;
-    if (un && !await A.confirm({ title: `미선택 ${un}일은 비워 두고 제출할까요?`, text: '마감 전까지 수정할 수 있어요.', ok: '제출하기', cancel: '더 고르기' })) return;
+    const un = dates.filter(d => !map['d:' + d]).length, nn = nights.filter(n => !map['n:' + n.id]).length;
+    if (un && !await A.confirm({ title: `${nights.length ? '주간' : '미선택'} ${un}일${nn ? `, 야간 ${nn}${A.nightUnit(nights)}` : ''}은 비워 두고 제출할까요?`, text: '마감 전까지 수정할 수 있어요.', ok: '제출하기', cancel: '더 고르기' })) return;
     // 고른 것만 보내요 (이 달 날짜와 지금 있는 야간 문항만). 야간은 안 고른 문항도 빈 값으로 보내요: 하나도 안 보내면 서버가 야간 문항을 못 받은 옛 화면으로 보고 냈던 답을 남겨요
     const keys = [...dates.map(d => 'd:' + d), ...nights.map(n => 'n:' + n.id)];
     const answers = keys.filter(q => map[q] || q.startsWith('n:')).map(q => ({ qkey: q, choice: map[q] || '' }));
@@ -132,13 +133,13 @@
     const row = (inner, n, unit = '일') => `<div class="lrow sb-sum"><span class="lm"><span class="lt">${inner}</span></span><span class="la"><b>${n}${unit}</b></span></div>`;
     const sums = STORES().map(wp => row(`<img class="sb-lg" src="${A.logo(wp)}" alt="">${esc(A.storeName(wp))}`, cnt(wp))).join('')
       + row(ANY, cnt(ANY)) + row('출근 불가', cnt(NO)) + (blank ? row('미선택', blank) : '');
-    const nOk = nights.filter(n => saved['n:' + n.id] === N_OK).length, nNo = nights.filter(n => saved['n:' + n.id] === N_NO).length, nNone = nights.length - nOk - nNo;
+    const nOk = nights.filter(n => saved['n:' + n.id] === N_OK).length, nNo = nights.filter(n => saved['n:' + n.id] === N_NO).length, nNone = nights.length - nOk - nNo, nu = A.nightUnit(nights);
     el.innerHTML = `${A.pageHead(`${m}월 시프트 제출 완료`, '마감 전까지 수정 가능')}${monthBar(ym)}
       <div class="sb-stat"><span class="tag green">제출 받는 중</span><b>${done}/${dates.length}일</b></div>
       <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${dates.length}" aria-valuenow="${done}" aria-label="제출한 날"><i style="width:${Math.round(done / dates.length * 100)}%"></i></div>
-      <section class="sec sb-sec"><div class="sec-h"><h2>제출 내용</h2></div>${sums}</section>
-      ${nights.length ? `<section class="sec sb-sec"><div class="sec-h"><h2>야간 근무</h2></div>
-        ${row('가능', nOk, '건')}${row('불가', nNo, '건')}${nNone ? row('미선택', nNone, '건') : ''}</section>` : ''}
+      <section class="sec sb-sec"><div class="sec-h"><h2>${nights.length ? '주간' : '제출 내용'}</h2></div>${sums}</section>
+      ${nights.length ? `<section class="sec sb-sec"><div class="sec-h"><h2>${A.ICON.moon || ''}야간</h2></div>
+        ${row('가능', nOk, nu)}${row('불가', nNo, nu)}${nNone ? row('미선택', nNone, nu) : ''}</section>` : ''}
       <div class="cta"><button class="btn lg" id="sbEdit">수정하기</button></div>`;
     el.querySelector('#sbEdit').onclick = () => {
       editing[key] = true; picks[key] = { ...saved }; keep();
